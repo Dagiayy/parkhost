@@ -1,0 +1,60 @@
+import { getAccessToken, setAccessToken } from './authToken';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+interface RequestOptions extends RequestInit {
+  skipAuthRetry?: boolean;
+}
+
+async function rawRequest(path: string, options: RequestOptions = {}) {
+  const token = getAccessToken();
+  const headers = new Headers(options.headers);
+  headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  return fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include', // required for the httpOnly refresh cookie on /auth/*
+  });
+}
+
+/** Central fetch wrapper: attaches the access token, and on a 401 tries exactly one
+ * silent refresh + retry before giving up - so a mid-session token expiry doesn't
+ * bounce the user to /login for no reason. */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  let res = await rawRequest(path, options);
+
+  if (res.status === 401 && !options.skipAuthRetry && path !== '/auth/refresh') {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      res = await rawRequest(path, options);
+    }
+  }
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? 'Request failed');
+  }
+
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+async function tryRefresh(): Promise<boolean> {
+  try {
+    const res = await rawRequest('/auth/refresh', { method: 'POST', skipAuthRetry: true });
+    if (!res.ok) return false;
+    const data = await res.json();
+    setAccessToken(data.accessToken);
+    return true;
+  } catch {
+    return false;
+  }
+}

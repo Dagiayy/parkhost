@@ -1,0 +1,130 @@
+"use client";
+
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ShieldCheck, AlertCircle } from 'lucide-react';
+import { useAuth, type AuthUser } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api';
+
+function portalPathFor(role: AuthUser['role']): string | null {
+  if (role === 'SUPER_ADMIN') return '/admin';
+  if (role === 'PROVIDER') return '/provider';
+  return null; // DRIVER has no web portal - driver access is via the mobile app
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user, status, login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const authedPortal = status === 'authenticated' && user ? portalPathFor(user.role) : undefined;
+  const showDriverNotice = status === 'authenticated' && user && !authedPortal;
+
+  useEffect(() => {
+    if (!authedPortal) return;
+    const redirect = searchParams.get('redirect');
+    router.replace(redirect && redirect.startsWith(authedPortal) ? redirect : authedPortal);
+  }, [authedPortal, router, searchParams]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login(email, password);
+      // Redirect (or the driver notice below) follows from the `user`/`status`
+      // change above - this component re-renders and the effect handles it.
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (showDriverNotice) {
+    return (
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8 text-center">
+        <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center mx-auto mb-6">
+          <ShieldCheck className="h-6 w-6" />
+        </div>
+        <h1 className="text-xl font-bold text-slate-900 mb-2">You&apos;re signed in</h1>
+        <p className="text-slate-600">
+          Driver accounts don&apos;t have a web dashboard yet - open the ParkSpot mobile app to continue.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+      <div className="text-center mb-8">
+        <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center mx-auto mb-4">
+          <ShieldCheck className="h-6 w-6" />
+        </div>
+        <h1 className="text-2xl font-bold text-slate-900">Sign in to ParkSpot</h1>
+        <p className="text-slate-500 mt-1 text-sm">Super Admin and Provider portals</p>
+      </div>
+
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-4 py-3">
+          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+            placeholder="you@parkspot.com"
+          />
+        </div>
+        <div>
+          <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1">
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+            placeholder="••••••••"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg transition-colors"
+        >
+          {submitting ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <Suspense fallback={null}>
+        <LoginForm />
+      </Suspense>
+    </div>
+  );
+}

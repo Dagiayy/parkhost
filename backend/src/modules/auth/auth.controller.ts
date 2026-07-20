@@ -1,0 +1,69 @@
+import { Request, Response } from 'express';
+import * as authService from './auth.service';
+import {
+  clearRefreshCookie,
+  clearRoleHintCookie,
+  getRefreshCookie,
+  setRefreshCookie,
+  setRoleHintCookie,
+} from './cookies';
+import { prisma } from '../../lib/prisma';
+
+// Native mobile clients have no shared cookie jar, so they identify themselves with
+// this header and get the refresh token back in the JSON body instead - it's their
+// job to keep it in OS-level secure storage (Keychain/Keystore), not the cookie's.
+function isMobileClient(req: Request): boolean {
+  return req.get('x-client-type') === 'mobile';
+}
+
+function getPresentedRefreshToken(req: Request): string | undefined {
+  return getRefreshCookie(req) ?? req.get('x-refresh-token') ?? undefined;
+}
+
+export async function loginHandler(req: Request, res: Response) {
+  const { email, password } = req.body;
+  const result = await authService.login(email, password, req);
+
+  if (isMobileClient(req)) {
+    return res.json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });
+  }
+
+  setRefreshCookie(res, result.refreshToken);
+  setRoleHintCookie(res, result.user.role);
+  res.json({ accessToken: result.accessToken, user: result.user });
+}
+
+export async function refreshHandler(req: Request, res: Response) {
+  const presented = getPresentedRefreshToken(req);
+  if (!presented) {
+    return res.status(401).json({ error: 'Unauthorized', message: 'Missing refresh token' });
+  }
+  const result = await authService.rotateRefreshToken(presented, req);
+
+  if (isMobileClient(req)) {
+    return res.json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });
+  }
+
+  setRefreshCookie(res, result.refreshToken);
+  setRoleHintCookie(res, result.user.role);
+  res.json({ accessToken: result.accessToken, user: result.user });
+}
+
+export async function logoutHandler(req: Request, res: Response) {
+  const presented = getPresentedRefreshToken(req);
+  await authService.logout(presented, req);
+  clearRefreshCookie(res);
+  clearRoleHintCookie(res);
+  res.status(204).send();
+}
+
+export async function meHandler(req: Request, res: Response) {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.id },
+    select: { id: true, name: true, email: true, role: true, createdAt: true },
+  });
+  if (!user) {
+    return res.status(404).json({ error: 'NotFound' });
+  }
+  res.json({ user });
+}

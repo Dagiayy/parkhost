@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: parking_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: parking_spot_finder
+    ports:
+      # host 5433 -> avoids clashing with any other project's postgres on 5432
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d parking_spot_finder"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [parkspot]
+
+  redis:
+    image: redis:7-alpine
+    container_name: parking_redis
+    ports:
+      # host 6380 -> avoids clashing with any other project's redis on 6379
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    networks: [parkspot]
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: parking_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    ports:
+      - "5672:5672"
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks: [parkspot]
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: parking_backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      CORS_ORIGINS: "http://localhost:3000"
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [parkspot]
+    command: sh -c "npx prisma migrate deploy && npm run prisma:seed && node dist/server.js"
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        # Next.js inlines NEXT_PUBLIC_* vars at build time, so this must be a
+        # build arg, not a runtime environment var - it needs to be reachable
+        # from the end user's browser, hence localhost rather than the service name.
+        NEXT_PUBLIC_API_URL: "http://localhost:4000/api"
+    container_name: parking_web
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks: [parkspot]
+
+networks:
+  parkspot:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
