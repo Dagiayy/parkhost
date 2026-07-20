@@ -1,4 +1,6 @@
-# ParkSpot
+# parkhost
+
+Smart parking marketplace platform for drivers and parking spot providers.
 
 A parking marketplace: drivers find and book spots, providers list and manage spots, a super
 admin oversees the platform. This monorepo holds the web dashboard, the driver mobile app, and
