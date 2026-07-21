@@ -132,7 +132,51 @@ class BookingHistoryScreen extends StatelessWidget {
               const SizedBox(width: 6),
               Text(date, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 13)),
             ],
-          )
+          ),
+          
+          if (status == 'Upcoming' || status == 'Active') ...[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () {},
+                    child: const Text('Modify', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () {},
+                    child: const Text('Cancel', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (status == 'Completed') ...[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(LucideIcons.star, size: 16),
+                    label: const Text('Leave Review', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(LucideIcons.alertTriangle, size: 16, color: Colors.orange),
+                    label: const Text('Report Issue', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ]
         ],
       ),
     );

@@ -5,14 +5,14 @@ import { ReceiptText, Download } from 'lucide-react';
 export default function TransactionsPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <ReceiptText className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl flex justify-between items-center">
           <div>
             <h1 className="text-3xl font-bold mb-2">Transactions History</h1>
-            <p className="text-blue-100/80 text-lg leading-relaxed">
+            <p className="text-emerald-100/80 text-lg leading-relaxed">
               Detailed ledger of all financial transactions and payouts.
             </p>
           </div>

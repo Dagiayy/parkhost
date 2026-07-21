@@ -5,14 +5,14 @@ import { ShieldCheck, Video, QrCode, Power, Activity, HardDrive, Lock } from 'lu
 export default function CommercialOperator() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <ShieldCheck className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl">
-          <span className="px-3 py-1 bg-blue-500/20 text-blue-200 border border-blue-400/30 rounded-full text-xs font-bold tracking-wider uppercase mb-4 inline-block">Phase 2 Preview</span>
+          <span className="px-3 py-1 bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 rounded-full text-xs font-bold tracking-wider uppercase mb-4 inline-block">Phase 2 Preview</span>
           <h1 className="text-3xl font-bold mb-2">Enterprise Operator Suite</h1>
-          <p className="text-blue-100/80 text-lg leading-relaxed">
+          <p className="text-emerald-100/80 text-lg leading-relaxed">
             Hardware integration and advanced access control features are coming soon. This dashboard previews the upcoming capabilities for commercial parking lot operators.
           </p>
         </div>
@@ -104,7 +104,7 @@ export default function CommercialOperator() {
               { plate: '7ABC123', time: '14:22:15', event: 'Entry Granted', type: 'ALPR Match', icon: Video, color: 'text-emerald-500' },
               { plate: 'UNKNOWN', time: '14:15:02', event: 'Entry Denied', type: 'No Active Booking', icon: Lock, color: 'text-red-500' },
               { plate: 'EV-LIFE', time: '13:45:50', event: 'Exit Granted', type: 'ALPR Match', icon: Video, color: 'text-slate-500' },
-              { plate: 'QR-BKG-9912', time: '13:10:05', event: 'Entry Granted', type: 'QR Scanned', icon: QrCode, color: 'text-blue-500' },
+              { plate: 'QR-BKG-9912', time: '13:10:05', event: 'Entry Granted', type: 'QR Scanned', icon: QrCode, color: 'text-emerald-500' },
             ].map((log, i) => (
               <div key={i} className="flex items-center justify-between p-4 border-b border-slate-100 last:border-0">
                 <div className="flex items-center space-x-4">

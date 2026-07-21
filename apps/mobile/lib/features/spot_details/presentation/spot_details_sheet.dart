@@ -264,6 +264,76 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                           );
                         }).toList(),
                       ),
+                      
+                      const SizedBox(height: 32),
+                      const Text('Entrance Instructions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      const Text('Drive through the main gate on 5th Avenue and take the ramp down to level B2. The spot is marked with a blue sign.', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
+                      
+                      const SizedBox(height: 24),
+                      const Text('Security Features', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      const Row(
+                        children: [
+                          Icon(LucideIcons.video, size: 16, color: AppTheme.primary),
+                          SizedBox(width: 8),
+                          Text('24/7 CCTV Surveillance'),
+                          SizedBox(width: 16),
+                          Icon(LucideIcons.shield, size: 16, color: AppTheme.primary),
+                          SizedBox(width: 8),
+                          Text('Security Guard'),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+                      const Text('Accepted Vehicles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      const Row(
+                        children: [
+                          Icon(LucideIcons.car, size: 16, color: Colors.grey),
+                          SizedBox(width: 8),
+                          Text('Standard Car'),
+                          SizedBox(width: 16),
+                          Icon(LucideIcons.bike, size: 16, color: Colors.grey),
+                          SizedBox(width: 8),
+                          Text('Motorcycle'),
+                        ],
+                      ),
+                      
+                      const SizedBox(height: 24),
+                      const Text('Cancellation Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(LucideIcons.alertTriangle, color: Colors.orange, size: 20),
+                            SizedBox(width: 12),
+                            Expanded(child: Text('Free cancellation up to 30 minutes before arrival. Late cancellations incur a \$2.50 fee.', style: TextStyle(color: Colors.orange, fontSize: 13))),
+                          ],
+                        ),
+                      ),
+                      
+                      const SizedBox(height: 24),
+                      const Text('Parking Rules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      const Text('• No tailgating\n• Do not block adjacent spaces\n• Maximum speed limit 5mph', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
+                      
+                      const SizedBox(height: 32),
+                      OutlinedButton.icon(
+                        onPressed: () {},
+                        icon: const Icon(LucideIcons.helpCircle, size: 18),
+                        label: const Text('Contact Support'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 50),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
                     ],
                   ),
                 ),

@@ -1,9 +1,71 @@
 "use client";
 
-import { UploadCloud, MapPin, ArrowLeft, Check, Clock } from 'lucide-react';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { UploadCloud, MapPin, ArrowLeft, AlertCircle, Clock } from 'lucide-react';
 import Link from 'next/link';
+import { ApiError } from '@/lib/api';
+import { createParkingSpot } from '@/lib/parkingSpots';
 
 export default function AddSpot() {
+  const router = useRouter();
+  const [title, setTitle] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [pricePerHour, setPricePerHour] = useState('');
+  const [totalSlots, setTotalSlots] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    const price = Number(pricePerHour);
+    const slots = Number(totalSlots);
+
+    if (!title.trim() || !address.trim() || !city.trim()) {
+      setError('Title, address, and city are required.');
+      return;
+    }
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      setError('Latitude and longitude must be valid coordinates.');
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      setError('Hourly rate must be a positive number.');
+      return;
+    }
+    if (!Number.isInteger(slots) || slots <= 0) {
+      setError('Total slots must be a positive whole number.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await createParkingSpot({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        address: address.trim(),
+        city: city.trim(),
+        latitude: lat,
+        longitude: lng,
+        pricePerHour: price,
+        totalSlots: slots,
+      });
+      router.push('/provider/spots');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="max-w-4xl mx-auto pb-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center space-x-4 mb-8">
@@ -12,28 +74,91 @@ export default function AddSpot() {
         </Link>
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Add New Spot</h1>
-          <p className="text-slate-500">List your parking space and start earning.</p>
+          <p className="text-slate-500">Submit your parking space for review - it goes live once an admin approves it.</p>
         </div>
       </div>
 
-      <div className="space-y-8">
+      {error && (
+        <div className="mb-6 flex items-start gap-2 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-4 py-3">
+          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-8">
         {/* Basic Info */}
         <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
           <h2 className="text-lg font-bold text-slate-900 mb-6">Basic Information</h2>
           <div className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Spot Name</label>
-              <input type="text" placeholder="e.g. Downtown Premium Garage" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Downtown Premium Garage"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Address</label>
               <div className="relative">
                 <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                <input type="text" placeholder="Enter full address" className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Enter full address"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                />
               </div>
             </div>
-            <div className="h-48 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center">
-              <span className="text-slate-400 font-medium flex items-center"><MapPin className="w-5 h-5 mr-2" /> Map Preview Placeholder</span>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">City</label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g. San Francisco"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Latitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={latitude}
+                  onChange={(e) => setLatitude(e.target.value)}
+                  placeholder="37.7749"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Longitude</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={longitude}
+                  onChange={(e) => setLongitude(e.target.value)}
+                  placeholder="-122.4194"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                />
+              </div>
+            </div>
+            <div className="h-40 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center">
+              <span className="text-slate-400 font-medium flex items-center"><MapPin className="w-5 h-5 mr-2" /> Map preview coming soon</span>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Description (optional)</label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Anything drivers or the reviewing admin should know"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              />
             </div>
           </div>
         </section>
@@ -41,87 +166,64 @@ export default function AddSpot() {
         {/* Photos */}
         <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
           <h2 className="text-lg font-bold text-slate-900 mb-6">Photos</h2>
-          <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 hover:border-blue-300 transition-all cursor-pointer group">
-            <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300 shadow-sm">
+          <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 flex flex-col items-center justify-center bg-slate-50 opacity-60 cursor-not-allowed">
+            <div className="w-16 h-16 bg-slate-200 text-slate-400 rounded-full flex items-center justify-center mb-4">
               <UploadCloud className="w-8 h-8" />
             </div>
-            <p className="font-medium text-slate-900 mb-1">Click to upload or drag and drop</p>
-            <p className="text-sm text-slate-500 text-center">SVG, PNG, JPG or GIF (max. 5MB)</p>
+            <p className="font-medium text-slate-500 mb-1">Photo uploads coming soon</p>
+            <p className="text-sm text-slate-400 text-center">You can still submit your spot without photos.</p>
           </div>
         </section>
 
-        {/* Details & Amenities */}
+        {/* Pricing & Capacity */}
         <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-slate-900 mb-6">Details & Amenities</h2>
-          <div className="mb-8">
-            <label className="block text-sm font-medium text-slate-700 mb-4">Spot Size</label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {['Compact', 'SUV', 'Oversized'].map((size, i) => (
-                <div key={size} className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${i === 1 ? 'border-blue-600 bg-blue-50 shadow-sm' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'}`}>
-                  <div className="flex justify-between items-center">
-                    <span className={`font-semibold ${i === 1 ? 'text-blue-900' : 'text-slate-700'}`}>{size}</span>
-                    {i === 1 && <div className="w-5 h-5 bg-blue-600 rounded-full flex items-center justify-center"><Check className="w-3 h-3 text-white" /></div>}
-                    {i !== 1 && <div className="w-5 h-5 border-2 border-slate-300 rounded-full"></div>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-4">Amenities</label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              {['Covered', 'EV Charging', 'CCTV', 'Gated', 'Paved'].map((amenity, i) => (
-                <label key={amenity} className="flex items-center space-x-3 p-3 border border-slate-200 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors">
-                  <input type="checkbox" defaultChecked={i < 2} className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                  <span className="text-slate-700 font-medium">{amenity}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Pricing & Hours */}
-        <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-slate-900 mb-6">Pricing & Hours</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <h2 className="text-lg font-bold text-slate-900 mb-6">Pricing & Capacity</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Hourly Rate ($)</label>
-              <input type="number" placeholder="0.00" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={pricePerHour}
+                onChange={(e) => setPricePerHour(e.target.value)}
+                placeholder="0.00"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Daily Maximum ($)</label>
-              <input type="number" placeholder="0.00" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
+              <label className="block text-sm font-medium text-slate-700 mb-2">Total Slots</label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={totalSlots}
+                onChange={(e) => setTotalSlots(e.target.value)}
+                placeholder="1"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              />
             </div>
           </div>
-          <div className="pt-6 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-4">
-              <label className="text-sm font-medium text-slate-700">Operating Hours</label>
-              <span className="text-xs font-semibold bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-lg border border-emerald-200">24/7 Available</span>
-            </div>
-            <div className="flex gap-4">
-              <div className="flex-1 relative">
-                <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input type="time" defaultValue="00:00" className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
-              </div>
-              <div className="flex items-center text-slate-400 font-medium">to</div>
-              <div className="flex-1 relative">
-                <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input type="time" defaultValue="23:59" className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
-              </div>
-            </div>
+          <div className="pt-6 mt-6 border-t border-slate-100 flex items-start gap-2 text-sm text-slate-500">
+            <Clock className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>Operating hours and scheduling can be set from the Availability Calendar once your spot is approved.</span>
           </div>
         </section>
 
         {/* Actions */}
         <div className="flex items-center justify-end space-x-4 pt-4">
-          <button className="px-6 py-2.5 text-slate-600 font-medium hover:bg-slate-200 rounded-xl transition-colors">
-            Save as Draft
-          </button>
-          <button className="px-8 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-500/30 transition-all">
-            Publish Spot
+          <Link href="/provider/spots" className="px-6 py-2.5 text-slate-600 font-medium hover:bg-slate-200 rounded-xl transition-colors">
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="px-8 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-500/30 disabled:opacity-60 transition-all"
+          >
+            {submitting ? 'Submitting…' : 'Submit for Review'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

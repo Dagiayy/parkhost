@@ -157,6 +157,34 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   ),
                 ],
               ),
+
+            ),
+
+            const SizedBox(height: 32),
+            const Text('Select Vehicle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.car, color: AppTheme.primary),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('AA 12345 (Car)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                        Text('Default', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      ],
+                    ),
+                  ),
+                  TextButton(onPressed: () {}, child: const Text('Change')),
+                ],
+              ),
             ),
 
             const SizedBox(height: 32),

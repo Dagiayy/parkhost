@@ -123,13 +123,32 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
               ),
               child: Column(
                 children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(LucideIcons.wifiOff, size: 16, color: Colors.green),
+                      const SizedBox(width: 8),
+                      Text('Available Offline', style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   const Icon(LucideIcons.qrCode, size: 100, color: AppTheme.primary),
                   const SizedBox(height: 16),
                   const Text(
-                    'Scan at the gate to enter/exit',
+                    'Scan or enter code to enter/exit',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.withOpacity(0.3)),
+                    ),
+                    child: const Text('ENTRY CODE: 8472', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)),
+                  ),
+                  const SizedBox(height: 16),
                   Text(
                     'Booking ID: #PK-847291',
                     style: TextStyle(color: theme.textTheme.bodyMedium?.color),
@@ -138,7 +157,22 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
               ),
             ),
 
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            
+            // Notify / Check-in
+            OutlinedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Facility notified of your arrival!')));
+              },
+              icon: const Icon(LucideIcons.bellRing),
+              label: const Text('Notify Facility (I\'m Arriving)'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 50),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+
+            const SizedBox(height: 24),
 
             // Bottom Actions
             Row(
@@ -170,6 +204,33 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SMS code sent to your phone.')));
+                    },
+                    icon: const Icon(LucideIcons.messageSquare),
+                    label: const Text('SMS Code'),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context); // Go back home or history
+                    },
+                    icon: const Icon(LucideIcons.logOut, color: Colors.red),
+                    label: const Text(
+                      'Check-out', 
+                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
                     ),
                   ),
                 ),

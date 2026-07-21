@@ -24,14 +24,14 @@ export default function EarningsAndTransactions() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       {/* Premium Header */}
-      <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <DollarSign className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl flex justify-between items-center">
           <div>
             <h1 className="text-3xl font-bold mb-2">Earnings & Transactions</h1>
-            <p className="text-blue-100/80 text-lg leading-relaxed">
+            <p className="text-emerald-100/80 text-lg leading-relaxed">
               Track your revenue, view payouts, and download transaction reports.
             </p>
           </div>
@@ -60,13 +60,13 @@ export default function EarningsAndTransactions() {
           </div>
           <p className="text-sm text-slate-500 border-t border-slate-100 pt-3 mt-4">vs last week</p>
         </div>
-        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md transition-shadow bg-gradient-to-br from-blue-600 to-indigo-700 text-white border-none">
-          <h3 className="text-blue-100 text-sm font-medium mb-1">This Month</h3>
+        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md transition-shadow bg-gradient-to-br from-emerald-600 to-emerald-700 text-white border-none">
+          <h3 className="text-emerald-100 text-sm font-medium mb-1">This Month</h3>
           <div className="flex items-end space-x-3 mb-2">
             <p className="text-4xl font-bold text-white">$2,450.00</p>
-            <span className="flex items-center text-sm font-medium text-blue-200 mb-1">Estimated</span>
+            <span className="flex items-center text-sm font-medium text-emerald-200 mb-1">Estimated</span>
           </div>
-          <p className="text-sm text-blue-200 border-t border-blue-500/50 pt-3 mt-4">Expected payout on Nov 1</p>
+          <p className="text-sm text-emerald-200 border-t border-emerald-500/50 pt-3 mt-4">Expected payout on Nov 1</p>
         </div>
       </div>
 
@@ -98,7 +98,7 @@ export default function EarningsAndTransactions() {
           </div>
           <h3 className="font-bold text-slate-900 mb-2">No Bank Account Linked</h3>
           <p className="text-sm text-slate-500 mb-6">Connect a bank account to receive your payouts automatically every week.</p>
-          <button className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-500/30 transition-all">
+          <button className="w-full py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-500/30 transition-all">
             Connect Bank Account
           </button>
         </div>

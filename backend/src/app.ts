@@ -7,8 +7,23 @@ import { env } from './config/env';
 import { logger } from './lib/logger';
 import { authRouter } from './modules/auth/auth.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import { parkingSpotRouter } from './modules/parkingSpots/parkingSpot.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+
+// Dev tooling (Flutter's `flutter run -d chrome`, Next's dev server, etc.) binds to a
+// fresh random localhost port on every run, so a fixed allowlist entry can't keep up.
+// In production there's no such churn, so we fall back to the explicit CORS_ORIGINS list.
+const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+function corsOriginCheck(origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) {
+  // No Origin header means a non-browser caller (native mobile app, curl, server-to-server) -
+  // CORS is a browser-enforced restriction and doesn't apply to those.
+  if (!origin) return callback(null, true);
+  if (env.corsOrigins.includes(origin)) return callback(null, true);
+  if (!env.isProduction && localDevOrigin.test(origin)) return callback(null, true);
+  callback(new Error(`Origin ${origin} is not allowed by CORS`));
+}
 
 export function createApp() {
   const app = express();
@@ -19,7 +34,7 @@ export function createApp() {
   app.use(helmet());
   app.use(
     cors({
-      origin: env.corsOrigins,
+      origin: corsOriginCheck,
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     }),
@@ -33,6 +48,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api', dashboardRouter);
+  app.use('/api', parkingSpotRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

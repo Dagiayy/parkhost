@@ -42,14 +42,14 @@ export default function ReviewsAndSupport() {
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12 relative">
       {/* Premium Header */}
-      <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <Star className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl flex justify-between items-center">
           <div>
             <h1 className="text-3xl font-bold mb-2">Reviews & Support</h1>
-            <p className="text-blue-100/80 text-lg leading-relaxed">
+            <p className="text-emerald-100/80 text-lg leading-relaxed">
               Read driver feedback, reply to reviews, and manage support issues.
             </p>
           </div>
@@ -107,7 +107,7 @@ export default function ReviewsAndSupport() {
                   <p className="text-sm text-slate-700"><span className="font-semibold text-slate-900">Your reply:</span> {review.reply}</p>
                 </div>
               ) : (
-                <button className="flex items-center text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors ml-1 p-2 -ml-2 rounded-lg hover:bg-blue-50">
+                <button className="flex items-center text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors ml-1 p-2 -ml-2 rounded-lg hover:bg-emerald-50">
                   <MessageSquare className="w-4 h-4 mr-2" />
                   Reply to Driver
                 </button>

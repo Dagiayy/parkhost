@@ -25,13 +25,13 @@ export default function ProviderDashboard() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       {/* Premium Header */}
-      <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <LayoutDashboard className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl">
           <h1 className="text-3xl font-bold mb-2">Provider Dashboard</h1>
-          <p className="text-blue-100/80 text-lg leading-relaxed">
+          <p className="text-emerald-100/80 text-lg leading-relaxed">
             Welcome back! Here&apos;s an overview of your parking operations and revenue.
           </p>
         </div>
@@ -47,7 +47,7 @@ export default function ProviderDashboard() {
             <CalendarOff className="w-4 h-4 mr-2" />
             Block Time
           </Link>
-          <Link href="/provider/spots/add" className="px-4 py-2 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 hover:shadow-md transition-all flex items-center shadow-sm shadow-blue-500/20">
+          <Link href="/provider/spots/add" className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-medium hover:bg-emerald-700 hover:shadow-md transition-all flex items-center shadow-sm shadow-emerald-500/20">
             <Plus className="w-4 h-4 mr-2" />
             Add Spot
           </Link>
@@ -56,9 +56,9 @@ export default function ProviderDashboard() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <KpiCard title="Active Spots" value="14" change="+2 this month" icon={MapPin} color="bg-blue-100 text-blue-600" />
+        <KpiCard title="Active Spots" value="14" change="+2 this month" icon={MapPin} color="bg-emerald-100 text-emerald-600" />
         <KpiCard title="Currently Occupied" value="8" change="57% capacity" icon={Users} color="bg-emerald-100 text-emerald-600" />
-        <KpiCard title="Today's Revenue" value="$245.00" change="+12% vs yesterday" icon={DollarSign} color="bg-indigo-100 text-indigo-600" />
+        <KpiCard title="Today's Revenue" value="$245.00" change="+12% vs yesterday" icon={DollarSign} color="bg-emerald-100 text-emerald-600" />
         <KpiCard title="Upcoming Bookings" value="12" change="Next 48 hours" icon={Calendar} color="bg-amber-100 text-amber-600" />
       </div>
 
@@ -139,7 +139,7 @@ export default function ProviderDashboard() {
 
 function KpiCard({ title, value, change, icon: Icon, color }: { title: string, value: string, change: string, icon: React.ElementType, color: string }) {
   return (
-    <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md hover:border-blue-100 transition-all duration-300 group cursor-default">
+    <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md hover:border-emerald-100 transition-all duration-300 group cursor-default">
       <div className="flex justify-between items-start mb-4">
         <div className={`p-3 rounded-xl ${color} transition-transform group-hover:scale-110 duration-300`}>
           <Icon className="w-6 h-6" />

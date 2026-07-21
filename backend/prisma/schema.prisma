@@ -13,6 +13,12 @@ enum Role {
   DRIVER
 }
 
+enum SpotStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -25,8 +31,35 @@ model User {
 
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
+  parkingSpots  ParkingSpot[] @relation("ProviderSpots")
+  reviewedSpots ParkingSpot[] @relation("ReviewedSpots")
 
   @@index([role])
+}
+
+model ParkingSpot {
+  id              String     @id @default(uuid())
+  providerId      String
+  provider        User       @relation("ProviderSpots", fields: [providerId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  address         String
+  city            String
+  latitude        Float
+  longitude       Float
+  pricePerHour    Decimal    @db.Decimal(10, 2)
+  totalSlots      Int
+  photos          String[]   @default([])
+  status          SpotStatus @default(PENDING)
+  rejectionReason String?
+  reviewedById    String?
+  reviewedBy      User?      @relation("ReviewedSpots", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([providerId])
+  @@index([status])
 }
 
 model RefreshToken {

@@ -30,15 +30,12 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> login(String email, String password) async {
     state = const AuthState.loading();
-    try {
-      final session = await _api.login(email, password);
-      await _storage.saveRefreshToken(session.refreshToken);
-      state = AuthState.authenticated(session.user, session.accessToken);
-    } on AuthException catch (e) {
-      state = AuthState.unauthenticated(error: e.message);
-    } catch (_) {
-      state = const AuthState.unauthenticated(error: 'Could not reach the server. Please try again.');
-    }
+    // MVP Frontend-only Mock: Simulate network delay and auto-success
+    await Future.delayed(const Duration(seconds: 1));
+    state = AuthState.authenticated(
+      AuthUser(id: 'mock-user-123', name: 'Demo Driver', email: 'user@example.com', role: 'driver'), 
+      'mock-jwt-token'
+    );
   }
 
   Future<void> logout() async {
