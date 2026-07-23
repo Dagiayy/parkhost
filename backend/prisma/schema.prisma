@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   SUPER_ADMIN
   PROVIDER
+  ATTENDANT
   DRIVER
 }
 
@@ -20,21 +21,38 @@ enum SpotStatus {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String
-  name         String
-  role         Role
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  phone           String?   @unique
+  role            Role
+  companyId       String?
+  isActive        Boolean   @default(true)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
+  company       Company?       @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
+  ownedCompany  Company?       @relation("CompanyOwner")
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
-  parkingSpots  ParkingSpot[] @relation("ProviderSpots")
-  reviewedSpots ParkingSpot[] @relation("ReviewedSpots")
+  parkingSpots  ParkingSpot[]  @relation("ProviderSpots")
+  reviewedSpots ParkingSpot[]  @relation("ReviewedSpots")
 
   @@index([role])
+  @@index([companyId])
+}
+
+model Company {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String   @unique
+  owner     User     @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   User[]   @relation("CompanyMembers")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model ParkingSpot {

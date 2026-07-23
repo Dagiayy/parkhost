@@ -8,6 +8,7 @@ import { logger } from './lib/logger';
 import { authRouter } from './modules/auth/auth.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { parkingSpotRouter } from './modules/parkingSpots/parkingSpot.routes';
+import { usersRouter } from './modules/users/users.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api', dashboardRouter);
   app.use('/api', parkingSpotRouter);
+  app.use('/api', usersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

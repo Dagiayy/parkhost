@@ -7,10 +7,16 @@ export interface AccessTokenPayload extends JwtPayload {
   sub: string;
   role: Role;
   email: string;
+  companyId?: string;
 }
 
-export function signAccessToken(user: { id: string; role: Role; email: string }): string {
-  const payload: AccessTokenPayload = { sub: user.id, role: user.role, email: user.email };
+export function signAccessToken(user: { id: string; role: Role; email: string; companyId?: string | null }): string {
+  const payload: AccessTokenPayload = {
+    sub: user.id,
+    role: user.role,
+    email: user.email,
+    companyId: user.companyId ?? undefined,
+  };
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, { expiresIn: env.JWT_ACCESS_TTL as jwt.SignOptions['expiresIn'] });
 }
 

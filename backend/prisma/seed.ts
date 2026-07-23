@@ -49,11 +49,29 @@ async function main() {
       name: 'Dana Driver',
       role: Role.DRIVER,
     },
+    {
+      email: requireEnv('SEED_ATTENDANT_EMAIL'),
+      password: requireEnv('SEED_ATTENDANT_PASSWORD'),
+      name: 'Gate Guard Alex',
+      role: Role.ATTENDANT,
+    },
   ];
 
   for (const user of seedUsers) {
     await upsertUser(user);
   }
+
+  const provider = await prisma.user.findUniqueOrThrow({ where: { email: requireEnv('SEED_PROVIDER_EMAIL') } });
+  const company = await prisma.company.upsert({
+    where: { ownerId: provider.id },
+    update: { name: 'Downtown Parking Co.' },
+    create: { name: 'Downtown Parking Co.', ownerId: provider.id },
+  });
+  await prisma.user.update({ where: { id: provider.id }, data: { companyId: company.id } });
+
+  const attendant = await prisma.user.findUniqueOrThrow({ where: { email: requireEnv('SEED_ATTENDANT_EMAIL') } });
+  await prisma.user.update({ where: { id: attendant.id }, data: { companyId: company.id } });
+  console.log(`Linked attendant ${attendant.email} and provider ${provider.email} to company "${company.name}"`);
 
   console.log('\nSeed complete. Dev credentials (rotate before any shared/prod use):');
   for (const u of seedUsers) {

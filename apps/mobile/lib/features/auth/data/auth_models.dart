@@ -3,14 +3,25 @@ class AuthUser {
   final String name;
   final String email;
   final String role;
+  final String? companyId;
+  final String? phone;
 
-  AuthUser({required this.id, required this.name, required this.email, required this.role});
+  AuthUser({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.role,
+    this.companyId,
+    this.phone,
+  });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
         id: json['id'] as String,
         name: json['name'] as String,
         email: json['email'] as String,
         role: json['role'] as String,
+        companyId: json['companyId'] as String?,
+        phone: json['phone'] as String?,
       );
 }
 

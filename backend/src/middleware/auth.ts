@@ -6,7 +6,7 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: { id: string; role: Role; email: string };
+      user?: { id: string; role: Role; email: string; companyId?: string };
     }
   }
 }
@@ -20,7 +20,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 
   try {
     const payload = verifyAccessToken(header.slice('Bearer '.length));
-    req.user = { id: payload.sub, role: payload.role, email: payload.email };
+    req.user = { id: payload.sub, role: payload.role, email: payload.email, companyId: payload.companyId };
     next();
   } catch {
     return res.status(401).json({ error: 'Unauthorized', message: 'Invalid or expired access token' });

@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
 import { Request } from 'express';
+import { Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { recordAudit } from '../../lib/audit';
 import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
+import { DriverSignupInput, ProviderSignupInput } from './auth.schemas';
 
 export class AuthError extends Error {
   constructor(message: string, public status = 401) {
@@ -11,6 +13,7 @@ export class AuthError extends Error {
 }
 
 const GENERIC_LOGIN_FAILURE = 'Invalid email or password';
+const PASSWORD_HASH_ROUNDS = 12;
 
 export async function login(email: string, password: string, req: Request) {
   const user = await prisma.user.findUnique({ where: { email } });
@@ -43,7 +46,7 @@ export async function login(email: string, password: string, req: Request) {
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId },
   };
 }
 
@@ -86,7 +89,13 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
   return {
     accessToken,
     refreshToken: newRefreshToken,
-    user: { id: existing.user.id, name: existing.user.name, email: existing.user.email, role: existing.user.role },
+    user: {
+      id: existing.user.id,
+      name: existing.user.name,
+      email: existing.user.email,
+      role: existing.user.role,
+      companyId: existing.user.companyId,
+    },
   };
 }
 
@@ -100,9 +109,89 @@ export async function logout(presentedToken: string | undefined, req: Request) {
   }
 }
 
-async function revokeAllTokensForUser(userId: string) {
+export async function revokeAllTokensForUser(userId: string) {
   await prisma.refreshToken.updateMany({
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+}
+
+async function assertEmailAvailable(email: string) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    throw new AuthError('An account with this email already exists', 409);
+  }
+}
+
+async function issueSession(
+  user: { id: string; name: string; email: string; role: Role; companyId: string | null },
+  req: Request,
+) {
+  const accessToken = signAccessToken(user);
+  const { token: refreshToken, hash } = generateRefreshToken();
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hash,
+      expiresAt: refreshTokenExpiry(),
+      userAgent: req.get('user-agent') ?? undefined,
+      ip: req.ip,
+    },
+  });
+
+  return {
+    accessToken,
+    refreshToken,
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId },
+  };
+}
+
+export async function signupDriver(data: DriverSignupInput, req: Request) {
+  await assertEmailAvailable(data.email);
+  const passwordHash = await bcrypt.hash(data.password, PASSWORD_HASH_ROUNDS);
+
+  const user = await prisma.user.create({
+    data: {
+      email: data.email,
+      passwordHash,
+      name: data.name,
+      phone: data.phone,
+      role: Role.DRIVER,
+    },
+  });
+
+  const session = await issueSession(user, req);
+  await recordAudit({ userId: user.id, action: 'auth.signup.driver', success: true, req });
+  return session;
+}
+
+export async function signupProvider(data: ProviderSignupInput, req: Request) {
+  await assertEmailAvailable(data.email);
+  const passwordHash = await bcrypt.hash(data.password, PASSWORD_HASH_ROUNDS);
+
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: {
+        email: data.email,
+        passwordHash,
+        name: data.name,
+        phone: data.phone,
+        role: Role.PROVIDER,
+      },
+    });
+
+    const company = await tx.company.create({
+      data: { name: data.companyName, ownerId: created.id },
+    });
+
+    return tx.user.update({
+      where: { id: created.id },
+      data: { companyId: company.id },
+    });
+  });
+
+  const session = await issueSession(user, req);
+  await recordAudit({ userId: user.id, action: 'auth.signup.provider', success: true, req });
+  return session;
 }

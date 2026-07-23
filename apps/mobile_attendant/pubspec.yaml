@@ -1,0 +1,26 @@
+name: park_spot_attendant
+description: Standalone Onsite Parking Attendant App for Gate & Lot Staff
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.4.9
+  google_fonts: 6.1.0
+  lucide_icons: ^0.257.0
+  intl: ^0.18.1
+  http: ^1.1.0
+  flutter_secure_storage: ^9.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+
+flutter:
+  uses-material-design: true

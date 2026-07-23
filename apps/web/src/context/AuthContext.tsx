@@ -1,22 +1,28 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
-import { apiFetch, ApiError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { setAccessToken } from '@/lib/authToken';
 
-export type Role = 'SUPER_ADMIN' | 'PROVIDER' | 'DRIVER';
+export type Role = 'SUPER_ADMIN' | 'PROVIDER' | 'ATTENDANT' | 'DRIVER';
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: Role;
+  companyId?: string | null;
 }
+
+export type SignupInput =
+  | { role: 'DRIVER'; name: string; email: string; password: string; phone?: string }
+  | { role: 'PROVIDER'; name: string; email: string; password: string; phone?: string; companyName: string };
 
 interface AuthContextValue {
   user: AuthUser | null;
   status: 'loading' | 'authenticated' | 'unauthenticated';
   login: (email: string, password: string) => Promise<AuthUser>;
+  signup: (data: SignupInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
 }
 
@@ -27,45 +33,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading');
 
   useEffect(() => {
-    // MVP Frontend-only Mock: Start unauthenticated by default.
-    setStatus('unauthenticated');
+    // No access token survives a hard refresh (it's memory-only, see authToken.ts), so on
+    // mount we don't know yet whether there's a valid session - apiFetch's built-in 401
+    // retry silently exchanges the httpOnly refresh cookie for a fresh access token.
+    (async () => {
+      try {
+        const data = await apiFetch<{ user: AuthUser }>('/auth/me');
+        setUser(data.user);
+        setStatus('authenticated');
+      } catch {
+        setStatus('unauthenticated');
+      }
+    })();
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    // MVP Frontend-only Mock: Simulate network delay
-    await new Promise(r => setTimeout(r, 1000));
-    
-    // Assign role based on email for the demo
-    let role: Role = 'PROVIDER';
-    if (email.trim().toLowerCase().startsWith('admin')) {
-      role = 'SUPER_ADMIN';
-    }
-
-    const mockUser: AuthUser = {
-      id: 'mock-user-123',
-      name: role === 'SUPER_ADMIN' ? 'Admin User' : 'Provider User',
-      email: email,
-      role: role
-    };
-
-    // MVP Frontend-only Mock: Set the cookie manually since we have no backend to set it
-    document.cookie = `ps_role_hint=${role}; path=/`;
-
-    setAccessToken('mock-jwt-token');
-    setUser(mockUser);
+    const data = await apiFetch<{ accessToken: string; user: AuthUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    setAccessToken(data.accessToken);
+    setUser(data.user);
     setStatus('authenticated');
-    return mockUser;
+    return data.user;
+  }, []);
+
+  const signup = useCallback(async (input: SignupInput) => {
+    const { role, ...body } = input;
+    const path = role === 'PROVIDER' ? '/auth/signup/provider' : '/auth/signup/driver';
+    const data = await apiFetch<{ accessToken: string; user: AuthUser }>(path, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+    setStatus('authenticated');
+    return data.user;
   }, []);
 
   const logout = useCallback(async () => {
-    // MVP Frontend-only Mock: Clear the cookie
-    document.cookie = 'ps_role_hint=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-    setAccessToken(null);
-    setUser(null);
-    setStatus('unauthenticated');
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+      setStatus('unauthenticated');
+    }
   }, []);
 
-  return <AuthContext.Provider value={{ user, status, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, status, login, signup, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

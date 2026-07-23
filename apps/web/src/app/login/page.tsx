@@ -99,7 +99,9 @@ function LoginForm() {
         </div>
         <h1 className="text-xl font-bold text-slate-900 mb-2">You&apos;re signed in</h1>
         <p className="text-slate-600 mb-6">
-          Driver accounts don&apos;t have a web dashboard yet - open the ParkSpot mobile app to continue.
+          {user?.role === 'ATTENDANT'
+            ? 'Attendant accounts use the ParkHost attendant mobile app, not the web dashboard.'
+            : "Driver accounts don't have a web dashboard yet - open the ParkSpot mobile app to continue."}
         </p>
         <button
           onClick={handleSwitchAccount}
@@ -168,6 +170,13 @@ function LoginForm() {
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+
+      <p className="mt-6 text-center text-sm text-slate-500">
+        Don&apos;t have an account?{' '}
+        <a href="/signup" className="font-medium text-indigo-600 hover:text-indigo-700">
+          Sign up
+        </a>
+      </p>
     </div>
   );
 }

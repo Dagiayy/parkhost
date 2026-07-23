@@ -20,6 +20,20 @@ class AuthApi {
     return _parseSessionOrThrow(res);
   }
 
+  Future<AuthSession> signupDriver({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/signup/driver'),
+      headers: _baseHeaders,
+      body: jsonEncode({'name': name, 'email': email, 'password': password, 'phone': phone}),
+    );
+    return _parseSessionOrThrow(res);
+  }
+
   Future<AuthSession> refresh(String refreshToken) async {
     final res = await http.post(
       Uri.parse('${ApiConfig.baseUrl}/auth/refresh'),

@@ -7,6 +7,7 @@ import { useAuth, type Role } from '@/context/AuthContext';
 const PORTAL_FOR: Record<Role, string> = {
   SUPER_ADMIN: '/admin',
   PROVIDER: '/provider',
+  ATTENDANT: '/login', // Attendants use the mobile app, no web portal
   DRIVER: '/login',
 };
 

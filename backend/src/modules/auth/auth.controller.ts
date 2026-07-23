@@ -33,6 +33,30 @@ export async function loginHandler(req: Request, res: Response) {
   res.json({ accessToken: result.accessToken, user: result.user });
 }
 
+export async function signupDriverHandler(req: Request, res: Response) {
+  const result = await authService.signupDriver(req.body, req);
+
+  if (isMobileClient(req)) {
+    return res.status(201).json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });
+  }
+
+  setRefreshCookie(res, result.refreshToken);
+  setRoleHintCookie(res, result.user.role);
+  res.status(201).json({ accessToken: result.accessToken, user: result.user });
+}
+
+export async function signupProviderHandler(req: Request, res: Response) {
+  const result = await authService.signupProvider(req.body, req);
+
+  if (isMobileClient(req)) {
+    return res.status(201).json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });
+  }
+
+  setRefreshCookie(res, result.refreshToken);
+  setRoleHintCookie(res, result.user.role);
+  res.status(201).json({ accessToken: result.accessToken, user: result.user });
+}
+
 export async function refreshHandler(req: Request, res: Response) {
   const presented = getPresentedRefreshToken(req);
   if (!presented) {
@@ -60,7 +84,7 @@ export async function logoutHandler(req: Request, res: Response) {
 export async function meHandler(req: Request, res: Response) {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, companyId: true, createdAt: true },
   });
   if (!user) {
     return res.status(404).json({ error: 'NotFound' });

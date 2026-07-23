@@ -30,12 +30,29 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> login(String email, String password) async {
     state = const AuthState.loading();
-    // MVP Frontend-only Mock: Simulate network delay and auto-success
-    await Future.delayed(const Duration(seconds: 1));
-    state = AuthState.authenticated(
-      AuthUser(id: 'mock-user-123', name: 'Demo Driver', email: 'user@example.com', role: 'driver'), 
-      'mock-jwt-token'
-    );
+    try {
+      final session = await _api.login(email, password);
+      await _storage.saveRefreshToken(session.refreshToken);
+      state = AuthState.authenticated(session.user, session.accessToken);
+    } on AuthException catch (e) {
+      state = AuthState.unauthenticated(error: e.message);
+    }
+  }
+
+  Future<void> signup({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) async {
+    state = const AuthState.loading();
+    try {
+      final session = await _api.signupDriver(name: name, email: email, password: password, phone: phone);
+      await _storage.saveRefreshToken(session.refreshToken);
+      state = AuthState.authenticated(session.user, session.accessToken);
+    } on AuthException catch (e) {
+      state = AuthState.unauthenticated(error: e.message);
+    }
   }
 
   Future<void> logout() async {
