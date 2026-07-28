@@ -88,11 +88,28 @@ export const AUDIT_ACTIONS = [
   'booking.admin_override.cancel',
   'booking.admin_override.modify_times',
   'booking.admin_override.force_confirm',
+  // Phase 7: attendant-facing check-in/session management. 'session.check_in' covers all
+  // three booking-linked entry paths (QR scan, numeric code, plate lookup) - they share
+  // one underlying open-session function, so they share one audit action too, same
+  // reasoning as booking.create covering every self-service booking regardless of which
+  // filter/sort the driver used to find the facility. 'session.walk_in' is distinct
+  // because it draws from a different capacity pool entirely (Rule #2).
+  'session.check_in',
+  'session.walk_in',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle', 'PriceChangeRequest', 'Booking'] as const;
+export const AUDIT_ENTITY_TYPES = [
+  'User',
+  'Company',
+  'Facility',
+  'DeviceSession',
+  'Vehicle',
+  'PriceChangeRequest',
+  'Booking',
+  'ParkingSession',
+] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export interface AuditRecordParams {

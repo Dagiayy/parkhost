@@ -133,6 +133,7 @@ model User {
   priceChangeRequestsReviewed PriceChangeRequest[] @relation("PriceChangeReviewedBy")
   bookings                    Booking[]            @relation("DriverBookings")
   bookingsCreatedOnBehalf     Booking[]            @relation("BookingCreatedBy")
+  attendantSessions           ParkingSession[]     @relation("AttendantSessions")
 
   @@index([role])
   @@index([companyId])
@@ -218,6 +219,7 @@ model Facility {
   pricing             FacilityPricing?
   priceChangeRequests PriceChangeRequest[]
   bookings            Booking[]
+  parkingSessions     ParkingSession[]
 
   @@index([companyId])
   @@index([providerId])
@@ -314,6 +316,7 @@ model Vehicle {
   createdAt   DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
   bookings    Booking[]
+  parkingSessions ParkingSession[]
 
   @@unique([driverId, plateNumber])
   @@index([driverId])
@@ -488,9 +491,63 @@ model Booking {
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 
+  session ParkingSession?
+
   @@index([driverId, status])
   @@index([facilityId, startTime, endTime])
   @@index([bookingNumber])
   @@index([status])
   @@index([numericCode])
+}
+
+enum ParkingSessionStatus {
+  ACTIVE
+  CLOSED
+}
+
+// Phase 7: the attendant-facing record of a vehicle physically occupying a space -
+// CLAUDE.md Rule #10 ("every active parking session must be linked to a vehicle, an
+// employee, and a facility - no orphaned sessions"). Distinct from Booking: a Booking is
+// the reservation *contract* (and still tracks its own CONFIRMED/CHECKED_IN/COMPLETED
+// status via bookings.service.ts - checking a booking in here delegates to that exact
+// state machine, never reimplements it); a ParkingSession is the physical stay, which
+// exists for walk-ins that have no Booking at all.
+model ParkingSession {
+  id        String  @id @default(uuid())
+  // Nullable - walk-ins won't have one. Unique - the booking state machine only ever
+  // allows CONFIRMED -> CHECKED_IN once, so a booking can never legitimately open a
+  // second session; the DB constraint is the backstop against a race between two
+  // concurrent check-in attempts hitting the two-step (checkInBooking, then create this
+  // row) sequence at the same time.
+  bookingId String? @unique
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+
+  // Nullable - only set when this session resolved to a registered Vehicle row
+  // (every booking-linked check-in has one; a walk-in usually doesn't, since walk-in
+  // customers have no driver account or registered vehicle). plateNumber is captured
+  // directly (denormalized from Vehicle when one exists) so "check in by plate lookup"
+  // and the Attendant App's session list can query/display a plate uniformly regardless
+  // of whether the vehicle is registered.
+  vehicleId   String?
+  vehicle     Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  plateNumber String
+
+  attendantId String
+  attendant   User   @relation("AttendantSessions", fields: [attendantId], references: [id], onDelete: Restrict)
+
+  entryTime   DateTime  @db.Timestamptz(3)
+  exitTime    DateTime? @db.Timestamptz(3)
+  entryPhoto  String?
+  damageNotes String?
+  status      ParkingSessionStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId, status])
+  @@index([plateNumber])
+  @@index([attendantId])
 }
