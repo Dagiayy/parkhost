@@ -1,120 +1,118 @@
 import { Request } from 'express';
-import { CompanyStatus, Role } from '@prisma/client';
+import { CompanyStatus, Permission, Prisma, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { recordAuditLog } from '../../lib/audit';
+import { AuditLogger } from '../../lib/audit';
+import { AppError } from '../../lib/errors';
+import { setLogContext } from '../../lib/logContext';
+import { hasPermission } from '../../middleware/permission';
 
-export interface CreateCompanyDto {
-  name: string;
+export interface UpdateCompanyDetailsDto {
+  name?: string;
   licenseDocs?: string[];
   contractDocs?: string[];
   settlementBankDetails?: Record<string, unknown>;
   settlementMobileMoney?: Record<string, unknown>;
 }
 
-export async function createCompany(ownerId: string, data: CreateCompanyDto, req?: Request) {
-  // Check if owner already owns a company
-  const existing = await prisma.company.findUnique({ where: { ownerId } });
-  if (existing) {
-    throw new Error('User already owns a registered company/operator account');
+const ownerSelect = { id: true, name: true, email: true, phone: true } as const;
+
+/**
+ * The enforcement half of Company.status (CLAUDE.md §5 / plancompanies.md). Deliberately
+ * narrow: only actions that *grow* a company's footprint (new facilities, new attendants,
+ * new uploaded content) require ACTIVE. Cleanup/defensive actions (reading existing data)
+ * are never blocked.
+ */
+export async function assertCompanyActive(companyId: string): Promise<void> {
+  setLogContext({ companyId });
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { status: true } });
+  if (!company) {
+    throw new AppError('Company not found', 404);
   }
-
-  const company = await prisma.$transaction(async (tx) => {
-    const created = await tx.company.create({
-      data: {
-        name: data.name,
-        ownerId,
-        licenseDocs: data.licenseDocs ?? [],
-        contractDocs: data.contractDocs ?? [],
-        settlementBankDetails: data.settlementBankDetails ? JSON.stringify(data.settlementBankDetails) : undefined,
-        settlementMobileMoney: data.settlementMobileMoney ? JSON.stringify(data.settlementMobileMoney) : undefined,
-        status: CompanyStatus.PENDING,
-      },
-    });
-
-    // Link user to company
-    await tx.user.update({
-      where: { id: ownerId },
-      data: { companyId: created.id },
-    });
-
-    return created;
-  });
-
-  await recordAuditLog({
-    userId: ownerId,
-    action: 'COMPANY_CREATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: { companyId: company.id, name: company.name },
-  });
-
-  return company;
+  if (company.status !== CompanyStatus.ACTIVE) {
+    throw new AppError(`This action requires an active company account (current status: ${company.status})`, 403);
+  }
 }
+
+// Company creation is deliberately NOT exposed as a standalone endpoint here - CLAUDE.md
+// §5: "COMPANY_ADMIN specifically can never be assigned via PATCH /admin/users/:id/role -
+// only signupProvider may create one, since only it creates the matching Company
+// atomically." A second creation path would either be dead code (a COMPANY_ADMIN already
+// owns a company - Company.ownerId is @unique) or violate the User_role_companyId_check
+// constraint (a SUPER_ADMIN must never have a companyId).
 
 export async function listCompaniesForUser(userId: string, role: Role, statusFilter?: CompanyStatus) {
   if (role === Role.SUPER_ADMIN) {
     return prisma.company.findMany({
       where: statusFilter ? { status: statusFilter } : undefined,
       include: {
-        owner: { select: { id: true, name: true, email: true, phone: true } },
+        owner: { select: ownerSelect },
         _count: { select: { members: true, facilities: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  // Provider or Manager
   return prisma.company.findMany({
     where: {
-      OR: [
-        { ownerId: userId },
-        { members: { some: { id: userId } } },
-      ],
+      OR: [{ ownerId: userId }, { members: { some: { id: userId } } }],
     },
     include: {
-      owner: { select: { id: true, name: true, email: true } },
+      owner: { select: ownerSelect },
       _count: { select: { members: true, facilities: true } },
     },
   });
 }
 
-export async function getCompanyById(companyId: string, userId: string, role: Role) {
+async function getCompanyOrThrow(id: string) {
   const company = await prisma.company.findUnique({
-    where: { id: companyId },
+    where: { id },
     include: {
-      owner: { select: { id: true, name: true, email: true, phone: true } },
+      owner: { select: ownerSelect },
       members: { select: { id: true, name: true, email: true, role: true } },
       facilities: true,
       _count: { select: { members: true, facilities: true } },
     },
   });
-
   if (!company) {
-    throw new Error('Company not found');
+    throw new AppError('Company not found', 404);
   }
+  return company;
+}
 
-  // Permission check: Super Admin or Member/Owner of the company
+export async function getCompanyById(companyId: string, userId: string, role: Role) {
+  const company = await getCompanyOrThrow(companyId);
+
   if (role !== Role.SUPER_ADMIN && company.ownerId !== userId && !company.members.some((m) => m.id === userId)) {
-    throw new Error('Unauthorized to view this company');
+    throw new AppError('Unauthorized to view this company', 403);
   }
 
   return company;
 }
 
+/**
+ * Permission is conditional on the *target* status, not a single fixed requirement -
+ * CLAUDE.md §5 lists "can approve parking operators" and "can suspend accounts" as
+ * independently controllable, and this one endpoint covers both (approve/reactivate vs.
+ * suspend).
+ */
 export async function updateCompanyStatus(
   companyId: string,
-  adminId: string,
+  admin: { id: string; role: Role },
   status: CompanyStatus,
-  commissionRate?: number,
-  req?: Request,
+  commissionRate: number | undefined,
+  req: Request,
 ) {
-  const company = await prisma.company.findUnique({ where: { id: companyId } });
-  if (!company) {
-    throw new Error('Company not found');
+  setLogContext({ companyId });
+
+  const requiredPermission = status === CompanyStatus.SUSPENDED ? Permission.CAN_SUSPEND_ACCOUNTS : Permission.CAN_APPROVE_OPERATORS;
+  if (!(await hasPermission(admin.id, requiredPermission))) {
+    throw new AppError(`Missing required permission(s): ${requiredPermission}`, 403);
   }
 
-  const beforeState = { status: company.status, commissionRate: company.commissionRate };
+  const before = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!before) {
+    throw new AppError('Company not found', 404);
+  }
 
   const updated = await prisma.company.update({
     where: { id: companyId },
@@ -122,19 +120,18 @@ export async function updateCompanyStatus(
       status,
       commissionRate: commissionRate !== undefined ? commissionRate : undefined,
     },
+    include: { owner: { select: ownerSelect } },
   });
 
-  await recordAuditLog({
-    userId: adminId,
-    action: 'COMPANY_STATUS_UPDATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: {
-      companyId,
-      before: beforeState,
-      after: { status: updated.status, commissionRate: updated.commissionRate },
-    },
+  await AuditLogger.record({
+    actor: admin,
+    action: status === CompanyStatus.SUSPENDED ? 'company.suspend' : 'company.approve',
+    entityType: 'Company',
+    entityId: companyId,
+    companyId,
+    beforeState: { status: before.status, commissionRate: before.commissionRate },
+    afterState: { status: updated.status, commissionRate: updated.commissionRate },
+    req,
   });
 
   return updated;
@@ -142,18 +139,19 @@ export async function updateCompanyStatus(
 
 export async function updateCompanyDetails(
   companyId: string,
-  userId: string,
-  role: Role,
-  data: Partial<CreateCompanyDto>,
-  req?: Request,
+  actor: { id: string; role: Role },
+  data: UpdateCompanyDetailsDto,
+  req: Request,
 ) {
-  const company = await prisma.company.findUnique({ where: { id: companyId } });
-  if (!company) {
-    throw new Error('Company not found');
+  setLogContext({ companyId });
+
+  const before = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!before) {
+    throw new AppError('Company not found', 404);
   }
 
-  if (role !== Role.SUPER_ADMIN && company.ownerId !== userId) {
-    throw new Error('Only company owner or super admin can edit company details');
+  if (actor.role !== Role.SUPER_ADMIN && before.ownerId !== actor.id) {
+    throw new AppError('Only the company owner or a super admin can edit company details', 403);
   }
 
   const updated = await prisma.company.update({
@@ -162,18 +160,19 @@ export async function updateCompanyDetails(
       name: data.name ?? undefined,
       licenseDocs: data.licenseDocs ?? undefined,
       contractDocs: data.contractDocs ?? undefined,
-      settlementBankDetails: data.settlementBankDetails ? JSON.stringify(data.settlementBankDetails) : undefined,
-      settlementMobileMoney: data.settlementMobileMoney ? JSON.stringify(data.settlementMobileMoney) : undefined,
+      settlementBankDetails: (data.settlementBankDetails as Prisma.InputJsonValue) ?? undefined,
+      settlementMobileMoney: (data.settlementMobileMoney as Prisma.InputJsonValue) ?? undefined,
     },
   });
 
-  await recordAuditLog({
-    userId,
-    action: 'COMPANY_DETAILS_UPDATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: { companyId },
+  await AuditLogger.record({
+    actor,
+    action: 'company.details_update',
+    entityType: 'Company',
+    entityId: companyId,
+    companyId,
+    afterState: { updatedFields: Object.keys(data) },
+    req,
   });
 
   return updated;

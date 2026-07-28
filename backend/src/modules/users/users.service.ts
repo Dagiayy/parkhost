@@ -8,7 +8,7 @@ import { generateLoginCode, generatePin } from '../../lib/credentials';
 import { isCompanyScopedRole } from '../../lib/roles';
 import { setDefaultPermissions } from '../../lib/permissions';
 import { getUserPermissions } from '../../middleware/permission';
-import { assertCompanyActive } from '../companies/company.service';
+import { assertCompanyActive } from '../companies/companies.service';
 import { revokeAllTokensForUser } from '../auth/auth.service';
 import { CreateAttendantInput, ListAllUsersQuery, UpdateUserPermissionsInput, UpdateUserRoleInput } from './users.schemas';
 

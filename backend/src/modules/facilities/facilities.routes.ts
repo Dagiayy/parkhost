@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { Role } from '@prisma/client';
+import { Permission, Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
+import { requirePermission } from '../../middleware/permission';
 import { validateBody } from '../../middleware/validate';
+import { idempotent } from '../../middleware/idempotency';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
   createFacilityHandler,
@@ -15,11 +17,7 @@ import {
   updateFacilityHandler,
   updateFacilityStatusHandler,
 } from './facilities.controller';
-import {
-  createFacilitySchema,
-  updateFacilitySchema,
-  updateFacilityStatusSchema,
-} from './facilities.schemas';
+import { createFacilitySchema, updateFacilitySchema, updateFacilityStatusSchema } from './facilities.schemas';
 
 export const facilitiesRouter = Router();
 
@@ -32,29 +30,35 @@ facilitiesRouter.get('/facilities/:id', asyncHandler(getFacilityHandler));
 // Get live capacity counters for a facility
 facilitiesRouter.get('/facilities/:id/capacity', asyncHandler(getFacilityCapacityHandler));
 
-// Provider/Manager: Register facility
+// Manager/Admin: Register facility
 facilitiesRouter.post(
   '/facilities',
   requireAuth,
-  requireRole(Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  idempotent(),
   validateBody(createFacilitySchema),
   asyncHandler(createFacilityHandler),
 );
 
-// Edit facility details
+// Edit facility details (manager: own facility's hours/entrance-info/capacity split;
+// admin: anything, including reassigning companyId)
 facilitiesRouter.patch(
   '/facilities/:id',
   requireAuth,
-  requireRole(Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  idempotent(),
   validateBody(updateFacilitySchema),
   asyncHandler(updateFacilityHandler),
 );
 
-// Update status (Admin approval/rejection or Manager operational toggle)
+// Update status: admin approval/rejection/suspension, or manager's operational toggle
 facilitiesRouter.patch(
   '/facilities/:id/status',
   requireAuth,
-  requireRole(Role.PROVIDER, Role.SUPER_ADMIN, Role.ATTENDANT),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.ONFIELD_ATTENDANT),
+  idempotent(),
   validateBody(updateFacilityStatusSchema),
   asyncHandler(updateFacilityStatusHandler),
 );
@@ -63,7 +67,8 @@ facilitiesRouter.patch(
 facilitiesRouter.post(
   '/facilities/:id/capacity/occupy-walkin',
   requireAuth,
-  requireRole(Role.ATTENDANT, Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.ONFIELD_ATTENDANT, Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  idempotent(),
   asyncHandler(occupyWalkinHandler),
 );
 
@@ -71,22 +76,25 @@ facilitiesRouter.post(
 facilitiesRouter.post(
   '/facilities/:id/capacity/release-walkin',
   requireAuth,
-  requireRole(Role.ATTENDANT, Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.ONFIELD_ATTENDANT, Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  idempotent(),
   asyncHandler(releaseWalkinHandler),
 );
 
-// Reservation capacity lock (Internal / Provider / Admin)
+// Reservation capacity lock (Internal / Manager / Admin)
 facilitiesRouter.post(
   '/facilities/:id/capacity/reserve-space',
   requireAuth,
-  requireRole(Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  idempotent(),
   asyncHandler(reserveSpaceHandler),
 );
 
-// Reservation capacity release (Internal / Provider / Admin)
+// Reservation capacity release (Internal / Manager / Admin)
 facilitiesRouter.post(
   '/facilities/:id/capacity/release-space',
   requireAuth,
-  requireRole(Role.PROVIDER, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  idempotent(),
   asyncHandler(releaseSpaceHandler),
 );

@@ -4,31 +4,33 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search, MapPin, CheckCircle, XCircle, Clock, User, DollarSign, Layers, AlertCircle } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import {
-  approveParkingSpot,
-  listAdminParkingSpots,
-  rejectParkingSpot,
-  type ParkingSpot,
-  type SpotStatus,
-} from '@/lib/parkingSpots';
+  approveFacility,
+  listAdminFacilities,
+  rejectFacility,
+  type Facility,
+  type FacilityStatus,
+} from '@/lib/facilities';
 
-const TABS: { key: SpotStatus | 'ALL'; label: string }[] = [
+const TABS: { key: FacilityStatus | 'ALL'; label: string }[] = [
   { key: 'PENDING', label: 'Pending' },
   { key: 'APPROVED', label: 'Approved' },
   { key: 'REJECTED', label: 'Rejected' },
+  { key: 'SUSPENDED', label: 'Suspended' },
   { key: 'ALL', label: 'All' },
 ];
 
-const STATUS_BADGE: Record<SpotStatus, string> = {
+const STATUS_BADGE: Record<FacilityStatus, string> = {
   PENDING: 'bg-amber-100 text-amber-700',
   APPROVED: 'bg-emerald-100 text-emerald-700',
   REJECTED: 'bg-red-100 text-red-700',
+  SUSPENDED: 'bg-slate-200 text-slate-700',
 };
 
 export default function SpotApprovals() {
-  const [spots, setSpots] = useState<ParkingSpot[]>([]);
+  const [spots, setSpots] = useState<Facility[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<SpotStatus | 'ALL'>('PENDING');
+  const [tab, setTab] = useState<FacilityStatus | 'ALL'>('PENDING');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -40,8 +42,8 @@ export default function SpotApprovals() {
     setLoading(true);
     setError(null);
     try {
-      const data = await listAdminParkingSpots();
-      setSpots(data.spots);
+      const data = await listAdminFacilities();
+      setSpots(data.facilities);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load parking spots.');
     } finally {
@@ -60,6 +62,7 @@ export default function SpotApprovals() {
       PENDING: spots.filter((s) => s.status === 'PENDING').length,
       APPROVED: spots.filter((s) => s.status === 'APPROVED').length,
       REJECTED: spots.filter((s) => s.status === 'REJECTED').length,
+      SUSPENDED: spots.filter((s) => s.status === 'SUSPENDED').length,
       ALL: spots.length,
     }),
     [spots],
@@ -71,7 +74,7 @@ export default function SpotApprovals() {
       if (tab !== 'ALL' && spot.status !== tab) return false;
       if (!q) return true;
       return (
-        spot.title.toLowerCase().includes(q) ||
+        spot.name.toLowerCase().includes(q) ||
         spot.provider?.name.toLowerCase().includes(q) ||
         spot.provider?.email.toLowerCase().includes(q) ||
         spot.id.toLowerCase().includes(q)
@@ -88,8 +91,8 @@ export default function SpotApprovals() {
     setActionError(null);
     setActionLoading(true);
     try {
-      const { spot } = await approveParkingSpot(selectedSpot.id);
-      setSpots((prev) => prev.map((s) => (s.id === spot.id ? spot : s)));
+      const { facility } = await approveFacility(selectedSpot.id);
+      setSpots((prev) => prev.map((s) => (s.id === facility.id ? facility : s)));
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'Failed to approve this spot.');
     } finally {
@@ -106,8 +109,8 @@ export default function SpotApprovals() {
     setActionError(null);
     setActionLoading(true);
     try {
-      const { spot } = await rejectParkingSpot(selectedSpot.id, rejectReason.trim());
-      setSpots((prev) => prev.map((s) => (s.id === spot.id ? spot : s)));
+      const { facility } = await rejectFacility(selectedSpot.id, rejectReason.trim());
+      setSpots((prev) => prev.map((s) => (s.id === facility.id ? facility : s)));
       setRejecting(false);
       setRejectReason('');
     } catch (err) {
@@ -182,7 +185,7 @@ export default function SpotApprovals() {
                   {spot.status}
                 </span>
               </div>
-              <h3 className="font-semibold text-slate-900 text-sm truncate">{spot.title}</h3>
+              <h3 className="font-semibold text-slate-900 text-sm truncate">{spot.name}</h3>
               <p className="text-xs text-slate-500 mt-1 truncate">{spot.provider?.name ?? 'Unknown provider'}</p>
               <div className="flex items-center text-xs text-slate-400 mt-2">
                 <Clock className="w-3 h-3 mr-1" />
@@ -207,7 +210,7 @@ export default function SpotApprovals() {
                   </span>
                   <span className="text-xs text-slate-400">{selectedSpot.id}</span>
                 </div>
-                <h1 className="text-2xl font-bold text-slate-900">{selectedSpot.title}</h1>
+                <h1 className="text-2xl font-bold text-slate-900">{selectedSpot.name}</h1>
                 <p className="flex items-center text-slate-500 mt-2">
                   <MapPin className="w-4 h-4 mr-1" />
                   {selectedSpot.address}, {selectedSpot.city}
@@ -289,7 +292,7 @@ export default function SpotApprovals() {
                     </div>
                     <div>
                       <p className="text-sm font-medium text-slate-500 flex items-center gap-1"><Layers className="w-3.5 h-3.5" /> Total Slots</p>
-                      <p className="font-semibold text-slate-900">{selectedSpot.totalSlots}</p>
+                      <p className="font-semibold text-slate-900">{selectedSpot.totalCapacity}</p>
                     </div>
                     <div>
                       <p className="text-sm font-medium text-slate-500">Coordinates</p>

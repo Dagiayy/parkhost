@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { UploadCloud, MapPin, ArrowLeft, AlertCircle, Clock } from 'lucide-react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
-import { createParkingSpot } from '@/lib/parkingSpots';
+import { createFacility } from '@/lib/facilities';
 
 export default function AddSpot() {
   const router = useRouter();
@@ -48,15 +48,19 @@ export default function AddSpot() {
 
     setSubmitting(true);
     try {
-      await createParkingSpot({
-        title: title.trim(),
+      // All capacity starts reservable - carving out a walk-in pool is a deliberate
+      // action from the (not-yet-built) capacity split UI, not the default here.
+      await createFacility({
+        name: title.trim(),
         description: description.trim() || undefined,
         address: address.trim(),
         city: city.trim(),
         latitude: lat,
         longitude: lng,
         pricePerHour: price,
-        totalSlots: slots,
+        totalCapacity: slots,
+        reservableCapacity: slots,
+        walkinCapacity: 0,
       });
       router.push('/provider/spots');
     } catch (err) {

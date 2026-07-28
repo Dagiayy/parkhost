@@ -1,4 +1,13 @@
-export type Role = 'SUPER_ADMIN' | 'PROVIDER' | 'ATTENDANT' | 'DRIVER';
+export type Role =
+  | 'SUPER_ADMIN'
+  | 'OPS_ADMIN'
+  | 'FINANCE_ADMIN'
+  | 'SUPPORT_AGENT'
+  | 'ONBOARDING_OFFICER'
+  | 'REPORTING_ONLY'
+  | 'COMPANY_ADMIN'
+  | 'ONFIELD_ATTENDANT'
+  | 'DRIVER';
 
 export type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED';
 export type FacilityStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
@@ -76,18 +85,10 @@ export interface Facility {
   updatedAt: string;
 }
 
-export interface ParkingSpot {
-  id: string;
-  ownerId: string;
-  address: string;
-  pricePerHour: number;
-  status: 'AVAILABLE' | 'UNAVAILABLE';
-}
-
 export interface Booking {
   id: string;
   driverId: string;
-  spotId: string;
+  facilityId: string;
   startTime: string;
   endTime: string;
   status: 'PENDING' | 'CONFIRMED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';

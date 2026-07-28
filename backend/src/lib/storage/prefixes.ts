@@ -37,7 +37,8 @@ export function buildObjectKey(prefix: UploadPrefix, ownerId: string, filename: 
   return `${prefix}/${safeIdSegment(ownerId)}/${randomUUID()}-${safeFilename(filename)}`;
 }
 
-// facility == ParkingSpot in the current schema - there is no separate Facility model yet.
+// Ready for use once a Facility entrance-photo upload endpoint exists (Facility currently
+// takes entrancePhotos as client-supplied URLs - see facilities.schemas.ts).
 export const entrancePhotoKey = (facilityId: string, filename: string) =>
   buildObjectKey('entrance-photos', facilityId, filename);
 

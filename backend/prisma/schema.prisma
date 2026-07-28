@@ -17,16 +17,8 @@ enum Role {
   ONBOARDING_OFFICER
   REPORTING_ONLY
   COMPANY_ADMIN
-  PROVIDER
-  ATTENDANT
   DRIVER
   ONFIELD_ATTENDANT
-}
-
-enum SpotStatus {
-  PENDING
-  APPROVED
-  REJECTED
 }
 
 enum CompanyStatus {
@@ -80,8 +72,6 @@ model User {
   refreshTokens      RefreshToken[]
   deviceSessions     DeviceSession[]
   auditLogs          AuditLog[]
-  parkingSpots       ParkingSpot[]    @relation("ProviderSpots")
-  reviewedSpots      ParkingSpot[]    @relation("ReviewedSpots")
   facilities         Facility[]       @relation("ProviderFacilities")
   reviewedFacilities Facility[]       @relation("ReviewedFacilities")
   permissions        UserPermission[]
@@ -158,35 +148,6 @@ model Facility {
   @@index([providerId])
   @@index([status])
   @@index([city])
-}
-
-model ParkingSpot {
-  id                 String     @id @default(uuid())
-  providerId         String
-  provider           User       @relation("ProviderSpots", fields: [providerId], references: [id], onDelete: Cascade)
-  title              String
-  description        String?
-  address            String
-  city               String
-  latitude           Float
-  longitude          Float
-  pricePerHour       Decimal    @db.Decimal(10, 2)
-  totalSlots         Int
-  reservableCapacity Int        @default(0)
-  walkInCapacity     Int        @default(0)
-  reservedOccupied   Int        @default(0)
-  walkInOccupied     Int        @default(0)
-  photos             String[]   @default([])
-  status             SpotStatus @default(PENDING)
-  rejectionReason    String?
-  reviewedById       String?
-  reviewedBy         User?      @relation("ReviewedSpots", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt         DateTime?  @db.Timestamptz(3)
-  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
-
-  @@index([providerId])
-  @@index([status])
 }
 
 model StoredObject {

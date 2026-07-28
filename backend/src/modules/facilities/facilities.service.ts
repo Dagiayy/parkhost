@@ -1,7 +1,9 @@
 import { Request } from 'express';
-import { FacilityStatus, OperationalStatus, Role } from '@prisma/client';
+import { FacilityStatus, OperationalStatus, Prisma, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { recordAuditLog } from '../../lib/audit';
+import { AuditLogger } from '../../lib/audit';
+import { AppError } from '../../lib/errors';
+import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
 
 export interface CreateFacilityDto {
@@ -25,22 +27,36 @@ export interface CreateFacilityDto {
   pricePerHour: number;
 }
 
-export async function createFacility(providerId: string, data: CreateFacilityDto, req?: Request) {
+const facilityInclude = {
+  company: { select: { id: true, name: true, status: true } },
+  provider: { select: { id: true, name: true, email: true, phone: true } },
+} as const;
+
+export async function createFacility(actor: { id: string; role: Role }, data: CreateFacilityDto, req: Request) {
   if (data.reservableCapacity + data.walkinCapacity !== data.totalCapacity) {
-    throw new Error('reservableCapacity + walkinCapacity must equal totalCapacity');
+    throw new AppError('reservableCapacity + walkinCapacity must equal totalCapacity', 400);
   }
 
-  // Get user's company if companyId not provided
+  // A SUPER_ADMIN may assign a facility straight to any company; anyone else always
+  // registers a facility under their own company.
   let companyId = data.companyId;
-  if (!companyId) {
-    const user = await prisma.user.findUnique({ where: { id: providerId }, select: { companyId: true } });
-    companyId = user?.companyId ?? undefined;
+  if (!companyId || actor.role !== Role.SUPER_ADMIN) {
+    const user = await prisma.user.findUnique({ where: { id: actor.id }, select: { companyId: true } });
+    if (!user?.companyId) {
+      throw new AppError('Your account has no company on record', 409);
+    }
+    companyId = user.companyId;
   }
+  if (!companyId) {
+    throw new AppError('A companyId is required to create a facility', 400);
+  }
+
+  await assertCompanyActive(companyId);
 
   const facility = await prisma.facility.create({
     data: {
-      providerId,
-      companyId: companyId ?? null,
+      providerId: actor.id,
+      companyId,
       name: data.name,
       description: data.description,
       address: data.address,
@@ -48,11 +64,11 @@ export async function createFacility(providerId: string, data: CreateFacilityDto
       latitude: data.latitude,
       longitude: data.longitude,
       landmarks: data.landmarks,
-      entranceLocations: data.entranceLocations ? JSON.stringify(data.entranceLocations) : undefined,
+      entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? [],
-      operatingHours: data.operatingHours ? JSON.stringify(data.operatingHours) : undefined,
+      operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? ['SMALL_CAR', 'SEDAN', 'SUV'],
-      securityInfo: data.securityInfo ? JSON.stringify(data.securityInfo) : undefined,
+      securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
       rules: data.rules,
       totalCapacity: data.totalCapacity,
       reservableCapacity: data.reservableCapacity,
@@ -65,19 +81,14 @@ export async function createFacility(providerId: string, data: CreateFacilityDto
     },
   });
 
-  await recordAuditLog({
-    userId: providerId,
-    action: 'FACILITY_CREATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: {
-      facilityId: facility.id,
-      name: facility.name,
-      totalCapacity: facility.totalCapacity,
-      reservableCapacity: facility.reservableCapacity,
-      walkinCapacity: facility.walkinCapacity,
-    },
+  await AuditLogger.record({
+    actor,
+    action: 'facility.create',
+    entityType: 'Facility',
+    entityId: facility.id,
+    companyId,
+    afterState: { name: facility.name, status: facility.status, totalCapacity: facility.totalCapacity },
+    req,
   });
 
   return facility;
@@ -88,16 +99,13 @@ export async function listFacilities(
   filters?: { status?: FacilityStatus; city?: string },
 ) {
   if (!user || user.role === Role.DRIVER) {
-    // Public / Driver view: Only approved & active facilities
     return prisma.facility.findMany({
       where: {
         status: FacilityStatus.APPROVED,
         operationalStatus: OperationalStatus.ACTIVE,
         city: filters?.city ? { contains: filters.city, mode: 'insensitive' } : undefined,
       },
-      include: {
-        company: { select: { id: true, name: true } },
-      },
+      include: { company: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -116,81 +124,80 @@ export async function listFacilities(
     });
   }
 
-  // Provider or Attendant: Facilities owned by provider or belonging to user's company
+  // COMPANY_ADMIN / ONFIELD_ATTENDANT: facilities they created, or that belong to their company
   return prisma.facility.findMany({
     where: {
-      OR: [
-        { providerId: user.id },
-        user.companyId ? { companyId: user.companyId } : {},
-      ],
+      OR: [{ providerId: user.id }, user.companyId ? { companyId: user.companyId } : {}],
     },
-    include: {
-      company: { select: { id: true, name: true } },
-    },
+    include: { company: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'desc' },
   });
 }
 
 export async function getFacilityById(facilityId: string) {
-  const facility = await prisma.facility.findUnique({
-    where: { id: facilityId },
-    include: {
-      company: { select: { id: true, name: true, status: true } },
-      provider: { select: { id: true, name: true, email: true, phone: true } },
-    },
-  });
-
+  const facility = await prisma.facility.findUnique({ where: { id: facilityId }, include: facilityInclude });
   if (!facility) {
-    throw new Error('Facility not found');
+    throw new AppError('Facility not found', 404);
   }
 
   const liveCapacity = await capacityService.getFacilityCapacity(facilityId);
+  return { ...facility, liveCapacity };
+}
 
-  return {
-    ...facility,
-    liveCapacity,
-  };
+async function getFacilityOrThrow(facilityId: string) {
+  const facility = await prisma.facility.findUnique({ where: { id: facilityId } });
+  if (!facility) {
+    throw new AppError('Facility not found', 404);
+  }
+  return facility;
+}
+
+/** "Within their company scope" (CLAUDE.md's manager-edit requirement) - a SUPER_ADMIN bypasses this entirely. */
+function assertCompanyScope(facility: { companyId: string | null; providerId: string }, actor: { id: string; role: Role; companyId?: string | null }) {
+  if (actor.role === Role.SUPER_ADMIN) return;
+  const inScope = (facility.companyId && facility.companyId === actor.companyId) || facility.providerId === actor.id;
+  if (!inScope) {
+    throw new AppError('Unauthorized to modify this facility', 403);
+  }
 }
 
 export async function updateFacility(
   facilityId: string,
-  userId: string,
-  role: Role,
+  actor: { id: string; role: Role; companyId?: string | null },
   data: Partial<CreateFacilityDto>,
-  req?: Request,
+  req: Request,
 ) {
-  const facility = await prisma.facility.findUnique({ where: { id: facilityId } });
-  if (!facility) {
-    throw new Error('Facility not found');
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  // Reassigning which company a facility belongs to is an admin action ("Admin creates/
+  // edits facilities and assigns them to companies") - a manager edits their own
+  // facility's details, never its company.
+  if (data.companyId !== undefined && actor.role !== Role.SUPER_ADMIN) {
+    throw new AppError('Only a super admin can reassign a facility to a different company', 403);
+  }
+  if (data.companyId) {
+    await assertCompanyActive(data.companyId);
   }
 
-  if (role !== Role.SUPER_ADMIN && facility.providerId !== userId) {
-    throw new Error('Unauthorized to modify this facility');
-  }
-
-  // Handle capacity updates validation
   const newTotal = data.totalCapacity ?? facility.totalCapacity;
   const newReservable = data.reservableCapacity ?? facility.reservableCapacity;
   const newWalkin = data.walkinCapacity ?? facility.walkinCapacity;
 
   if (newReservable + newWalkin !== newTotal) {
-    throw new Error('reservableCapacity + walkinCapacity must equal totalCapacity');
+    throw new AppError('reservableCapacity + walkinCapacity must equal totalCapacity', 400);
   }
-
   if (newReservable < facility.reservableOccupied) {
-    throw new Error(
-      `Cannot reduce reservableCapacity below current occupied count (${facility.reservableOccupied})`,
-    );
+    throw new AppError(`Cannot reduce reservableCapacity below current occupied count (${facility.reservableOccupied})`, 409);
   }
   if (newWalkin < facility.walkinOccupied) {
-    throw new Error(
-      `Cannot reduce walkinCapacity below current occupied count (${facility.walkinOccupied})`,
-    );
+    throw new AppError(`Cannot reduce walkinCapacity below current occupied count (${facility.walkinOccupied})`, 409);
   }
 
   const updated = await prisma.facility.update({
     where: { id: facilityId },
     data: {
+      companyId: data.companyId ?? undefined,
       name: data.name ?? undefined,
       description: data.description ?? undefined,
       address: data.address ?? undefined,
@@ -198,11 +205,11 @@ export async function updateFacility(
       latitude: data.latitude ?? undefined,
       longitude: data.longitude ?? undefined,
       landmarks: data.landmarks ?? undefined,
-      entranceLocations: data.entranceLocations ? JSON.stringify(data.entranceLocations) : undefined,
+      entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? undefined,
-      operatingHours: data.operatingHours ? JSON.stringify(data.operatingHours) : undefined,
+      operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? undefined,
-      securityInfo: data.securityInfo ? JSON.stringify(data.securityInfo) : undefined,
+      securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
       rules: data.rules ?? undefined,
       totalCapacity: newTotal,
       reservableCapacity: newReservable,
@@ -211,13 +218,15 @@ export async function updateFacility(
     },
   });
 
-  await recordAuditLog({
-    userId,
-    action: 'FACILITY_UPDATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: { facilityId, updatedFields: Object.keys(data) },
+  await AuditLogger.record({
+    actor,
+    action: 'facility.update',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    beforeState: { companyId: facility.companyId, totalCapacity: facility.totalCapacity },
+    afterState: { updatedFields: Object.keys(data) },
+    req,
   });
 
   return updated;
@@ -225,26 +234,20 @@ export async function updateFacility(
 
 export async function updateFacilityStatus(
   facilityId: string,
-  userId: string,
-  role: Role,
+  actor: { id: string; role: Role; companyId?: string | null },
   statusData: { status?: FacilityStatus; rejectionReason?: string; operationalStatus?: OperationalStatus },
-  req?: Request,
+  req: Request,
 ) {
-  const facility = await prisma.facility.findUnique({ where: { id: facilityId } });
-  if (!facility) {
-    throw new Error('Facility not found');
-  }
+  const facility = await getFacilityOrThrow(facilityId);
 
-  // Admin approval/rejection/suspension
-  if (statusData.status) {
-    if (role !== Role.SUPER_ADMIN) {
-      throw new Error('Only Super Admin can approve, reject, or suspend a facility');
-    }
+  // Approve/reject/suspend is an admin-approval action - never company-scoped.
+  if (statusData.status && actor.role !== Role.SUPER_ADMIN) {
+    throw new AppError('Only a super admin can approve, reject, or suspend a facility', 403);
   }
-
-  // Manager or Admin operational status toggle (ACTIVE, CLOSED, MAINTENANCE, FULL)
-  if (statusData.operationalStatus && role !== Role.SUPER_ADMIN && facility.providerId !== userId) {
-    throw new Error('Unauthorized to change operational status of this facility');
+  // The operational open/full/closed/maintenance toggle is a day-to-day manager action -
+  // company-scoped like updateFacility.
+  if (statusData.operationalStatus) {
+    assertCompanyScope(facility, actor);
   }
 
   const updated = await prisma.facility.update({
@@ -253,23 +256,29 @@ export async function updateFacilityStatus(
       status: statusData.status ?? undefined,
       rejectionReason: statusData.rejectionReason ?? undefined,
       operationalStatus: statusData.operationalStatus ?? undefined,
-      reviewedById: statusData.status ? userId : undefined,
+      reviewedById: statusData.status ? actor.id : undefined,
       reviewedAt: statusData.status ? new Date() : undefined,
     },
   });
 
-  await recordAuditLog({
-    userId,
-    action: 'FACILITY_STATUS_UPDATED',
-    success: true,
-    ip: req?.ip,
-    userAgent: req?.headers['user-agent'],
-    metadata: {
-      facilityId,
-      status: updated.status,
-      operationalStatus: updated.operationalStatus,
-      rejectionReason: statusData.rejectionReason,
-    },
+  const action =
+    statusData.status === FacilityStatus.APPROVED
+      ? 'facility.approve'
+      : statusData.status === FacilityStatus.REJECTED
+        ? 'facility.reject'
+        : statusData.status === FacilityStatus.SUSPENDED
+          ? 'facility.suspend'
+          : 'facility.operational_status_update';
+
+  await AuditLogger.record({
+    actor,
+    action,
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    beforeState: { status: facility.status, operationalStatus: facility.operationalStatus },
+    afterState: { status: updated.status, operationalStatus: updated.operationalStatus, rejectionReason: statusData.rejectionReason },
+    req,
   });
 
   return updated;

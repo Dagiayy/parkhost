@@ -31,6 +31,7 @@ export const createFacilitySchema = z.object({
 );
 
 export const updateFacilitySchema = z.object({
+  companyId: z.string().uuid().optional(),
   name: z.string().min(2).max(120).optional(),
   description: z.string().optional(),
   address: z.string().min(2).optional(),

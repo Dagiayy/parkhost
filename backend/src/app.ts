@@ -12,10 +12,8 @@ import { authRouter } from './modules/auth/auth.routes';
 import { companiesRouter } from './modules/companies/companies.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { facilitiesRouter } from './modules/facilities/facilities.routes';
-import { parkingSpotRouter } from './modules/parkingSpots/parkingSpot.routes';
 import { usersRouter } from './modules/users/users.routes';
 import { storageRouter } from './modules/storage/storage.routes';
-import { companyRouter } from './modules/companies/company.routes';
 import { auditRouter } from './modules/audit/audit.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -62,10 +60,8 @@ export function createApp() {
   app.use('/api', companiesRouter);
   app.use('/api', dashboardRouter);
   app.use('/api', facilitiesRouter);
-  app.use('/api', parkingSpotRouter);
   app.use('/api', usersRouter);
   app.use('/api', storageRouter);
-  app.use('/api', companyRouter);
   app.use('/api', auditRouter);
 
   app.use(notFoundHandler);

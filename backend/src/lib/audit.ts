@@ -36,8 +36,11 @@ export const AUDIT_ACTIONS = [
   'attendant.shift_start',
   'attendant.shift_start_failed',
   'facility.create',
+  'facility.update',
   'facility.approve',
   'facility.reject',
+  'facility.suspend',
+  'facility.operational_status_update',
   'facility.photo_upload',
   // Dormant - capacity.service.ts's reserveCapacity()/releaseCapacity() have no real
   // caller yet (no Booking model - see planjobqueue.md), but the audit trail these
@@ -46,6 +49,7 @@ export const AUDIT_ACTIONS = [
   'capacity.release',
   'company.approve',
   'company.suspend',
+  'company.details_update',
   // Stubbed - no price-change or refund endpoint exists yet (CLAUDE.md §5's
   // CAN_CHANGE_PRICES/CAN_PROCESS_REFUNDS are similarly stubbed permissions). Listed now
   // so whoever builds these extends this array instead of inventing a parallel vocabulary.

@@ -4,16 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, MapPin, Clock, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
-import { listMyParkingSpots, type ParkingSpot } from '@/lib/parkingSpots';
+import { listMyFacilities, type Facility } from '@/lib/facilities';
 
-const STATUS_STYLES: Record<ParkingSpot['status'], { label: string; badge: string; icon: typeof Clock }> = {
+const STATUS_STYLES: Record<Facility['status'], { label: string; badge: string; icon: typeof Clock }> = {
   PENDING: { label: 'Pending Review', badge: 'bg-amber-100 text-amber-700', icon: Clock },
   APPROVED: { label: 'Active', badge: 'bg-emerald-100 text-emerald-700', icon: CheckCircle },
   REJECTED: { label: 'Rejected', badge: 'bg-red-100 text-red-700', icon: XCircle },
+  SUSPENDED: { label: 'Suspended', badge: 'bg-slate-200 text-slate-700', icon: AlertCircle },
 };
 
 export default function SpotManagement() {
-  const [spots, setSpots] = useState<ParkingSpot[]>([]);
+  const [spots, setSpots] = useState<Facility[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -21,8 +22,8 @@ export default function SpotManagement() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await listMyParkingSpots();
-        setSpots(data.spots);
+        const data = await listMyFacilities();
+        setSpots(data.facilities);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to load your parking spots.');
       } finally {
@@ -35,7 +36,7 @@ export default function SpotManagement() {
     const q = search.trim().toLowerCase();
     if (!q) return spots;
     return spots.filter(
-      (spot) => spot.title.toLowerCase().includes(q) || spot.address.toLowerCase().includes(q) || spot.city.toLowerCase().includes(q),
+      (spot) => spot.name.toLowerCase().includes(q) || spot.address.toLowerCase().includes(q) || spot.city.toLowerCase().includes(q),
     );
   }, [spots, search]);
 
@@ -104,7 +105,7 @@ export default function SpotManagement() {
               <div key={spot.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
                 <div className="p-5">
                   <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-bold text-lg text-slate-900 line-clamp-1">{spot.title}</h3>
+                    <h3 className="font-bold text-lg text-slate-900 line-clamp-1">{spot.name}</h3>
                     <span className="font-bold text-emerald-600 ml-2 whitespace-nowrap">${Number(spot.pricePerHour).toFixed(2)}/hr</span>
                   </div>
                   <div className="flex items-center text-slate-500 text-sm mb-3">
@@ -117,7 +118,7 @@ export default function SpotManagement() {
                       {statusInfo.label}
                     </span>
                     <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-lg text-xs font-medium">
-                      {spot.totalSlots} {spot.totalSlots === 1 ? 'slot' : 'slots'}
+                      {spot.totalCapacity} {spot.totalCapacity === 1 ? 'slot' : 'slots'}
                     </span>
                   </div>
                   {spot.status === 'REJECTED' && spot.rejectionReason && (
