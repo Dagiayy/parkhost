@@ -8,7 +8,7 @@ import { getFacilityPriceQuote, getCancellationFee, calculateOverstayCharge } fr
 import { assertCompanyScope } from '../facilities/facilities.service';
 import { getPaymentProvider } from '../../lib/payments';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto } from './bookings.schemas';
+import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto, MoveBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
 import { enqueue } from '../../lib/queue';
 
@@ -321,6 +321,15 @@ export async function checkInBooking(bookingId: string, actor: Actor, req?: Requ
   assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
   validateBookingStatusTransition(booking.status, BookingStatus.CHECKED_IN);
 
+  // "Unexpired" (Phase 7 spec): a CONFIRMED booking past its own grace period should
+  // already have been flipped to NO_SHOW by the scheduled job, but that job is async and
+  // can lag - this is the synchronous backstop so a check-in can never squeak through on
+  // a booking that's actually expired just because the job hasn't caught up yet.
+  const graceDeadline = booking.startTime.getTime() + booking.gracePeriodMinutes * 60 * 1000;
+  if (Date.now() > graceDeadline) {
+    throw new AppError('This booking\'s grace period has expired - it should be marked no-show, not checked in', 409);
+  }
+
   const updated = await prisma.booking.update({
     where: { id: bookingId },
     data: { status: BookingStatus.CHECKED_IN, checkedInAt: new Date() },
@@ -358,6 +367,23 @@ export async function checkOutBooking(bookingId: string, actor: Actor, req?: Req
     overstayMinutes > 0 && booking.facility.pricing
       ? calculateOverstayCharge({ overstayChargePerHour: Number(booking.facility.pricing.overstayChargePerHour) }, overstayMinutes)
       : 0;
+
+  // "Confirm payment (Phase 8)" - a real gateway isn't integrated yet, so this goes
+  // through the same mock provider confirmBooking already uses; only called when there's
+  // actually an outstanding overstay balance (the base fare was already paid at
+  // confirmation). Gates the checkout exactly like confirmBooking gates CONFIRMED: no
+  // checkout without payment resolving first.
+  if (overstayCharge > 0) {
+    const charge = await getPaymentProvider().charge({
+      amount: overstayCharge,
+      currency: 'ETB',
+      reference: `${bookingId}:overstay`,
+      description: `Overstay charge - booking ${booking.bookingNumber}`,
+    });
+    if (charge.status !== 'succeeded') {
+      throw new AppError('Overstay payment was not successful', 402);
+    }
+  }
 
   // Releases the reservable-capacity unit this booking has held since PENDING_PAYMENT
   // (Rule #1's counterpart - the space frees up the moment the vehicle actually leaves).
@@ -643,6 +669,96 @@ export async function adminOverrideBooking(bookingId: string, actor: Actor, dto:
     companyId: booking.facility.companyId,
     beforeState: { status: booking.status, startTime: booking.startTime, endTime: booking.endTime, total: booking.total.toString() },
     afterState: { status: updated.status, startTime: updated.startTime, endTime: updated.endTime, total: updated.total.toString(), reason: dto.reason },
+    req,
+  });
+
+  return updated;
+}
+
+const MOVABLE_STATUSES: BookingStatus[] = [BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN];
+
+/**
+ * Manual space-move: the attendant/manager reassigns a booking to a different facility
+ * because the originally-reserved one can't be honored (blocked, over-subscribed, closed
+ * mid-shift). "Another available space within the facility" has no finer meaning than
+ * this in the current data model - Facility.reservableCapacity is a flat pool with no
+ * individual space/zone/floor entity yet (CLAUDE.md's Capacity Model section: that
+ * granularity is still deferred), so the facility-level pool is the only "space" this
+ * system can actually move a booking between.
+ *
+ * Always goes through capacity.service.ts's reserveSpace/releaseSpace - never a raw
+ * `UPDATE Booking SET facilityId = ...`, which would silently leave the old facility's
+ * counter permanently over-counted and the new one under-counted (a direct Rule #1
+ * violation). Reserves the new facility's space *before* releasing the old one, so the
+ * booking is never left holding zero capacity anywhere mid-operation; if the new facility
+ * has nothing available, reserveSpace throws before anything else changes.
+ */
+export async function moveBookingFacility(bookingId: string, actor: Actor, dto: MoveBookingDto, req?: Request) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
+  if (!booking) {
+    throw new AppError('Booking not found', 404);
+  }
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
+
+  if (!MOVABLE_STATUSES.includes(booking.status)) {
+    throw new AppError(`Cannot move a booking that is ${booking.status}`, 409);
+  }
+  if (dto.newFacilityId === booking.facilityId) {
+    throw new AppError('newFacilityId must be different from the booking\'s current facility', 400);
+  }
+
+  const newFacility = await prisma.facility.findUnique({ where: { id: dto.newFacilityId } });
+  if (!newFacility || newFacility.status !== 'APPROVED') {
+    throw new AppError('Destination facility not found or not approved for bookings', 404);
+  }
+  if (newFacility.operationalStatus !== 'ACTIVE') {
+    throw new AppError(`Destination facility is currently ${newFacility.operationalStatus}`, 400);
+  }
+  if (actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(newFacility, actor);
+  }
+
+  // Re-price against the destination facility's own rates for the same window - never
+  // carry over the old facility's subtotal/total, which reflected different pricing.
+  const quote = await getFacilityPriceQuote(dto.newFacilityId, booking.startTime, booking.endTime);
+
+  await reserveSpace(dto.newFacilityId, actor, req);
+  try {
+    await releaseSpace(booking.facilityId, actor, req);
+  } catch (error) {
+    // Old facility failed to release (shouldn't happen - it was holding this booking's
+    // unit) - compensate by releasing the new reservation so the booking doesn't end up
+    // double-counted across two facilities.
+    await releaseSpace(dto.newFacilityId, actor, req).catch(() => {});
+    throw error;
+  }
+
+  const updated = await prisma.booking.update({
+    where: { id: bookingId },
+    data: {
+      facilityId: dto.newFacilityId,
+      subtotal: new Prisma.Decimal(quote.subtotal),
+      total: new Prisma.Decimal(quote.subtotal),
+    },
+  });
+
+  // Keep a linked ParkingSession's denormalized facilityId in sync (only ever matters
+  // for a CHECKED_IN booking with an open session - a no-op update otherwise). Plain
+  // Prisma model access, not a sessions.service.ts import: importing it here would create
+  // a cycle, since sessions.service.ts already imports from this file.
+  await prisma.parkingSession.updateMany({
+    where: { bookingId, status: 'ACTIVE' },
+    data: { facilityId: dto.newFacilityId },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'booking.space_move',
+    entityType: 'Booking',
+    entityId: booking.id,
+    companyId: newFacility.companyId,
+    beforeState: { facilityId: booking.facilityId, total: booking.total.toString() },
+    afterState: { facilityId: updated.facilityId, total: updated.total.toString(), reason: dto.reason },
     req,
   });
 

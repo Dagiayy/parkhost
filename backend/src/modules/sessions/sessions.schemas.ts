@@ -13,8 +13,12 @@ const sessionExtraFields = {
 // Check-in by QR scan or by numeric code are the same request shape and the same
 // underlying lookup (Booking.qrCode / Booking.numericCode - see
 // bookings.service.ts::lookupBookingByCode) - one schema, one endpoint, for both.
+// facilityId is required (not inferred from the code alone) so a code belonging to a
+// different facility - even one in the same company - is explicitly rejected rather than
+// silently checked in wherever the attendant happens to be standing.
 export const checkInByCodeSchema = z.object({
   code: z.string().min(4).max(200),
+  facilityId: z.string().uuid(),
   ...sessionExtraFields,
 });
 
@@ -35,3 +39,12 @@ export const walkInRegistrationSchema = z.object({
 });
 
 export type WalkInRegistrationInput = z.infer<typeof walkInRegistrationSchema>;
+
+export const checkOutSessionSchema = z.object({
+  // Overwrites the session's damageNotes if provided (e.g. new damage spotted at
+  // hand-back that wasn't in the entry note) - omit to leave whatever was captured at
+  // check-in/walk-in untouched.
+  damageNotes: z.string().max(1000).optional(),
+});
+
+export type CheckOutSessionInput = z.infer<typeof checkOutSessionSchema>;

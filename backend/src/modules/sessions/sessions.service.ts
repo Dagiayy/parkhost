@@ -1,12 +1,14 @@
 import { Request } from 'express';
-import { BookingStatus, Role } from '@prisma/client';
+import { BookingStatus, ParkingSessionStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
 import { assertCompanyScope } from '../facilities/facilities.service';
 import { occupyWalkin, releaseWalkin } from '../capacity/capacity.service';
-import { checkInBooking, lookupBookingByCode } from '../bookings/bookings.service';
-import { CheckInByCodeInput, CheckInByPlateInput, WalkInRegistrationInput } from './sessions.schemas';
+import { checkInBooking, checkOutBooking, lookupBookingByCode } from '../bookings/bookings.service';
+import { getFacilityPriceQuote } from '../pricing/pricing.service';
+import { getPaymentProvider } from '../../lib/payments';
+import { CheckInByCodeInput, CheckInByPlateInput, CheckOutSessionInput, WalkInRegistrationInput } from './sessions.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 type SessionExtra = { entryPhoto?: string; damageNotes?: string };
@@ -103,9 +105,18 @@ async function openSessionForBooking(
   );
 }
 
-/** Check-in by QR scan or by numeric code - lookupBookingByCode already tries both columns and enforces company scope. */
+/**
+ * Check-in by QR scan or by numeric code - lookupBookingByCode already tries both
+ * columns and enforces company scope. facilityId is required and checked explicitly: a
+ * code that resolves to a real, otherwise-valid booking at a *different* facility (even
+ * one in the same company) must never be accepted just because the attendant's device
+ * happened to submit it - the whole point of this check is "this code is for THIS facility."
+ */
 export async function checkInByCode(actor: Actor, data: CheckInByCodeInput, req?: Request) {
   const booking = await lookupBookingByCode(data.code, actor);
+  if (booking.facilityId !== data.facilityId) {
+    throw new AppError('This code is not valid for this facility', 404);
+  }
   return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req);
 }
 
@@ -171,6 +182,85 @@ export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput
     await releaseWalkin(data.facilityId, actor, req).catch(() => {});
     throw error;
   }
+}
+
+/**
+ * Check-out: calculates duration/overstay via the Phase 5 pricing service, confirms
+ * payment (Phase 8 stand-in - mock provider, same as everywhere else this codebase
+ * charges something today), closes the session, releases capacity, and (for a
+ * reservation) transitions the booking to COMPLETED.
+ *
+ * Booking-linked sessions delegate the whole booking-side of this to
+ * bookings.service.ts::checkOutBooking (state machine, overstay pricing, overstay
+ * payment, and releaseSpace all live there, unchanged) - this function only closes the
+ * ParkingSession row afterward. A walk-in has no Booking to delegate to, so it prices
+ * its *entire* stay through the same getFacilityPriceQuote() Phase 5 built specifically
+ * so "booking, walk-in, and overstay calculations will all call it," charges that
+ * amount, and releases walk-in (not reservable) capacity.
+ */
+export async function checkOutSession(sessionId: string, actor: Actor, data: CheckOutSessionInput, req?: Request) {
+  const session = await prisma.parkingSession.findUnique({
+    where: { id: sessionId },
+    include: { facility: { select: { id: true, companyId: true, providerId: true } } },
+  });
+  if (!session) {
+    throw new AppError('Session not found', 404);
+  }
+  if (session.status !== ParkingSessionStatus.ACTIVE) {
+    throw new AppError(`This session is already ${session.status}`, 409);
+  }
+  if (actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(session.facility, actor);
+  }
+
+  let durationMinutes: number;
+  let charge: number;
+
+  if (session.bookingId) {
+    const result = await checkOutBooking(session.bookingId, actor, req);
+    durationMinutes = Math.round((Date.now() - session.entryTime.getTime()) / 60000);
+    charge = result.overstayCharge;
+  } else {
+    const now = new Date();
+    const quote = await getFacilityPriceQuote(session.facilityId, session.entryTime, now);
+    if (quote.subtotal > 0) {
+      const paymentResult = await getPaymentProvider().charge({
+        amount: quote.subtotal,
+        currency: 'ETB',
+        reference: `${sessionId}:walkin`,
+        description: `Walk-in parking charge - session ${sessionId}`,
+      });
+      if (paymentResult.status !== 'succeeded') {
+        throw new AppError('Walk-in payment was not successful', 402);
+      }
+    }
+    await releaseWalkin(session.facilityId, actor, req);
+    durationMinutes = quote.durationMinutes;
+    charge = quote.subtotal;
+  }
+
+  const updated = await prisma.parkingSession.update({
+    where: { id: sessionId },
+    data: {
+      exitTime: new Date(),
+      status: ParkingSessionStatus.CLOSED,
+      damageNotes: data.damageNotes ?? session.damageNotes,
+    },
+    include: sessionInclude,
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'session.check_out',
+    entityType: 'ParkingSession',
+    entityId: session.id,
+    companyId: session.facility.companyId,
+    beforeState: { status: session.status },
+    afterState: { status: updated.status, durationMinutes, charge },
+    req,
+  });
+
+  return { ...updated, durationMinutes, charge };
 }
 
 export async function listFacilitySessions(facilityId: string, actor: Actor) {

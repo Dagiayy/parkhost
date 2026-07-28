@@ -6,6 +6,7 @@ import {
   checkInByCodeHandler,
   checkInByPlateHandler,
   walkInRegistrationHandler,
+  checkOutSessionHandler,
   listFacilitySessionsHandler,
 } from './sessions.controller';
 
@@ -28,6 +29,11 @@ sessionsRouter.post('/sessions/check-in/plate', requireAuth, requireRole(...STAF
 
 // Walk-in registration - no reservation, pulls from walkinCapacity, never reservableCapacity.
 sessionsRouter.post('/sessions/walk-in', requireAuth, requireRole(...STAFF_ROLES), idempotent(), walkInRegistrationHandler);
+
+// Check-out: closes the session, releases capacity (reservable or walk-in, whichever it
+// held), confirms payment for whatever is owed, and - for a reservation-linked session -
+// transitions the booking to COMPLETED via the same Phase 6 checkOutBooking.
+sessionsRouter.post('/sessions/:id/check-out', requireAuth, requireRole(...STAFF_ROLES), idempotent(), checkOutSessionHandler);
 
 // Facility's live session list (both reservation-linked and walk-in) - company-scoped
 // like the equivalent booking list.

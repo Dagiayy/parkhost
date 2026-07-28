@@ -4,8 +4,6 @@ import {
   createBooking,
   createBookingOnBehalf,
   confirmBooking,
-  checkInBooking,
-  checkOutBooking,
   cancelBooking,
   getBookingById,
   lookupBookingByCode,
@@ -13,6 +11,7 @@ import {
   listFacilityBookings,
   listAdminBookings,
   adminOverrideBooking,
+  moveBookingFacility,
 } from './bookings.service';
 import {
   createBookingSchema,
@@ -20,6 +19,7 @@ import {
   cancelBookingSchema,
   adminOverrideBookingSchema,
   lookupBookingQuerySchema,
+  moveBookingSchema,
 } from './bookings.schemas';
 
 function actorFromReq(req: Request) {
@@ -50,24 +50,6 @@ export async function confirmBookingMockHandler(req: Request, res: Response, nex
   try {
     const booking = await confirmBooking(req.params.id, actorFromReq(req), req);
     res.json({ message: 'Booking confirmed successfully (mock)', booking });
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function checkInBookingHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const booking = await checkInBooking(req.params.id, actorFromReq(req), req);
-    res.json({ message: 'Booking checked in successfully', booking });
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function checkOutBookingHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const booking = await checkOutBooking(req.params.id, actorFromReq(req), req);
-    res.json({ message: 'Booking checked out successfully', booking });
   } catch (error) {
     next(error);
   }
@@ -138,6 +120,16 @@ export async function adminOverrideBookingHandler(req: Request, res: Response, n
     const validated = adminOverrideBookingSchema.parse(req.body);
     const booking = await adminOverrideBooking(req.params.id, actorFromReq(req), validated, req);
     res.json({ message: `Booking override (${validated.action}) completed`, booking });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function moveBookingHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = moveBookingSchema.parse(req.body);
+    const booking = await moveBookingFacility(req.params.id, actorFromReq(req), validated, req);
+    res.json({ message: 'Booking moved successfully', booking });
   } catch (error) {
     next(error);
   }

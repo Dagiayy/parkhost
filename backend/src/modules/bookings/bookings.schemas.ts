@@ -70,3 +70,13 @@ export const lookupBookingQuerySchema = z.object({
 });
 
 export type LookupBookingQuery = z.infer<typeof lookupBookingQuerySchema>;
+
+// Manual space-move: an attendant/manager reassigns a booking to a different facility -
+// "another available space" in the current flat-capacity-pool data model (see
+// bookings.service.ts::moveBookingFacility).
+export const moveBookingSchema = z.object({
+  newFacilityId: z.string().uuid({ message: 'newFacilityId must be a valid UUID' }),
+  reason: z.string().min(3).max(500),
+});
+
+export type MoveBookingDto = z.infer<typeof moveBookingSchema>;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BookingStatus, BookingType } from '@prisma/client';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { createBookingSchema, lookupBookingQuerySchema } from './bookings.schemas';
+import { createBookingSchema, lookupBookingQuerySchema, moveBookingSchema } from './bookings.schemas';
 
 describe('Booking State Machine', () => {
   it('allows valid state transitions', () => {
@@ -62,5 +62,19 @@ describe('lookupBookingQuerySchema', () => {
 
   it('rejects a code that is too short to be real', () => {
     expect(lookupBookingQuerySchema.safeParse({ code: '12' }).success).toBe(false);
+  });
+});
+
+describe('moveBookingSchema', () => {
+  it('requires a newFacilityId and a reason', () => {
+    const result = moveBookingSchema.safeParse({
+      newFacilityId: '123e4567-e89b-12d3-a456-426614174001',
+      reason: 'Original lot blocked by an obstruction',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a missing reason', () => {
+    expect(moveBookingSchema.safeParse({ newFacilityId: '123e4567-e89b-12d3-a456-426614174001' }).success).toBe(false);
   });
 });

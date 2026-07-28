@@ -6,8 +6,6 @@ import {
   createBookingHandler,
   createBookingOnBehalfHandler,
   confirmBookingMockHandler,
-  checkInBookingHandler,
-  checkOutBookingHandler,
   lookupBookingHandler,
   cancelBookingHandler,
   getBookingByIdHandler,
@@ -15,6 +13,7 @@ import {
   listFacilityBookingsHandler,
   listAdminBookingsHandler,
   adminOverrideBookingHandler,
+  moveBookingHandler,
 } from './bookings.controller';
 
 export const bookingsRouter = Router();
@@ -53,11 +52,20 @@ bookingsRouter.post(
   confirmBookingMockHandler,
 );
 
-// Gate operations - attendant/manager/admin only (CLAUDE.md §2: pricing/staffing stay
-// off the Attendant App's surface, but entry/exit verification is exactly its job).
-bookingsRouter.post('/bookings/:id/check-in', requireAuth, requireRole(...STAFF_ROLES), idempotent(), checkInBookingHandler);
+// Gate operations (check-in/check-out) are deliberately NOT exposed here as raw
+// booking-id routes - bookings.service.ts::checkInBooking/checkOutBooking are still the
+// underlying state-machine transitions, but the only HTTP surface for them is now
+// modules/sessions (POST /sessions/check-in/*, POST /sessions/:id/check-out), which
+// always opens/closes a ParkingSession alongside the booking transition. A direct
+// /bookings/:id/check-in route would let a real check-in happen with zero session
+// record - exactly the "orphaned session" Rule #10 forbids.
 
-bookingsRouter.post('/bookings/:id/check-out', requireAuth, requireRole(...STAFF_ROLES), idempotent(), checkOutBookingHandler);
+// Manual space-move: "attendant moves a booking to another available space within the
+// facility" - since the flat capacity-pool model has no finer granularity than the
+// facility itself yet, this reassigns the booking's facility. Attendant-triggerable
+// (unlike the SUPER_ADMIN/COMPANY_ADMIN-only overrides below), always through
+// capacity.service.ts's reserve/release, never a direct facilityId field edit.
+bookingsRouter.patch('/bookings/:id/move', requireAuth, requireRole(...STAFF_ROLES), idempotent(), moveBookingHandler);
 
 // Facility Manager & Attendant view
 bookingsRouter.get(

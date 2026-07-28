@@ -96,6 +96,12 @@ export const AUDIT_ACTIONS = [
   // because it draws from a different capacity pool entirely (Rule #2).
   'session.check_in',
   'session.walk_in',
+  'session.check_out',
+  // Manual space-move: an attendant/manager reassigns a booking to a different facility
+  // when the originally-reserved one can't be honored. This is the only granularity
+  // "space" has in the current flat-capacity-pool data model (Phase 2's zone/floor/
+  // individual-space breakdown is still deferred) - see bookings.service.ts::moveBookingFacility.
+  'booking.space_move',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
