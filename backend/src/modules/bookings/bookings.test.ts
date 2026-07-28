@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { BookingStatus, BookingType } from '@prisma/client';
 import { validateBookingStatusTransition } from './bookingStateMachine';
 import { createBookingSchema } from './bookings.schemas';

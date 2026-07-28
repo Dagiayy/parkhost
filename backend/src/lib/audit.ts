@@ -75,11 +75,21 @@ export const AUDIT_ACTIONS = [
   'price.change_request.reject',
   'refund.approve',
   'refund.process',
+  // Phase 6: booking engine lifecycle & overrides.
+  'booking.create',
+  'booking.confirm',
+  'booking.cancel',
+  'booking.hold_expired',
+  'booking.no_show',
+  'booking.overstay_alert',
+  'booking.admin_override.cancel',
+  'booking.admin_override.modify_times',
+  'booking.admin_override.force_confirm',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle', 'PriceChangeRequest'] as const;
+export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle', 'PriceChangeRequest', 'Booking'] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export interface AuditRecordParams {

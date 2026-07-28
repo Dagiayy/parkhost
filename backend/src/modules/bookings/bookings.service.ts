@@ -3,10 +3,10 @@ import { PrismaClient, Role, BookingStatus, BookingType, Prisma } from '@prisma/
 import { randomBytes } from 'crypto';
 import { AppError } from '../../middleware/error';
 import { capacityService } from '../capacity/capacity.service';
-import { calculatePriceQuote } from '../pricing/pricing.service';
+import { getFacilityPriceQuote } from '../pricing/pricing.service';
 import { validateBookingStatusTransition } from './bookingStateMachine';
 import { CreateBookingDto, AdminOverrideBookingDto } from './bookings.schemas';
-import { AuditLogger } from '../../lib/audit';
+import { AuditLogger, AuditAction } from '../../lib/audit';
 import { queueJob } from '../../lib/queue';
 
 const prisma = new PrismaClient();
@@ -53,7 +53,7 @@ export async function createBooking(
   const endTime = new Date(dto.endTime);
 
   // 3. Calculate price quote via Phase 5 pricing engine
-  const quote = await calculatePriceQuote(dto.facilityId, startTime, endTime);
+  const quote = await getFacilityPriceQuote(dto.facilityId, startTime, endTime);
 
   // 4. Lock reservable capacity atomically (Rule #1)
   await capacityService.reserveSpace(dto.facilityId);
@@ -78,10 +78,10 @@ export async function createBooking(
         durationMinutes,
         bookingType: dto.bookingType ?? BookingType.INSTANT,
         subtotal: new Prisma.Decimal(quote.subtotal),
-        serviceFee: new Prisma.Decimal(quote.serviceFee),
-        bookingFee: new Prisma.Decimal(quote.bookingFee),
-        deposit: new Prisma.Decimal(quote.deposit),
-        total: new Prisma.Decimal(quote.total),
+        serviceFee: new Prisma.Decimal(0),
+        bookingFee: new Prisma.Decimal(0),
+        deposit: new Prisma.Decimal(0),
+        total: new Prisma.Decimal(quote.subtotal),
         status: BookingStatus.PENDING_PAYMENT,
         qrCode,
         numericCode,
@@ -105,7 +105,7 @@ export async function createBooking(
       entityType: 'Booking',
       entityId: booking.id,
       companyId: facility.companyId,
-      afterState: { bookingNumber, status: booking.status, total: quote.total },
+      afterState: { bookingNumber, status: booking.status, total: quote.subtotal },
       req,
     });
 
@@ -418,9 +418,15 @@ export async function adminOverrideBooking(
     },
   });
 
+  const auditActionMap: Record<string, AuditAction> = {
+    CANCEL: 'booking.admin_override.cancel',
+    MODIFY_TIMES: 'booking.admin_override.modify_times',
+    FORCE_CONFIRM: 'booking.admin_override.force_confirm',
+  };
+
   await AuditLogger.record({
     actor,
-    action: `booking.admin_override.${dto.action.toLowerCase()}`,
+    action: auditActionMap[dto.action],
     entityType: 'Booking',
     entityId: booking.id,
     companyId: booking.facility.companyId,
