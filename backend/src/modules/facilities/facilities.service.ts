@@ -387,7 +387,7 @@ async function getFacilityOrThrow(facilityId: string) {
 }
 
 /** "Within their company scope" (CLAUDE.md's manager-edit requirement) - a SUPER_ADMIN bypasses this entirely. */
-function assertCompanyScope(facility: { companyId: string | null; providerId: string }, actor: { id: string; role: Role; companyId?: string | null }) {
+export function assertCompanyScope(facility: { companyId: string | null; providerId: string }, actor: { id: string; role: Role; companyId?: string | null }) {
   if (actor.role === Role.SUPER_ADMIN) return;
   const inScope = (facility.companyId && facility.companyId === actor.companyId) || facility.providerId === actor.id;
   if (!inScope) {

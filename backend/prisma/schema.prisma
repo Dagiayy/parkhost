@@ -69,6 +69,17 @@ enum Language {
   EN
 }
 
+// Phase 5b: CLAUDE.md Rule #4's "price changes go through the admin approval workflow" -
+// a manager's proposed change sits here as PENDING until a SUPER_ADMIN acts on it; only
+// APPROVED ever results in a real FacilityPricing write (see
+// priceChangeRequests.service.ts). Terminal once decided - never transitions back to
+// PENDING.
+enum PriceChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id                    String    @id @default(uuid())
   email                 String    @unique
@@ -90,16 +101,18 @@ model User {
   createdAt             DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
-  company            Company?         @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
-  ownedCompany       Company?         @relation("CompanyOwner")
-  refreshTokens      RefreshToken[]
-  deviceSessions     DeviceSession[]
-  auditLogs          AuditLog[]
-  facilities         Facility[]       @relation("ProviderFacilities")
-  reviewedFacilities Facility[]       @relation("ReviewedFacilities")
-  permissions        UserPermission[]
-  vehicles           Vehicle[]
-  phoneOtps          PhoneOtp[]
+  company                     Company?             @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
+  ownedCompany                Company?             @relation("CompanyOwner")
+  refreshTokens               RefreshToken[]
+  deviceSessions              DeviceSession[]
+  auditLogs                   AuditLog[]
+  facilities                  Facility[]           @relation("ProviderFacilities")
+  reviewedFacilities          Facility[]           @relation("ReviewedFacilities")
+  permissions                 UserPermission[]
+  vehicles                    Vehicle[]
+  phoneOtps                   PhoneOtp[]
+  priceChangeRequestsMade     PriceChangeRequest[] @relation("PriceChangeRequestedBy")
+  priceChangeRequestsReviewed PriceChangeRequest[] @relation("PriceChangeReviewedBy")
 
   @@index([role])
   @@index([companyId])
@@ -178,10 +191,85 @@ model Facility {
   createdAt            DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
 
+  pricing             FacilityPricing?
+  priceChangeRequests PriceChangeRequest[]
+
   @@index([companyId])
   @@index([providerId])
   @@index([status])
   @@index([city])
+}
+
+// Phase 5: the structured pricing table a facility needs before a booking can calculate
+// a total (CLAUDE.md's booking/walk-in/overstay flows all still need this - see
+// pricing.service.ts::calculatePriceQuote, the isolated pure function everything calls).
+// 1:1 with Facility (facilityId unique) - kept as its own table rather than more columns
+// on Facility because CLAUDE.md Rule #4 ("managers must not freely change approved
+// prices - price changes go through admin approval") gates writes to this table
+// specifically behind CAN_CHANGE_PRICES, a stricter permission than the CAN_EDIT_FACILITY
+// that governs everything else on Facility.
+model FacilityPricing {
+  id         String   @id @default(uuid())
+  facilityId String   @unique
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  hourlyRate    Decimal  @db.Decimal(10, 2)
+  // Flat rate covering one full 24h day; optional - long stays fall back to hourly
+  // billing (24 * hourlyRate per day) when unset. See calculatePriceQuote for how this,
+  // overnightRate, and hourlyRate compete - the cheapest applicable candidate always wins.
+  dailyRate     Decimal? @db.Decimal(10, 2)
+  // Flat rate covering one overnight bracket (fixed 20:00-06:00 Addis Ababa local, see
+  // pricing.service.ts's OVERNIGHT_START_HOUR/OVERNIGHT_END_HOUR) that the booking
+  // window overlaps; optional - unset means overnight hours bill at hourlyRate like any
+  // other hour.
+  overnightRate Decimal? @db.Decimal(10, 2)
+
+  minBookingMinutes Int @default(30)
+  maxBookingMinutes Int @default(10080) // 7 days
+
+  cancellationFee       Decimal @default(0) @db.Decimal(10, 2)
+  overstayChargePerHour Decimal @db.Decimal(10, 2)
+
+  // Per-facility override of Company.commissionRate (CLAUDE.md's "commission and
+  // settlement reports" MVP bullet) - some facilities negotiate a different split than
+  // their company's default. Same shape/default as Company.commissionRate.
+  platformCommissionRate Decimal @default(0.10) @db.Decimal(5, 4)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+// Phase 5b: the pending-approval queue CLAUDE.md Rule #4 requires - a manager (who has
+// CAN_EDIT_FACILITY but never CAN_CHANGE_PRICES, see lib/permissions.ts) can only ever
+// create one of these, never write FacilityPricing directly. requestedChanges is the
+// same partial-patch shape upsertFacilityPricingSchema validates for the direct-write
+// endpoint (pricing.schemas.ts) - approving a request replays it through the exact same
+// upsertFacilityPricing() function an admin's direct write uses, so there's one merge
+// codepath, not two.
+model PriceChangeRequest {
+  id         String   @id @default(uuid())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  requestedById    String
+  requestedBy      User    @relation("PriceChangeRequestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+  // Validated UpsertFacilityPricingInput shape at write time (pricing.schemas.ts) -
+  // trusted, not re-validated, when replayed on approval.
+  requestedChanges Json
+  note             String?
+
+  status          PriceChangeRequestStatus @default(PENDING)
+  reviewedById    String?
+  reviewedBy      User?                    @relation("PriceChangeReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?                @db.Timestamptz(3)
+  rejectionReason String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId])
+  @@index([status])
+  @@index([requestedById])
 }
 
 // Phase 3: a driver's own vehicles (CLAUDE.md §6's vehicle categories), needed before

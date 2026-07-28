@@ -62,18 +62,24 @@ export const AUDIT_ACTIONS = [
   'company.approve',
   'company.suspend',
   'company.details_update',
-  // Stubbed - no price-change or refund endpoint exists yet (CLAUDE.md §5's
-  // CAN_CHANGE_PRICES/CAN_PROCESS_REFUNDS are similarly stubbed permissions). Listed now
-  // so whoever builds these extends this array instead of inventing a parallel vocabulary.
+  // 'price.change' fires on every real FacilityPricing write (Phase 5,
+  // pricing.service.ts::upsertFacilityPricing, CAN_CHANGE_PRICES-gated - CLAUDE.md Rule
+  // #4). Phase 5b activates the manager-facing request/approve workflow itself:
+  // 'price.change_request' on creation, then '.approve'/'.reject' on the admin's
+  // decision (priceChangeRequests.service.ts) - a distinct lifecycle from the
+  // FacilityPricing write an approval triggers. No refund endpoint exists yet
+  // (CAN_PROCESS_REFUNDS is still a stubbed permission) - refund.* below stays dormant.
   'price.change',
   'price.change_request',
+  'price.change_request.approve',
+  'price.change_request.reject',
   'refund.approve',
   'refund.process',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle'] as const;
+export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle', 'PriceChangeRequest'] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export interface AuditRecordParams {

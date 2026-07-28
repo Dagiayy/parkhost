@@ -24,6 +24,22 @@ import {
   updateFacilitySchema,
   updateFacilityStatusSchema,
 } from './facilities.schemas';
+import {
+  createPriceChangeRequestHandler,
+  getFacilityPriceQuoteHandler,
+  getFacilityPricingHandler,
+  listFacilityPriceChangeRequestsHandler,
+  listPriceChangeRequestsQueueHandler,
+  reviewPriceChangeRequestHandler,
+  upsertFacilityPricingHandler,
+} from '../pricing/pricing.controller';
+import {
+  createPriceChangeRequestSchema,
+  listPriceChangeRequestsQuerySchema,
+  priceQuoteQuerySchema,
+  reviewPriceChangeRequestSchema,
+  upsertFacilityPricingSchema,
+} from '../pricing/pricing.schemas';
 
 export const facilitiesRouter = Router();
 
@@ -112,4 +128,85 @@ facilitiesRouter.post(
   requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
   idempotent(),
   asyncHandler(releaseSpaceHandler),
+);
+
+// Phase 5: view the facility's configured pricing table - company-scoped like
+// updateFacility (assertCompanyScope inside the service), not public - the raw
+// commission/cancellation-fee/overstay numbers aren't driver-facing.
+facilitiesRouter.get(
+  '/facilities/:id/pricing',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  asyncHandler(getFacilityPricingHandler),
+);
+
+// Set the facility's pricing table - SUPER_ADMIN + CAN_CHANGE_PRICES only (CLAUDE.md
+// Rule #4: this *is* the admin-approval action, not a manager self-service control -
+// COMPANY_ADMIN has CAN_EDIT_FACILITY but never CAN_CHANGE_PRICES by default, see
+// lib/permissions.ts). A true partial patch, not full-replace (see
+// pricing.service.ts::upsertFacilityPricing) - only hourlyRate/overstayChargePerHour are
+// required on every call.
+facilitiesRouter.patch(
+  '/facilities/:id/pricing',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_CHANGE_PRICES),
+  idempotent(),
+  validateBody(upsertFacilityPricingSchema),
+  asyncHandler(upsertFacilityPricingHandler),
+);
+
+// Public: "given facility, arrival, departure -> total price" (Phase 5) - same
+// public-read posture as GET /facilities/:id and /facilities/search, so a driver can
+// preview cost before committing to a reservation.
+facilitiesRouter.get(
+  '/facilities/:id/price-quote',
+  validateQuery(priceQuoteQuerySchema),
+  asyncHandler(getFacilityPriceQuoteHandler),
+);
+
+// Phase 5b: the manager's side of Rule #4 - COMPANY_ADMIN only (not ONFIELD_ATTENDANT;
+// CLAUDE.md §2 excludes pricing from the Attendant App's surface entirely), and
+// deliberately no CAN_CHANGE_PRICES requirement here - requesting is exactly what a
+// manager without that permission is allowed to do. This route can never write
+// FacilityPricing; see priceChangeRequests.service.ts.
+facilitiesRouter.post(
+  '/facilities/:id/pricing/requests',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  idempotent(),
+  validateBody(createPriceChangeRequestSchema),
+  asyncHandler(createPriceChangeRequestHandler),
+);
+
+// View a single facility's request history - company-scoped like GET .../pricing.
+facilitiesRouter.get(
+  '/facilities/:id/pricing/requests',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  asyncHandler(listFacilityPriceChangeRequestsHandler),
+);
+
+// SUPER_ADMIN's cross-facility pending-approval queue.
+facilitiesRouter.get(
+  '/admin/pricing-requests',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN),
+  validateQuery(listPriceChangeRequestsQuerySchema),
+  asyncHandler(listPriceChangeRequestsQueueHandler),
+);
+
+// The actual admin-approval action (CLAUDE.md Rule #4) - CAN_CHANGE_PRICES-gated same as
+// the direct-write endpoint, since approving *is* a direct write (see
+// priceChangeRequests.service.ts::reviewPriceChangeRequest). This is the one and only
+// place a PENDING request's requestedChanges can ever reach FacilityPricing.
+facilitiesRouter.patch(
+  '/admin/pricing-requests/:id/status',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_CHANGE_PRICES),
+  idempotent(),
+  validateBody(reviewPriceChangeRequestSchema),
+  asyncHandler(reviewPriceChangeRequestHandler),
 );
