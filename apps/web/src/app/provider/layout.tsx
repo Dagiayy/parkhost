@@ -261,7 +261,7 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
 
 export default function ProviderLayout({ children }: { children: React.ReactNode }) {
   return (
-    <RoleGuard allow={['PROVIDER']}>
+    <RoleGuard allow={['COMPANY_ADMIN']}>
       <ProviderLayoutInner>{children}</ProviderLayoutInner>
     </RoleGuard>
   );

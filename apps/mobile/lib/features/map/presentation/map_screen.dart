@@ -119,7 +119,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                           ]
                         ),
                         child: IconButton(
-                          icon: const Icon(LucideIcons.slidersHorizontal),
+                          icon: Icon(LucideIcons.slidersHorizontal),
                           onPressed: () {
                             showModalBottomSheet(
                               context: context,
@@ -216,7 +216,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                             Container(
                               height: 120,
                               color: Colors.grey[300],
-                              child: const Icon(LucideIcons.image, size: 40, color: Colors.grey),
+                              child: Icon(LucideIcons.image, size: 40, color: Colors.grey),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(16),
@@ -226,12 +226,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Expanded(child: Text(spot.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                                      Expanded(child: Text(spot.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
                                       Text('\$${spot.pricePerHour.toStringAsFixed(2)}/hr', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold, fontSize: 16)),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(spot.address, style: const TextStyle(color: Colors.grey)),
+                                  Text(spot.address, style: TextStyle(color: Colors.grey)),
                                 ],
                               ),
                             )

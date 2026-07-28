@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -71,7 +72,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     final isLoading = authState.status == AuthStatus.loading;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Account')),
+      appBar: AppBar(title: Text(AppLocalizations.of(context)!.createAccount)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
@@ -82,11 +83,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: AppTheme.primary.withOpacity(0.15),
+                  color: Theme.of(context).primaryColor.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 alignment: Alignment.center,
-                child: const Icon(LucideIcons.userPlus, color: AppTheme.primary, size: 32),
+                child: Icon(LucideIcons.userPlus, color: Theme.of(context).primaryColor, size: 32),
               ),
               const SizedBox(height: 24),
               Text('Create your driver account',
@@ -106,10 +107,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
+                      Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(authState.error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                        child: Text(authState.error!, style: TextStyle(color: Colors.red, fontSize: 13)),
                       ),
                     ],
                   ),
@@ -130,10 +131,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(LucideIcons.mail, size: 20),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)!.email,
+                  prefixIcon: const Icon(LucideIcons.mail, size: 20),
+                  border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
               const SizedBox(height: 16),
@@ -151,8 +152,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: const Icon(LucideIcons.lock, size: 20),
+                  labelText: AppLocalizations.of(context)!.password,
+                  prefixIcon: Icon(LucideIcons.lock, size: 20),
                   suffixIcon: IconButton(
                     icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, size: 20),
                     onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -181,12 +182,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 child: isLoading
                     ? const SizedBox(
                         height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Create Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    : Text(AppLocalizations.of(context)!.createAccount, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
               const SizedBox(height: 16),
               TextButton(
                 onPressed: isLoading ? null : () => Navigator.of(context).pop(),
-                child: const Text('Already have an account? Sign In'),
+                child: Text(AppLocalizations.of(context)!.hasAccountSignIn),
               ),
             ],
           ),

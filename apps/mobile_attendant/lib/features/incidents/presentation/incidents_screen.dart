@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -32,7 +33,7 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
   void _submitIncident() {
     if (_descController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please describe the incident.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.pleaseDescribeIncident)),
       );
       return;
     }
@@ -47,7 +48,7 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
     ref.read(shiftControllerProvider.notifier).incrementIncident();
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Incident logged and escalated to Lot Manager.')),
+      SnackBar(content: Text(AppLocalizations.of(context)!.incidentLoggedEscalated)),
     );
 
     setState(() {
@@ -62,154 +63,167 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Incident & Exception Reporting'),
+        title: Text(AppLocalizations.of(context)!.incidentExceptionReporting),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Incident Type Selector
-            const Text('Incident Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedType,
-                  isExpanded: true,
-                  dropdownColor: AttendantTheme.surfaceDark,
-                  items: _incidentTypes.map((type) {
-                    return DropdownMenuItem(
-                      value: type,
-                      child: Text(type, style: const TextStyle(fontWeight: FontWeight.bold, color: AttendantTheme.textBright)),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedType = val);
-                  },
+            Text(AppLocalizations.of(context)!.incidentCategory, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedType,
+                    isExpanded: true,
+                    dropdownColor: Theme.of(context).cardColor,
+                    icon: Icon(LucideIcons.chevronDown, color: Theme.of(context).textTheme.bodyMedium?.color),
+                    items: _incidentTypes.map((type) {
+                      return DropdownMenuItem(
+                        value: type,
+                        child: Text(type, style: Theme.of(context).textTheme.titleMedium),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedType = val);
+                    },
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 32),
 
-            const Text('Severity Level', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.severityLevel, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             Row(
               children: [
-                _buildSeverityChip('low', 'Low', AttendantTheme.info),
-                const SizedBox(width: 8),
-                _buildSeverityChip('medium', 'Medium', AttendantTheme.warning),
-                const SizedBox(width: 8),
-                _buildSeverityChip('critical', 'Critical', AttendantTheme.danger),
+                _buildSeverityChip('low', AppLocalizations.of(context)!.low, AttendantTheme.info),
+                SizedBox(width: 12),
+                _buildSeverityChip('medium', AppLocalizations.of(context)!.medium, AttendantTheme.warning),
+                SizedBox(width: 12),
+                _buildSeverityChip('critical', AppLocalizations.of(context)!.critical, Theme.of(context).colorScheme.error),
               ],
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 32),
 
-            const Text('Operational Notes / Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.operationalNotesDetails, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             TextField(
               controller: _descController,
-              maxLines: 3,
+              maxLines: 4,
               decoration: InputDecoration(
-                hintText: 'Provide concise details about the issue...',
+                hintText: AppLocalizations.of(context)!.provideConciseDetails,
                 filled: true,
-                fillColor: AttendantTheme.surfaceDark,
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AttendantTheme.borderDark),
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 16),
 
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: _hasPhotoAttached ? AttendantTheme.success : AttendantTheme.textBright,
-                      side: BorderSide(color: _hasPhotoAttached ? AttendantTheme.success : AttendantTheme.borderDark),
+                      foregroundColor: _hasPhotoAttached ? AttendantTheme.success : Theme.of(context).textTheme.bodyLarge!.color!,
+                      side: BorderSide(color: _hasPhotoAttached ? AttendantTheme.success : Theme.of(context).dividerColor, width: 1.5),
+                      padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     icon: Icon(_hasPhotoAttached ? LucideIcons.check : LucideIcons.camera),
-                    label: Text(_hasPhotoAttached ? 'Photo Evidence (1)' : 'Attach Photo'),
+                    label: Text(_hasPhotoAttached ? AppLocalizations.of(context)!.photoEvidence : AppLocalizations.of(context)!.attachPhoto, style: TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () => setState(() => _hasPhotoAttached = !_hasPhotoAttached),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 32),
 
-            SwitchListTile(
-              title: const Text('Escalate Directly to Manager', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('Sends urgent push alert to lot supervisor', style: TextStyle(color: AttendantTheme.textMuted, fontSize: 11)),
-              value: _isEscalated,
-              activeColor: AttendantTheme.danger,
-              onChanged: (val) => setState(() => _isEscalated = val),
+            Card(
+              margin: EdgeInsets.zero,
+              child: SwitchListTile(
+                title: Text(AppLocalizations.of(context)!.escalateDirectlyToManager, style: Theme.of(context).textTheme.titleMedium),
+                subtitle: Text(AppLocalizations.of(context)!.sendsUrgentPushAlert, style: Theme.of(context).textTheme.bodySmall),
+                value: _isEscalated,
+                activeColor: Theme.of(context).colorScheme.error,
+                contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                onChanged: (val) => setState(() => _isEscalated = val),
+              ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
-            AttendantButton(
-              label: 'SUBMIT INCIDENT REPORT',
-              backgroundColor: AttendantTheme.danger,
-              icon: LucideIcons.alertTriangle,
-              onPressed: _submitIncident,
+            SizedBox(
+              width: double.infinity,
+              height: 60,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.submitIncidentReport,
+                backgroundColor: Theme.of(context).colorScheme.error,
+                icon: LucideIcons.alertTriangle,
+                onPressed: _submitIncident,
+              ),
             ),
-            const SizedBox(height: 28),
+            SizedBox(height: 48),
 
-            const Text('Logged Incident Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text(AppLocalizations.of(context)!.loggedIncidentTracker, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 16),
 
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: vState.incidents.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, __) => SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final inc = vState.incidents[index];
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AttendantTheme.surfaceDark,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AttendantTheme.borderDark),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(inc.type, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                          StatusBadge(
-                            label: inc.status,
-                            color: inc.status == 'Resolved' ? AttendantTheme.success : AttendantTheme.warning,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(inc.description, style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 13)),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Logged: ${inc.timestamp.toString().substring(11, 16)}', style: const TextStyle(fontSize: 11, color: AttendantTheme.textDim)),
-                          if (inc.isEscalated)
-                            const Row(
-                              children: [
-                                Icon(LucideIcons.arrowUpRight, size: 12, color: AttendantTheme.danger),
-                                SizedBox(width: 4),
-                                Text('ESCALATED TO MANAGER', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AttendantTheme.danger)),
-                              ],
+                return Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(inc.type, style: Theme.of(context).textTheme.titleMedium),
+                            StatusBadge(
+                              label: inc.status,
+                              color: inc.status == 'Resolved' ? AttendantTheme.success : AttendantTheme.warning,
                             ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                        SizedBox(height: 12),
+                        Text(inc.description, style: Theme.of(context).textTheme.bodyMedium),
+                        SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(AppLocalizations.of(context)!.loggedTime(inc.timestamp.toString().substring(11, 16)), style: Theme.of(context).textTheme.bodySmall),
+                            if (inc.isEscalated)
+                              Row(
+                                children: [
+                                  Icon(LucideIcons.arrowUpRight, size: 14, color: Theme.of(context).colorScheme.error),
+                                  SizedBox(width: 4),
+                                  Text(AppLocalizations.of(context)!.escalatedToManager, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -227,10 +241,14 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
         label: Center(child: Text(label)),
         selected: isSelected,
         selectedColor: color,
-        backgroundColor: AttendantTheme.surfaceDark,
-        labelStyle: TextStyle(
-          color: isSelected ? Colors.white : AttendantTheme.textMuted,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+        backgroundColor: Theme.of(context).cardColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: isSelected ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+        ),
+        labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         ),
         onSelected: (_) => setState(() => _severity = key),
       ),

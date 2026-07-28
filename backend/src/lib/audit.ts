@@ -1,29 +1,114 @@
 import { Request } from 'express';
+import { Prisma, Role } from '@prisma/client';
 import { prisma } from './prisma';
 import { logger } from './logger';
 
-interface AuditParams {
-  userId?: string | null;
-  action: string;
-  success: boolean;
-  req?: Request;
+// Dot-separated `entity.verb` vocabulary (source spec examples: user.suspend,
+// facility.approve, price.change, refund.approve). A plain string column in Postgres,
+// not a DB enum - constrained at the application layer instead, so a new action in some
+// future phase is an array entry, not a migration. "facility" (not "parkingSpot") is
+// deliberate - see planroles.md's "facility == ParkingSpot in the current schema" note.
+export const AUDIT_ACTIONS = [
+  'auth.login',
+  'auth.login_failed',
+  'auth.signup.driver',
+  'auth.signup.provider',
+  'auth.logout',
+  'auth.refresh',
+  'auth.refresh_failed',
+  'auth.refresh_reuse_detected',
+  'session.revoke',
+  // Reserved for a future generic admin-creates-user flow (Phase 13) - the one place a
+  // user gets created today outside signup (manager-creates-attendant) uses the more
+  // specific attendant.create instead.
+  'user.create',
+  'user.suspend',
+  'user.role_change',
+  'user.session_revoke',
+  // Full-replace of a user's UserPermission rows via the admin roles UI (see
+  // users.service.ts::updateUserPermissions) - distinct from user.role_change, which
+  // resets permissions to role defaults as a side effect but doesn't itself represent an
+  // admin hand-tuning an individual's grants.
+  'user.permissions_update',
+  'attendant.create',
+  // Shift-start PIN confirmation (see pin.service.ts) - a post-auth gate, not a login,
+  // so this is intentionally distinct from the auth.* actions above.
+  'attendant.shift_start',
+  'attendant.shift_start_failed',
+  'facility.create',
+  'facility.approve',
+  'facility.reject',
+  'facility.photo_upload',
+  // Dormant - capacity.service.ts's reserveCapacity()/releaseCapacity() have no real
+  // caller yet (no Booking model - see planjobqueue.md), but the audit trail these
+  // produce is Rule #1-critical the moment they're wired up, so the vocabulary is fixed now.
+  'capacity.reserve',
+  'capacity.release',
+  'company.approve',
+  'company.suspend',
+  // Stubbed - no price-change or refund endpoint exists yet (CLAUDE.md §5's
+  // CAN_CHANGE_PRICES/CAN_PROCESS_REFUNDS are similarly stubbed permissions). Listed now
+  // so whoever builds these extends this array instead of inventing a parallel vocabulary.
+  'price.change',
+  'price.change_request',
+  'refund.approve',
+  'refund.process',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession'] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+export interface AuditRecordParams {
+  /** null only for events with no known identity yet (e.g. a failed login against an unknown email). */
+  actor: { id: string; role: Role } | null;
+  action: AuditAction;
+  /** Defaults true - pass false for a failed/rejected attempt (a failed login, a detected token reuse). */
+  success?: boolean;
+  entityType?: AuditEntityType;
+  entityId?: string;
+  beforeState?: Record<string, unknown> | null;
+  afterState?: Record<string, unknown> | null;
+  /** The company this event should be scoped under when queried - the entity's owning company for company-scoped entities, the actor's own company otherwise, null for platform-level events. Every call site decides this explicitly; AuditLogger never guesses. */
+  companyId?: string | null;
+  /** Escape hatch for context that isn't a before/after state change - e.g. the attempted email on a failed login. Not part of the original field spec; kept so real events don't get contorted into beforeState/afterState just to have somewhere to put a detail. */
   metadata?: Record<string, unknown>;
+  req?: Request;
 }
 
-/** Records who did what, when - required for investigating auth incidents. Never blocks the request on failure. */
-export async function recordAudit({ userId, action, success, req, metadata }: AuditParams): Promise<void> {
-  try {
-    await prisma.auditLog.create({
-      data: {
-        userId: userId ?? null,
-        action,
-        success,
-        ip: req?.ip,
-        userAgent: req?.get('user-agent') ?? undefined,
-        metadata: metadata as never,
-      },
-    });
-  } catch (err) {
-    logger.error({ err, action }, 'Failed to write audit log');
-  }
-}
+/**
+ * The one, only way to write an audit row (CLAUDE.md's business-rules preamble: "every
+ * manual change must be audit logged," platform-wide). Every phase from here on calls
+ * this - never `prisma.auditLog.create()` directly - so every row has the same shape.
+ * Never blocks or throws on failure: a broken audit write must never fail the request
+ * it's describing.
+ */
+export const AuditLogger = {
+  async record(params: AuditRecordParams): Promise<void> {
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorId: params.actor?.id ?? null,
+          actorRole: params.actor?.role ?? null,
+          action: params.action,
+          success: params.success ?? true,
+          entityType: params.entityType,
+          entityId: params.entityId,
+          // Undefined keys are omitted entirely (left as real SQL NULL) rather than
+          // written as Prisma.JsonNull (a stored JSON `null` literal) - "no before/after
+          // state" should mean absent, not "the state is the value null."
+          ...(params.beforeState !== undefined && { beforeState: params.beforeState as Prisma.InputJsonValue }),
+          ...(params.afterState !== undefined && { afterState: params.afterState as Prisma.InputJsonValue }),
+          companyId: params.companyId ?? null,
+          deviceId: params.req?.get('x-device-id') ?? undefined,
+          ipAddress: params.req?.ip,
+          userAgent: params.req?.get('user-agent') ?? undefined,
+          ...(params.metadata !== undefined && { metadata: params.metadata as Prisma.InputJsonValue }),
+        },
+      });
+    } catch (err) {
+      logger.error({ err, action: params.action }, 'Failed to write audit log');
+    }
+  },
+};

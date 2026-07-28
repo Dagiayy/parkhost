@@ -9,10 +9,10 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text('Notifications'),
         actions: [
           IconButton(
-            icon: const Icon(LucideIcons.checkCheck),
+            icon: Icon(LucideIcons.checkCheck),
             onPressed: () {},
             tooltip: 'Mark all as read',
           )
@@ -44,7 +44,7 @@ class NotificationsScreen extends StatelessWidget {
           _buildNotificationTile(
             context,
             icon: LucideIcons.creditCard,
-            color: AppTheme.primary,
+            color: Theme.of(context).primaryColor,
             title: 'Payment Successful',
             message: 'A payment of \$15.00 was successfully processed for your booking.',
             time: '2h ago',
@@ -54,7 +54,7 @@ class NotificationsScreen extends StatelessWidget {
           _buildNotificationTile(
             context,
             icon: LucideIcons.refreshCcw,
-            color: AppTheme.secondary,
+            color: Theme.of(context).colorScheme.secondary,
             title: 'Refund Processed',
             message: 'Your refund of \$5.00 for Booking #PK-112233 has been processed.',
             time: '1d ago',
@@ -108,7 +108,7 @@ class NotificationsScreen extends StatelessWidget {
                         style: TextStyle(fontWeight: isUnread ? FontWeight.bold : FontWeight.w500, fontSize: 16)
                       ),
                     ),
-                    Text(time, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    Text(time, style: TextStyle(fontSize: 12, color: Colors.grey)),
                   ],
                 ),
                 const SizedBox(height: 4),

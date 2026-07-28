@@ -1,4 +1,5 @@
 import { getAccessToken, setAccessToken } from './authToken';
+import { getDeviceId } from './deviceId';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 
@@ -17,6 +18,9 @@ async function rawRequest(path: string, options: RequestOptions = {}) {
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
+  // Backend's DeviceSession tracking - identifies this browser across separate logins.
+  headers.set('X-Device-Id', getDeviceId());
+  headers.set('X-Device-Type', 'web');
 
   return fetch(`${API_URL}${path}`, {
     ...options,

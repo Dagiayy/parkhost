@@ -41,6 +41,42 @@ services:
       - rabbitmq_data:/var/lib/rabbitmq
     networks: [parkspot]
 
+  # S3-compatible object storage for STORAGE_PROVIDER=cloud (small-scale testing) -
+  # backend/src/lib/storage's S3StorageProvider talks to this the same way it talks to
+  # real AWS S3 in production, just with a different endpoint/credentials.
+  minio:
+    image: minio/minio:latest
+    container_name: parking_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: parkspot
+      MINIO_ROOT_PASSWORD: parkspot123
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # Web console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [parkspot]
+
+  # One-shot: creates the shared uploads bucket, then exits. Re-running is safe (mc mb -p is idempotent).
+  minio-init:
+    image: minio/mc:latest
+    container_name: parking_minio_init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "
+      mc alias set local http://minio:9000 parkspot parkspot123 &&
+      mc mb -p local/parkspot-uploads
+      "
+    networks: [parkspot]
+
   backend:
     build:
       context: ./backend
@@ -49,16 +85,49 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      APP_ENV: local
       DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      REDIS_URL: "redis://redis:6379"
       CORS_ORIGINS: "http://localhost:3000"
       PORT: 4000
+      # Defaults to STORAGE_PROVIDER=local from ./backend/.env (no MinIO dependency). To
+      # opt into the "cloud" backend inside this compose network, override STORAGE_PROVIDER=cloud
+      # and STORAGE_ENDPOINT=http://minio:9000 (not localhost - that's only reachable from the host).
     ports:
       - "4000:4000"
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     networks: [parkspot]
     command: sh -c "npx prisma migrate deploy && npm run prisma:seed && node dist/server.js"
+
+  # Separate process from `backend` on purpose (see src/worker.ts) - scales
+  # independently in production (more replicas under load, deploys that don't drop
+  # in-flight jobs). No migrate/seed here: relies on the backend container's startup
+  # command to have applied migrations first, which is fine for a single-node dev
+  # compose stack but not a substitute for a real migration step in a production rollout.
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: parking_worker
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: local
+      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      REDIS_URL: "redis://redis:6379"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      backend:
+        condition: service_started
+    networks: [parkspot]
+    command: sh -c "node dist/worker.js"
 
   web:
     build:
@@ -84,3 +153,4 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  minio_data:

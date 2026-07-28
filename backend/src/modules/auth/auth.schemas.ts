@@ -25,3 +25,9 @@ export const providerSignupSchema = z.object({
 });
 
 export type ProviderSignupInput = z.infer<typeof providerSignupSchema>;
+
+export const verifyPinSchema = z.object({
+  pin: z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits'),
+});
+
+export type VerifyPinInput = z.infer<typeof verifyPinSchema>;

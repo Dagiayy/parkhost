@@ -22,7 +22,7 @@ class AuthController extends StateNotifier<AuthState> {
     }
     try {
       final session = await _api.refresh(refreshToken);
-      if (session.user.role != 'ATTENDANT') {
+      if (session.user.role != 'ONFIELD_ATTENDANT') {
         await _storage.clear();
         state = const AuthState.unauthenticated(error: _wrongAppMessage);
         return;
@@ -42,7 +42,7 @@ class AuthController extends StateNotifier<AuthState> {
       // This device is a shared, on-field gate terminal - only gate attendant
       // accounts may ever hold a session on it, regardless of what other
       // credentials someone tries here.
-      if (session.user.role != 'ATTENDANT') {
+      if (session.user.role != 'ONFIELD_ATTENDANT') {
         state = const AuthState.unauthenticated(error: _wrongAppMessage);
         return;
       }

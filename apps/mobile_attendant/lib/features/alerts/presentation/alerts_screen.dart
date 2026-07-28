@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 
@@ -49,48 +50,48 @@ class _AlertsScreenState extends State<AlertsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications & Gate Alerts'),
+        title: Text(AppLocalizations.of(context)!.notificationsGateAlerts),
       ),
       body: ListView.separated(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         itemCount: _alerts.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        separatorBuilder: (_, __) => SizedBox(height: 12),
         itemBuilder: (context, index) {
           final item = _alerts[index];
           final color = item['color'] as Color;
 
-          return Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AttendantTheme.surfaceDark,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AttendantTheme.borderDark),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  backgroundColor: color.withOpacity(0.2),
-                  child: Icon(item['icon'] as IconData, color: color, size: 20),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          Text(item['time'] as String, style: const TextStyle(fontSize: 11, color: AttendantTheme.textMuted)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(item['body'] as String, style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 13, height: 1.4)),
-                    ],
+          return Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: color.withOpacity(0.15),
+                    child: Icon(item['icon'] as IconData, color: color, size: 24),
                   ),
-                ),
-              ],
+                  SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(child: Text(item['title'] as String, style: Theme.of(context).textTheme.titleMedium)),
+                            SizedBox(width: 8),
+                            Text(item['time'] as String, style: Theme.of(context).textTheme.bodySmall),
+                          ],
+                        ),
+                        SizedBox(height: 8),
+                        Text(item['body'] as String, style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

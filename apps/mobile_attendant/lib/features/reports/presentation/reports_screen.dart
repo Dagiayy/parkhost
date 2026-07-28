@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -14,147 +15,151 @@ class ReportsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Personal Shift Reports'),
+        title: Text(AppLocalizations.of(context)!.personalShiftReports),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Shift Summary Header Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AttendantTheme.primary),
+            Card(
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: Theme.of(context).primaryColor, width: 2),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('SHIFT PERFORMANCE CLOSEOUT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AttendantTheme.primary)),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AttendantTheme.primary.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.shiftPerformanceCloseout, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).primaryColor.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(AppLocalizations.of(context)!.onDuty, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
                         ),
-                        child: const Text('ON DUTY', style: TextStyle(color: AttendantTheme.primary, fontWeight: FontWeight.bold, fontSize: 10)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(shiftState.attendantName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                  Text(shiftState.assignedFacility, style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-                  const Divider(height: 24, color: AttendantTheme.borderDark),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildMiniStat('Vehicles In', '${shiftState.vehiclesProcessedIn}', LucideIcons.arrowDownLeft, AttendantTheme.success),
-                      _buildMiniStat('Vehicles Out', '${shiftState.vehiclesProcessedOut}', LucideIcons.arrowUpRight, AttendantTheme.info),
-                      _buildMiniStat('Walk-Ins', '${shiftState.walkInsRegistered}', LucideIcons.footprints, AttendantTheme.warning),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Text(shiftState.attendantName, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    SizedBox(height: 4),
+                    Text(shiftState.assignedFacility, style: Theme.of(context).textTheme.bodyMedium),
+                    Divider(height: 32, color: Theme.of(context).dividerColor),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _buildMiniStat(context, AppLocalizations.of(context)!.vehiclesIn, '${shiftState.vehiclesProcessedIn}', LucideIcons.arrowDownLeft, AttendantTheme.success),
+                        _buildMiniStat(context, AppLocalizations.of(context)!.vehiclesOut, '${shiftState.vehiclesProcessedOut}', LucideIcons.arrowUpRight, AttendantTheme.info),
+                        _buildMiniStat(context, AppLocalizations.of(context)!.walkIns, '${shiftState.walkInsRegistered}', LucideIcons.footprints, AttendantTheme.warning),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
-            const Text('Financial Shift Reconciliation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text(AppLocalizations.of(context)!.financialShiftReconciliation, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 16),
 
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.bgDark,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Column(
-                children: [
-                  _buildReconciliationRow('Opening Cash Float:', '\$${shiftState.openingCashFloat.toStringAsFixed(2)}'),
-                  const SizedBox(height: 10),
-                  _buildReconciliationRow('Physical Cash Collected:', '+\$${shiftState.cashCollectedDuringShift.toStringAsFixed(2)}', color: AttendantTheme.success),
-                  const SizedBox(height: 10),
-                  _buildReconciliationRow('Digital App Payments:', '\$145.00', color: AttendantTheme.info),
-                  const Divider(height: 24, color: AttendantTheme.borderDark),
-                  _buildReconciliationRow('Expected Drawer Total:', '\$${(shiftState.openingCashFloat + shiftState.cashCollectedDuringShift).toStringAsFixed(2)}', isBold: true),
-                ],
+            Card(
+              margin: EdgeInsets.zero,
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    _buildReconciliationRow(context, AppLocalizations.of(context)!.openingCashFloatRow, '\$${shiftState.openingCashFloat.toStringAsFixed(2)}'),
+                    SizedBox(height: 12),
+                    _buildReconciliationRow(context, AppLocalizations.of(context)!.physicalCashCollectedRow, '+\$${shiftState.cashCollectedDuringShift.toStringAsFixed(2)}', color: AttendantTheme.success),
+                    SizedBox(height: 12),
+                    _buildReconciliationRow(context, AppLocalizations.of(context)!.digitalAppPaymentsRow, '\$145.00', color: AttendantTheme.info),
+                    Divider(height: 32, color: Theme.of(context).dividerColor),
+                    _buildReconciliationRow(context, AppLocalizations.of(context)!.expectedDrawerTotalRow, '\$${(shiftState.openingCashFloat + shiftState.cashCollectedDuringShift).toStringAsFixed(2)}', isBold: true),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
 
-            AttendantButton(
-              label: 'EXPORT / PRINT SHIFT SUMMARY',
-              backgroundColor: AttendantTheme.primary,
-              icon: LucideIcons.printer,
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Shift summary PDF generated and sent to printer.')),
-                );
-              },
+            SizedBox(
+              width: double.infinity,
+              height: 60,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.exportPrintShiftSummary,
+                backgroundColor: Theme.of(context).primaryColor,
+                icon: LucideIcons.printer,
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(AppLocalizations.of(context)!.shiftSummaryPrinted)),
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
             // Phase 2 Benchmarks Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(LucideIcons.award, color: AttendantTheme.warning, size: 18),
-                      SizedBox(width: 8),
-                      Text('Phase 2 Benchmarks', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    ],
-                  ),
-                  SizedBox(height: 8),
-                  Text('Average processing time: 42s per vehicle (18% faster than team benchmark)', style: TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-                ],
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(LucideIcons.barChart2, size: 20, color: AttendantTheme.info),
+                        SizedBox(width: 12),
+                        Text(AppLocalizations.of(context)!.shiftSpeedOpsLog, style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Text(AppLocalizations.of(context)!.averageProcessingTime, style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                ),
               ),
             ),
+            SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMiniStat(String title, String val, IconData icon, Color color) {
+  Widget _buildMiniStat(BuildContext context, String title, String val, IconData icon, Color color) {
     return Column(
       children: [
         Row(
           children: [
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 4),
-            Text(val, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+            Icon(icon, size: 16, color: color),
+            SizedBox(width: 6),
+            Text(val, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: color, fontWeight: FontWeight.bold)),
           ],
         ),
-        const SizedBox(height: 2),
-        Text(title, style: const TextStyle(fontSize: 11, color: AttendantTheme.textMuted)),
+        SizedBox(height: 4),
+        Text(title, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
 
-  Widget _buildReconciliationRow(String label, String value, {Color? color, bool isBold = false}) {
+  Widget _buildReconciliationRow(BuildContext context, String label, String value, {Color? color, bool isBold = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: isBold ? AttendantTheme.textBright : AttendantTheme.textMuted, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+        Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
         Text(
           value,
-          style: TextStyle(
-            fontSize: isBold ? 16 : 14,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: isBold ? FontWeight.w800 : FontWeight.bold,
-            color: color ?? AttendantTheme.textBright,
+            color: color ?? (isBold ? Theme.of(context).textTheme.bodyLarge?.color : Theme.of(context).textTheme.bodyMedium?.color),
           ),
         ),
       ],

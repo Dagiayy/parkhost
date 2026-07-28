@@ -16,9 +16,9 @@ dashboardRouter.get('/admin/overview', requireAuth, requireRole(Role.SUPER_ADMIN
   });
 });
 
-dashboardRouter.get('/provider/overview', requireAuth, requireRole(Role.PROVIDER), (req, res) => {
+dashboardRouter.get('/provider/overview', requireAuth, requireRole(Role.COMPANY_ADMIN), (req, res) => {
   res.json({
-    scope: 'PROVIDER',
+    scope: 'COMPANY_ADMIN',
     viewer: req.user,
     stats: { activeSpots: 6, bookingsToday: 11, monthlyEarnings: 2140.5 },
   });

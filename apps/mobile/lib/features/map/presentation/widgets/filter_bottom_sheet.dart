@@ -41,9 +41,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Filters & Sorting', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text('Filters & Sorting', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   IconButton(
-                    icon: const Icon(LucideIcons.x),
+                    icon: Icon(LucideIcons.x),
                     onPressed: () => Navigator.pop(context),
                   )
                 ],
@@ -54,7 +54,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 shrinkWrap: true,
                 children: [
-                  const Text('Sort By', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text('Sort By', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -78,7 +78,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Max Price / Hour', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Max Price / Hour', style: TextStyle(fontWeight: FontWeight.bold)),
                       Text('\$${_maxPrice.toStringAsFixed(2)}', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -93,7 +93,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Max Walking Distance', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Max Walking Distance', style: TextStyle(fontWeight: FontWeight.bold)),
                       Text('${_maxDistance.toStringAsFixed(1)} km', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -104,7 +104,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     onChanged: (val) => setState(() => _maxDistance = val),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Amenities & Security', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text('Amenities & Security', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -134,7 +134,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                      child: const Text('Clear All'),
+                      child: Text('Clear All'),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -143,7 +143,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     child: FilledButton(
                       onPressed: () => Navigator.pop(context),
                       style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                      child: const Text('Apply Filters'),
+                      child: Text('Apply Filters'),
                     ),
                   ),
                 ],

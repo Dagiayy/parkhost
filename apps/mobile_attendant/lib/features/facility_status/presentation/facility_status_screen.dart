@@ -18,133 +18,139 @@ class FacilityStatusScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Real-Time Facility Occupancy'),
+        title: Text('Real-Time Facility Occupancy'),
         actions: [
           IconButton(
-            icon: const Icon(LucideIcons.refreshCw, size: 20),
+            icon: Icon(LucideIcons.refreshCw, size: 20),
             onPressed: () {},
           ),
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (isNearFull) ...[
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AttendantTheme.danger.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AttendantTheme.danger),
+                  color: Theme.of(context).colorScheme.error.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Theme.of(context).colorScheme.error.withOpacity(0.5)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(LucideIcons.alertTriangle, color: AttendantTheme.danger, size: 24),
-                    const SizedBox(width: 12),
+                    Icon(LucideIcons.alertTriangle, color: Theme.of(context).colorScheme.error, size: 24),
+                    SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('HIGH OCCUPANCY ALERT', style: TextStyle(color: AttendantTheme.danger, fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('Facility is $occupancyPercentage% full ($totalAvailable spots remaining)', style: const TextStyle(fontSize: 12)),
+                          Text('HIGH OCCUPANCY ALERT', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.error)),
+                          SizedBox(height: 4),
+                          Text('Facility is $occupancyPercentage% full ($totalAvailable spots remaining)', style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 24),
             ],
 
             // Main Gauge Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Overall Available', style: TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-                          Text('$totalAvailable / ${vState.totalCapacity}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-                        ],
-                      ),
-                      CircularProgressIndicator(
-                        value: totalOccupied / vState.totalCapacity,
-                        strokeWidth: 8,
-                        backgroundColor: AttendantTheme.surfaceCard,
-                        color: isNearFull ? AttendantTheme.danger : AttendantTheme.success,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: totalOccupied / vState.totalCapacity,
-                      minHeight: 12,
-                      backgroundColor: AttendantTheme.bgDark,
-                      color: isNearFull ? AttendantTheme.danger : AttendantTheme.primary,
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Overall Available', style: Theme.of(context).textTheme.labelLarge),
+                            SizedBox(height: 4),
+                            Text('$totalAvailable / ${vState.totalCapacity}', style: Theme.of(context).textTheme.displayLarge),
+                          ],
+                        ),
+                        SizedBox(
+                          height: 64,
+                          width: 64,
+                          child: CircularProgressIndicator(
+                            value: totalOccupied / vState.totalCapacity,
+                            strokeWidth: 8,
+                            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                            color: isNearFull ? Theme.of(context).colorScheme.error : Theme.of(context).primaryColor,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    SizedBox(height: 24),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: totalOccupied / vState.totalCapacity,
+                        minHeight: 12,
+                        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                        color: isNearFull ? Theme.of(context).colorScheme.error : Theme.of(context).primaryColor,
+                      ),
+                    ),
+                    SizedBox(height: 24),
 
-                  // Reserved vs Walk-In Split
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AttendantTheme.bgDark,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Reserved Pool', style: TextStyle(color: AttendantTheme.info, fontWeight: FontWeight.bold, fontSize: 11)),
-                              const SizedBox(height: 4),
-                              Text('${vState.reservedCapacity - vState.reservedOccupied} Available', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                              Text('${vState.reservedOccupied} / ${vState.reservedCapacity} Occupied', style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 11)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AttendantTheme.bgDark,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Walk-In Pool', style: TextStyle(color: AttendantTheme.success, fontWeight: FontWeight.bold, fontSize: 11)),
-                              const SizedBox(height: 4),
-                              Text('${vState.walkInCapacity - vState.walkInOccupied} Available', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                              Text('${vState.walkInOccupied} / ${vState.walkInCapacity} Occupied', style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 11)),
-                            ],
+                    // Reserved vs Walk-In Split
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).scaffoldBackgroundColor,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Reserved Pool', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: AttendantTheme.info)),
+                                SizedBox(height: 8),
+                                Text('${vState.reservedCapacity - vState.reservedOccupied} Available', style: Theme.of(context).textTheme.titleLarge),
+                                SizedBox(height: 4),
+                                Text('${vState.reservedOccupied} / ${vState.reservedCapacity} Occupied', style: Theme.of(context).textTheme.bodyMedium),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        SizedBox(width: 16),
+                        Expanded(
+                          child: Container(
+                            padding: EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).scaffoldBackgroundColor,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Walk-In Pool', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: AttendantTheme.success)),
+                                SizedBox(height: 8),
+                                Text('${vState.walkInCapacity - vState.walkInOccupied} Available', style: Theme.of(context).textTheme.titleLarge),
+                                SizedBox(height: 4),
+                                Text('${vState.walkInOccupied} / ${vState.walkInCapacity} Occupied', style: Theme.of(context).textTheme.bodyMedium),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 24),
 
             // Spot Maintenance Toggle Button
             Row(
@@ -153,11 +159,12 @@ class FacilityStatusScreen extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AttendantTheme.warning,
-                      side: const BorderSide(color: AttendantTheme.warning),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(color: AttendantTheme.warning, width: 1.5),
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    icon: const Icon(LucideIcons.ban),
-                    label: Text('Block Space for Maintenance (${vState.blockedSpaces} Blocked)'),
+                    icon: Icon(LucideIcons.ban),
+                    label: Text('Block Space for Maintenance (${vState.blockedSpaces} Blocked)', style: TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () {
                       ref.read(verificationControllerProvider.notifier).toggleBlockSpace();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -168,48 +175,49 @@ class FacilityStatusScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
 
             // Upcoming Arrivals Section
-            const Text('Upcoming Arrivals (Next 30–60 Mins)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text('Upcoming Arrivals (Next 30–60 Mins)', style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 16),
 
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: vState.upcomingArrivals.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, __) => SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final arrival = vState.upcomingArrivals[index];
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AttendantTheme.surfaceDark,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AttendantTheme.borderDark),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: AttendantTheme.primary.withOpacity(0.2),
-                        child: const Icon(LucideIcons.navigation, color: AttendantTheme.primary, size: 18),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${arrival['name']} • ${arrival['plate']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            Text('${arrival['space']} • Code: ${arrival['code']}', style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-                          ],
+                return Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: Theme.of(context).primaryColor.withOpacity(0.15),
+                          child: Icon(LucideIcons.navigation, color: Theme.of(context).primaryColor, size: 20),
                         ),
-                      ),
-                      StatusBadge(label: arrival['time'], color: AttendantTheme.info),
-                    ],
+                        SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${arrival['name']} • ${arrival['plate']}', style: Theme.of(context).textTheme.titleMedium),
+                              SizedBox(height: 4),
+                              Text('${arrival['space']} • Code: ${arrival['code']}', style: Theme.of(context).textTheme.bodyMedium),
+                            ],
+                          ),
+                        ),
+                        StatusBadge(label: arrival['time'], color: AttendantTheme.info),
+                      ],
+                    ),
                   ),
                 );
               },
             ),
+            SizedBox(height: 40),
           ],
         ),
       ),

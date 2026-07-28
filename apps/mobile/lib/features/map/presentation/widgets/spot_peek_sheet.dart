@@ -76,14 +76,14 @@ class SpotPeekSheet extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   spot.title,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               GestureDetector(
                                 onTap: onClose,
-                                child: const Icon(LucideIcons.x, size: 20, color: Colors.grey),
+                                child: Icon(LucideIcons.x, size: 20, color: Colors.grey),
                               ),
                             ],
                           ),
@@ -100,21 +100,21 @@ class SpotPeekSheet extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.secondary.withOpacity(0.1),
+                                  color: Theme.of(context).colorScheme.secondary.withOpacity(0.1),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(LucideIcons.star, size: 12, color: AppTheme.secondary),
+                                    Icon(LucideIcons.star, size: 12, color: Theme.of(context).colorScheme.secondary),
                                     const SizedBox(width: 4),
-                                    Text('${spot.rating}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.secondary)),
+                                    Text('${spot.rating}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary)),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              const Icon(LucideIcons.mapPin, size: 12, color: AppTheme.primary),
+                              Icon(LucideIcons.mapPin, size: 12, color: Theme.of(context).primaryColor),
                               const SizedBox(width: 4),
-                              Text('${spot.distance} mi', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                              Text('${spot.distance} mi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
                             ],
                           ),
                         ],

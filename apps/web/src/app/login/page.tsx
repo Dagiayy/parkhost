@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api';
 
 function portalPathFor(role: AuthUser['role']): string | null {
   if (role === 'SUPER_ADMIN') return '/admin';
-  if (role === 'PROVIDER') return '/provider';
+  if (role === 'COMPANY_ADMIN') return '/provider';
   return null; // DRIVER has no web portal - driver access is via the mobile app
 }
 
@@ -99,7 +99,7 @@ function LoginForm() {
         </div>
         <h1 className="text-xl font-bold text-slate-900 mb-2">You&apos;re signed in</h1>
         <p className="text-slate-600 mb-6">
-          {user?.role === 'ATTENDANT'
+          {user?.role === 'ONFIELD_ATTENDANT'
             ? 'Attendant accounts use the ParkHost attendant mobile app, not the web dashboard.'
             : "Driver accounts don't have a web dashboard yet - open the ParkSpot mobile app to continue."}
         </p>

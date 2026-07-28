@@ -17,19 +17,15 @@ class OfflineBanner extends ConsumerWidget {
           Container(
             color: AttendantTheme.warning,
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
-                const Icon(LucideIcons.wifiOff, size: 16, color: Colors.black),
+                const Icon(LucideIcons.wifiOff, size: 18, color: Colors.black),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'OFFLINE MODE — Transactions queued: ${syncState.pendingQueueCount}',
-                    style: const TextStyle(
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.bold),
                   ),
                 ),
                 TextButton(
@@ -39,7 +35,7 @@ class OfflineBanner extends ConsumerWidget {
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('GO ONLINE', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 11)),
+                  child: Text('GO ONLINE', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.w800)),
                 ),
               ],
             ),
@@ -48,19 +44,15 @@ class OfflineBanner extends ConsumerWidget {
           Container(
             color: AttendantTheme.info,
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
-                const Icon(LucideIcons.refreshCw, size: 16, color: Colors.black),
+                const Icon(LucideIcons.refreshCw, size: 18, color: Colors.black),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Syncing ${syncState.pendingQueueCount} offline transactions...',
-                    style: const TextStyle(
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],

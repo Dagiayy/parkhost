@@ -6,9 +6,9 @@ import { NextRequest, NextResponse } from 'next/server';
 // the backend against the real (httpOnly) session, regardless of what this does.
 const ROLE_HINT_COOKIE = 'ps_role_hint';
 
-const roleForPrefix = (pathname: string): 'SUPER_ADMIN' | 'PROVIDER' | null => {
+const roleForPrefix = (pathname: string): 'SUPER_ADMIN' | 'COMPANY_ADMIN' | null => {
   if (pathname.startsWith('/admin')) return 'SUPER_ADMIN';
-  if (pathname.startsWith('/provider')) return 'PROVIDER';
+  if (pathname.startsWith('/provider')) return 'COMPANY_ADMIN';
   return null;
 };
 
@@ -27,7 +27,7 @@ export function middleware(req: NextRequest) {
 
   if (roleHint !== requiredRole) {
     // Signed in, just not as the role this section needs - send them to their own portal.
-    const fallback = roleHint === 'SUPER_ADMIN' ? '/admin' : roleHint === 'PROVIDER' ? '/provider' : '/login';
+    const fallback = roleHint === 'SUPER_ADMIN' ? '/admin' : roleHint === 'COMPANY_ADMIN' ? '/provider' : '/login';
     return NextResponse.redirect(new URL(fallback, req.url));
   }
 

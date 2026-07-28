@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import * as authService from './auth.service';
+import { listMyDeviceSessions, revokeMyDeviceSession } from './deviceSession.service';
+import { verifyShiftPin } from './pin.service';
 import {
   clearRefreshCookie,
   clearRoleHintCookie,
@@ -8,6 +10,7 @@ import {
   setRoleHintCookie,
 } from './cookies';
 import { prisma } from '../../lib/prisma';
+import { getCachedSession, setCachedSession } from '../../lib/sessionCache';
 
 // Native mobile clients have no shared cookie jar, so they identify themselves with
 // this header and get the refresh token back in the JSON body instead - it's their
@@ -82,6 +85,13 @@ export async function logoutHandler(req: Request, res: Response) {
 }
 
 export async function meHandler(req: Request, res: Response) {
+  const { accessToken } = req.user!;
+
+  const cached = await getCachedSession(accessToken).catch(() => null);
+  if (cached) {
+    return res.json({ user: cached });
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: req.user!.id },
     select: { id: true, name: true, email: true, phone: true, role: true, companyId: true, createdAt: true },
@@ -89,5 +99,23 @@ export async function meHandler(req: Request, res: Response) {
   if (!user) {
     return res.status(404).json({ error: 'NotFound' });
   }
-  res.json({ user });
+
+  const session = { ...user, createdAt: user.createdAt.toISOString() };
+  await setCachedSession(accessToken, session).catch(() => undefined);
+  res.json({ user: session });
+}
+
+export async function listSessionsHandler(req: Request, res: Response) {
+  const sessions = await listMyDeviceSessions(req.user!.id);
+  res.json({ sessions });
+}
+
+export async function revokeSessionHandler(req: Request, res: Response) {
+  const session = await revokeMyDeviceSession(req.user!, req.params.id, req);
+  res.json({ session });
+}
+
+export async function verifyPinHandler(req: Request, res: Response) {
+  await verifyShiftPin(req.user!, req.body.pin, req);
+  res.status(204).send();
 }

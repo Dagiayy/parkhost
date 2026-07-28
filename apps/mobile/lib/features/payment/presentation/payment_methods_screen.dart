@@ -15,11 +15,11 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment Methods')),
+      appBar: AppBar(title: Text('Payment Methods')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text('Credit / Debit Cards', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          Text('Credit / Debit Cards', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 12),
           _buildPaymentMethodTile(
             id: 'card_1',
@@ -31,7 +31,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
           _buildAddButton('Add New Card'),
           
           const SizedBox(height: 32),
-          const Text('Mobile Money', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          Text('Mobile Money', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 12),
           _buildPaymentMethodTile(
             id: 'momo_1',
@@ -43,7 +43,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
           _buildAddButton('Add Mobile Money'),
 
           const SizedBox(height: 32),
-          const Text('Cash & Other', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          Text('Cash & Other', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 12),
           _buildPaymentMethodTile(
             id: 'cash',
@@ -74,35 +74,35 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         decoration: BoxDecoration(
           color: theme.cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: isSelected ? AppTheme.primary : theme.dividerColor.withOpacity(0.1)),
+          border: Border.all(color: isSelected ? Theme.of(context).primaryColor : theme.dividerColor.withOpacity(0.1)),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: isSelected ? AppTheme.primary.withOpacity(0.1) : Colors.grey.withOpacity(0.1),
+                color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.1) : Colors.grey.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, color: isSelected ? AppTheme.primary : Colors.grey),
+              child: Icon(icon, color: isSelected ? Theme.of(context).primaryColor : Colors.grey),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 4),
-                    Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey)),
                   ]
                 ],
               ),
             ),
             if (isSelected)
-              const Icon(LucideIcons.checkCircle2, color: AppTheme.primary)
+              Icon(LucideIcons.checkCircle2, color: Theme.of(context).primaryColor)
             else if (isDefault)
-              const Text('Default', style: TextStyle(color: Colors.grey, fontSize: 12))
+              Text('Default', style: TextStyle(color: Colors.grey, fontSize: 12))
           ],
         ),
       ),
@@ -112,7 +112,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
   Widget _buildAddButton(String text) {
     return OutlinedButton.icon(
       onPressed: () {},
-      icon: const Icon(LucideIcons.plus, size: 18),
+      icon: Icon(LucideIcons.plus, size: 18),
       label: Text(text),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(vertical: 16),

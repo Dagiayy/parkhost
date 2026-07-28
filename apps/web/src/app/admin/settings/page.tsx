@@ -1,21 +1,69 @@
 "use client";
 
-import { useState } from 'react';
-import { 
-  Settings, Shield, Activity, Database, Save, 
-  Globe, CreditCard, Car, Bell, Key, Smartphone, 
-  Server, Lock, FileText, AlertTriangle
+import { useEffect, useState } from 'react';
+import {
+  Settings, Shield, Activity, Database, Save,
+  Car, Key, Smartphone,
+  Lock, FileText, AlertTriangle, Loader2
 } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api';
+import { ActiveSessionsPanel } from '@/components/ActiveSessionsPanel';
 
-const mockAuditLogs = [
-  { id: 'LOG-992', user: 'Admin (Dagmawi)', action: 'Changed Hourly Rate', target: 'Global Pricing', time: '10 mins ago', ip: '197.214.22.1' },
-  { id: 'LOG-991', user: 'System', action: 'Failed Login Attempt', target: 'User: admin_jane', time: '1 hr ago', ip: '185.10.2.44' },
-  { id: 'LOG-990', user: 'Support (Sarah)', action: 'Processed Refund', target: 'Booking BK-90208', time: '2 hrs ago', ip: '10.0.0.15' },
-  { id: 'LOG-989', user: 'Admin (Betty)', action: 'Approved Operator', target: 'SecurePark LLC', time: '5 hrs ago', ip: '197.214.22.3' },
-];
+interface AuditLog {
+  id: string;
+  action: string;
+  success: boolean;
+  entityType: string | null;
+  entityId: string | null;
+  companyId: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  actor: { id: string; name: string; email: string } | null;
+  actorRole: string | null;
+}
+
+interface AuditLogsResponse {
+  logs: AuditLog[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const AUDIT_PAGE_SIZE = 25;
 
 export default function SystemSettings() {
   const [activeTab, setActiveTab] = useState('platform');
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  async function loadAuditLogs(p: number) {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const data = await apiFetch<AuditLogsResponse>(`/admin/audit-logs?page=${p}&pageSize=${AUDIT_PAGE_SIZE}`);
+      setAuditLogs(data.logs);
+      setAuditTotal(data.total);
+      setAuditPage(data.page);
+    } catch (err) {
+      setAuditError(err instanceof ApiError ? err.message : 'Failed to load audit logs');
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'audit' && auditLogs.length === 0 && !auditLoading) {
+      (async () => {
+        await loadAuditLogs(1);
+      })();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  const auditTotalPages = Math.max(1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE));
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-500 pb-12">
@@ -127,15 +175,16 @@ export default function SystemSettings() {
           </div>
 
           <div className="space-y-6">
+            <ActiveSessionsPanel />
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center gap-3">
                 <Key className="w-5 h-5 text-purple-600" />
-                <h3 className="font-bold text-slate-800 text-sm">API & Device Management</h3>
+                <h3 className="font-bold text-slate-800 text-sm">API Key Management</h3>
               </div>
               <div className="p-6 space-y-4 text-center">
                 <Smartphone className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                 <h4 className="font-bold text-slate-700">Advanced Security Features</h4>
-                <p className="text-sm text-slate-500 mb-4">Phase 2 will introduce API Key management for operators, connected device limits, and privacy-consent controls.</p>
+                <p className="text-sm text-slate-500 mb-4">Phase 2 will introduce API Key management for operators and privacy-consent controls.</p>
                 <div className="flex justify-center">
                   <span className="bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-md">Coming Soon</span>
                 </div>
@@ -151,32 +200,83 @@ export default function SystemSettings() {
             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
               <FileText className="w-4 h-4 text-emerald-600" /> Administrative Audit Log
             </h3>
-            <button className="text-xs font-bold text-slate-500 hover:text-emerald-600">Export Logs</button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs text-slate-500 bg-white border-b border-slate-200 uppercase tracking-wider font-bold">
-                <tr>
-                  <th className="px-6 py-4">Time</th>
-                  <th className="px-6 py-4">User</th>
-                  <th className="px-6 py-4">Action</th>
-                  <th className="px-6 py-4">Target / Detail</th>
-                  <th className="px-6 py-4 text-right">IP Address</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {mockAuditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 text-xs font-semibold text-slate-500">{log.time}</td>
-                    <td className="px-6 py-4 font-bold text-slate-700">{log.user}</td>
-                    <td className="px-6 py-4 font-semibold text-emerald-700">{log.action}</td>
-                    <td className="px-6 py-4 text-slate-600">{log.target}</td>
-                    <td className="px-6 py-4 text-right text-xs font-mono text-slate-400">{log.ip}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {auditError && (
+            <div className="px-6 py-3 bg-rose-50 border-b border-rose-100 text-rose-700 text-xs font-semibold">{auditError}</div>
+          )}
+          {auditLoading ? (
+            <div className="flex items-center justify-center py-16 text-slate-400 gap-2">
+              <Loader2 className="w-5 h-5 animate-spin" /> Loading audit log…
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-slate-500 bg-white border-b border-slate-200 uppercase tracking-wider font-bold">
+                    <tr>
+                      <th className="px-6 py-4">Time</th>
+                      <th className="px-6 py-4">Actor</th>
+                      <th className="px-6 py-4">Action</th>
+                      <th className="px-6 py-4">Entity</th>
+                      <th className="px-6 py-4">Result</th>
+                      <th className="px-6 py-4 text-right">IP Address</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {auditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-6 py-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                          {new Date(log.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-6 py-4 font-bold text-slate-700">
+                          {log.actor ? log.actor.name : 'System'}
+                          {log.actorRole && <div className="text-[10px] font-semibold text-slate-400">{log.actorRole}</div>}
+                        </td>
+                        <td className="px-6 py-4 font-mono text-xs font-semibold text-emerald-700">{log.action}</td>
+                        <td className="px-6 py-4 text-slate-600 text-xs">
+                          {log.entityType ? `${log.entityType} · ${log.entityId ?? ''}` : '—'}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                            log.success ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                          }`}>
+                            {log.success ? 'Success' : 'Failed'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-right text-xs font-mono text-slate-400">{log.ipAddress ?? '—'}</td>
+                      </tr>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-10 text-center text-slate-400 text-sm">No audit events found.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="p-4 border-t border-slate-100 flex items-center justify-between text-sm">
+                <span className="text-slate-500 font-medium">
+                  Showing {auditLogs.length === 0 ? 0 : (auditPage - 1) * AUDIT_PAGE_SIZE + 1} to {(auditPage - 1) * AUDIT_PAGE_SIZE + auditLogs.length} of {auditTotal} events
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    disabled={auditPage <= 1}
+                    onClick={() => loadAuditLogs(auditPage - 1)}
+                    className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium disabled:text-slate-300 disabled:cursor-not-allowed disabled:hover:bg-white"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    disabled={auditPage >= auditTotalPages}
+                    onClick={() => loadAuditLogs(auditPage + 1)}
+                    className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium disabled:text-slate-300 disabled:cursor-not-allowed disabled:hover:bg-white"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 
 class AttendantButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
   final bool isFullWidth;
   final bool isLoading;
   final double height;
@@ -16,8 +15,8 @@ class AttendantButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.backgroundColor = AttendantTheme.primary,
-    this.textColor = Colors.white,
+    this.backgroundColor,
+    this.textColor,
     this.isFullWidth = true,
     this.isLoading = false,
     this.height = 56,
@@ -25,33 +24,37 @@ class AttendantButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeStyle = Theme.of(context).elevatedButtonTheme.style;
+    final effBgColor = backgroundColor ?? themeStyle?.backgroundColor?.resolve({}) ?? Theme.of(context).colorScheme.primary;
+    final effFgColor = textColor ?? themeStyle?.foregroundColor?.resolve({}) ?? Colors.white;
+
     final child = SizedBox(
       height: height,
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor,
-          foregroundColor: textColor,
-          disabledBackgroundColor: AttendantTheme.surfaceCard,
-          elevation: 2,
+          backgroundColor: effBgColor,
+          foregroundColor: effFgColor,
+          disabledBackgroundColor: Theme.of(context).cardColor,
+          elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         ),
         onPressed: isLoading ? null : onPressed,
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                child: CircularProgressIndicator(color: effFgColor, strokeWidth: 2.5),
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20, color: textColor),
-                    const SizedBox(width: 10),
+                    Icon(icon, size: 20, color: effFgColor),
+                    SizedBox(width: 10),
                   ],
                   Text(
                     label,
@@ -59,7 +62,7 @@ class AttendantButton extends StatelessWidget {
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.3,
-                      color: textColor,
+                      color: effFgColor,
                     ),
                   ),
                 ],

@@ -1,12 +1,13 @@
 import { NextFunction, Request, Response } from 'express';
 import { Role } from '@prisma/client';
 import { verifyAccessToken } from '../modules/auth/tokens';
+import { setLogContext } from '../lib/logContext';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: { id: string; role: Role; email: string; companyId?: string };
+      user?: { id: string; role: Role; email: string; companyId?: string; accessToken: string };
     }
   }
 }
@@ -18,9 +19,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     return res.status(401).json({ error: 'Unauthorized', message: 'Missing bearer token' });
   }
 
+  const accessToken = header.slice('Bearer '.length);
   try {
-    const payload = verifyAccessToken(header.slice('Bearer '.length));
-    req.user = { id: payload.sub, role: payload.role, email: payload.email, companyId: payload.companyId };
+    const payload = verifyAccessToken(accessToken);
+    req.user = { id: payload.sub, role: payload.role, email: payload.email, companyId: payload.companyId, accessToken };
+    setLogContext({ actorId: payload.sub, companyId: payload.companyId });
     next();
   } catch {
     return res.status(401).json({ error: 'Unauthorized', message: 'Invalid or expired access token' });

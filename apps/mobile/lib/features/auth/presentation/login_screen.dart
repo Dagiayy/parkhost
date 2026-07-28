@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -30,7 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your email and password')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.enterEmailPassword)),
       );
       return;
     }
@@ -56,17 +57,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.15),
+                    color: Theme.of(context).primaryColor.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   alignment: Alignment.center,
-                  child: const Icon(LucideIcons.mapPin, color: AppTheme.primary, size: 32),
+                  child: Icon(LucideIcons.mapPin, color: Theme.of(context).primaryColor, size: 32),
                 ),
                 const SizedBox(height: 24),
-                Text('Welcome to ParkSpot',
+                Text(AppLocalizations.of(context)!.welcomeToParkSpot,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                Text('Sign in to find and book parking spots',
+                Text(AppLocalizations.of(context)!.signInSubtitle,
                     style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 32),
 
@@ -80,10 +81,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
+                        Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(authState.error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                          child: Text(authState.error!, style: TextStyle(color: Colors.red, fontSize: 13)),
                         ),
                       ],
                     ),
@@ -95,8 +96,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.email,
                     prefixIcon: Icon(LucideIcons.mail, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
                   ),
@@ -106,8 +107,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(LucideIcons.lock, size: 20),
+                    labelText: AppLocalizations.of(context)!.password,
+                    prefixIcon: Icon(LucideIcons.lock, size: 20),
                     suffixIcon: IconButton(
                       icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, size: 20),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -126,7 +127,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: isLoading
                       ? const SizedBox(
                           height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Text('Sign In', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      : Text(AppLocalizations.of(context)!.signIn, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(height: 16),
                 TextButton(
@@ -135,11 +136,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       : () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const SignupScreen()),
                           ),
-                  child: const Text("Don't have an account? Sign Up"),
+                  child: Text(AppLocalizations.of(context)!.noAccountSignUp),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'By continuing, you agree to our Terms of Service and Privacy Policy.',
+                  AppLocalizations.of(context)!.termsPrivacy,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
                 ),

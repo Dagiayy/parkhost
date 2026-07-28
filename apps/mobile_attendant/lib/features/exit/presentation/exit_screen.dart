@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -53,65 +54,74 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).bottomSheetTheme.backgroundColor,
+          borderRadius: Theme.of(context).bottomSheetTheme.shape != null
+              ? (Theme.of(context).bottomSheetTheme.shape as RoundedRectangleBorder).borderRadius
+              : const BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.checkCircle2, size: 52, color: AttendantTheme.success),
-            const SizedBox(height: 12),
-            const Text('EXIT RECEIPT GENERATED', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1)),
-            const Text('Space Liberated & Session Closed', style: TextStyle(color: AttendantTheme.textMuted)),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.bgDark,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Vehicle Plate:'),
-                      Text(session.plateNumber, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Duration Parked:'),
-                      Text('$hours hour(s)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Total Amount Paid:'),
-                      Text('\$${totalDue.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, color: AttendantTheme.success, fontSize: 16)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Payment Method:'),
-                      Text(_paymentMethod, style: const TextStyle(fontWeight: FontWeight.bold, color: AttendantTheme.info)),
-                    ],
-                  ),
-                ],
+            Icon(LucideIcons.checkCircle2, size: 52, color: AttendantTheme.success),
+            SizedBox(height: 16),
+            Text(AppLocalizations.of(context)!.exitReceiptGenerated, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 4),
+            Text(AppLocalizations.of(context)!.spaceLiberatedSessionClosed, style: Theme.of(context).textTheme.bodyMedium),
+            SizedBox(height: 32),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.vehiclePlate, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(session.plateNumber, style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.durationParked, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(AppLocalizations.of(context)!.hoursParked(hours), style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.totalAmountPaid, style: Theme.of(context).textTheme.bodyMedium),
+                        Text('\$${totalDue.toStringAsFixed(2)}', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.success)),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.paymentMethod, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(_paymentMethod, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.info)),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
-            AttendantButton(
-              label: 'CLOSE RECEIPT',
-              backgroundColor: AttendantTheme.primary,
-              icon: LucideIcons.check,
-              onPressed: () => Navigator.pop(context),
+            SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.closeReceipt,
+                backgroundColor: Theme.of(context).primaryColor,
+                icon: LucideIcons.check,
+                onPressed: () => Navigator.pop(context),
+              ),
             ),
           ],
         ),
@@ -130,10 +140,10 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vehicle Exit & Checkout'),
+        title: Text(AppLocalizations.of(context)!.vehicleExitCheckout),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -141,34 +151,40 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
             TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Search active session by plate or code...',
-                prefixIcon: const Icon(LucideIcons.search, color: AttendantTheme.textMuted),
+                hintText: AppLocalizations.of(context)!.searchActiveSessionHint,
+                prefixIcon: Icon(LucideIcons.search, color: Theme.of(context).textTheme.bodyMedium?.color),
                 filled: true,
-                fillColor: AttendantTheme.surfaceDark,
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AttendantTheme.borderDark),
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
                 ),
               ),
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
-            const Text('Active Parked Sessions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text(AppLocalizations.of(context)!.activeParkedSessions, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 16),
 
             if (sessions.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(30),
-                alignment: Alignment.center,
-                child: const Text('No active parked sessions match search.', style: TextStyle(color: AttendantTheme.textMuted)),
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(
+                  child: Text(AppLocalizations.of(context)!.noActiveSessionsMatch, style: Theme.of(context).textTheme.bodyMedium),
+                ),
               )
             else
               ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: sessions.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, __) => SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   final s = sessions[index];
                   final isSelected = _selectedSession?.sessionId == s.sessionId;
@@ -176,114 +192,132 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
                   final hours = (duration.inMinutes / 60.0).ceil();
                   final amountDue = s.isPaid ? 0.0 : (hours * s.hourlyRate);
 
-                  return InkWell(
-                    onTap: () => _selectSession(s),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isSelected ? AttendantTheme.primary.withOpacity(0.15) : AttendantTheme.surfaceDark,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isSelected ? AttendantTheme.primary : AttendantTheme.borderDark,
-                          width: isSelected ? 2 : 1,
-                        ),
+                  return Card(
+                    margin: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).dividerColor,
+                        width: isSelected ? 2 : 1,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(s.plateNumber, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, letterSpacing: 1)),
-                              StatusBadge(
-                                label: s.category == 'reserved' ? 'RESERVED' : 'WALK-IN',
-                                color: s.category == 'reserved' ? AttendantTheme.info : AttendantTheme.warning,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('Spot: ${s.spaceNumber} | ${s.vehicleType}', style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 13)),
-                              Text('Parked: ${duration.inMinutes} mins', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                            ],
-                          ),
-                          const Divider(height: 16, color: AttendantTheme.borderDark),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                s.isPaid ? 'PAID IN APP' : 'DUE ON EXIT',
-                                style: TextStyle(
-                                  color: s.isPaid ? AttendantTheme.success : AttendantTheme.warning,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _selectSession(s),
+                      child: Container(
+                        padding: EdgeInsets.all(20),
+                        color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.05) : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(s.plateNumber, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1)),
+                                StatusBadge(
+                                  label: s.category == 'reserved' ? 'RESERVED' : 'WALK-IN',
+                                  color: s.category == 'reserved' ? AttendantTheme.info : AttendantTheme.warning,
                                 ),
-                              ),
-                              Text(
-                                '\$${amountDue.toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 18,
-                                  color: s.isPaid ? AttendantTheme.success : AttendantTheme.warning,
+                              ],
+                            ),
+                            SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(AppLocalizations.of(context)!.spotAndType(s.spaceNumber, s.vehicleType), style: Theme.of(context).textTheme.bodyMedium),
+                                Text(AppLocalizations.of(context)!.parkedMins(duration.inMinutes), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                            Divider(height: 32, color: Theme.of(context).dividerColor),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  s.isPaid ? AppLocalizations.of(context)!.paidInApp : AppLocalizations.of(context)!.dueOnExit,
+                                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: s.isPaid ? AttendantTheme.success : AttendantTheme.warning,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                                Text(
+                                  '\$${amountDue.toStringAsFixed(2)}',
+                                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: s.isPaid ? AttendantTheme.success : AttendantTheme.warning,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
                 },
               ),
 
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
             if (_selectedSession != null) ...[
-              const Text('Confirm Payment & Exit', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 12),
+              Text(AppLocalizations.of(context)!.confirmPaymentExit, style: Theme.of(context).textTheme.titleMedium),
+              SizedBox(height: 16),
               Row(
                 children: ['Cash', 'Mobile Money', 'POS Card'].map((method) {
                   final isSel = _paymentMethod == method;
                   return Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: EdgeInsets.symmetric(horizontal: 4),
                       child: ChoiceChip(
-                        label: Text(method, style: const TextStyle(fontSize: 12)),
+                        label: Center(child: Text(method, style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: isSel ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+                          fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                        ))),
                         selected: isSel,
-                        selectedColor: AttendantTheme.primary,
-                        backgroundColor: AttendantTheme.surfaceDark,
+                        selectedColor: Theme.of(context).primaryColor,
+                        backgroundColor: Theme.of(context).cardColor,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: isSel ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+                        ),
                         onSelected: (_) => setState(() => _paymentMethod = method),
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 16),
-              AttendantButton(
-                label: 'CLOSE SESSION & LIBERATE SPOT',
-                backgroundColor: AttendantTheme.success,
-                icon: LucideIcons.logOut,
-                onPressed: _processExit,
+              SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 60,
+                child: AttendantButton(
+                  label: AppLocalizations.of(context)!.closeSessionLiberateSpot,
+                  backgroundColor: AttendantTheme.success,
+                  icon: LucideIcons.logOut,
+                  onPressed: _processExit,
+                ),
               ),
             ],
 
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
             // Phase 2 Manager Escalation Modal Trigger
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AttendantTheme.warning,
-                side: const BorderSide(color: AttendantTheme.warning),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AttendantTheme.warning,
+                  side: BorderSide(color: AttendantTheme.warning, width: 1.5),
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                icon: Icon(LucideIcons.shieldAlert),
+                label: Text(AppLocalizations.of(context)!.lostTicketEscalate, style: TextStyle(fontWeight: FontWeight.w700)),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(AppLocalizations.of(context)!.disputeEscalated)),
+                  );
+                },
               ),
-              icon: const Icon(LucideIcons.shieldAlert),
-              label: const Text('Lost Ticket / Escalate Fee Dispute to Manager'),
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Dispute escalated to Parking Lot Manager for override.')),
-                );
-              },
             ),
+            SizedBox(height: 40),
           ],
         ),
       ),

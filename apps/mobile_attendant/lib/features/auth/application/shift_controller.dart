@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:park_spot_attendant/features/auth/data/auth_api.dart';
+import 'package:park_spot_attendant/features/auth/data/auth_models.dart';
 
 class ShiftState {
   final bool isPinVerified;
@@ -65,7 +67,7 @@ class ShiftState {
 }
 
 class ShiftController extends StateNotifier<ShiftState> {
-  ShiftController()
+  ShiftController(this._api)
       : super(const ShiftState(
           isPinVerified: false,
           attendantName: 'Alex Mercer (ID: #4092)',
@@ -81,15 +83,21 @@ class ShiftController extends StateNotifier<ShiftState> {
           incidentsReported: 1,
         ));
 
+  final AuthApi _api;
+
   /// Shift-start gate, not an auth step - the user already authenticated with
-  /// their real account before ever reaching this screen (see AuthController).
-  /// This PIN just confirms they're physically at the right gate/terminal.
-  bool verifyPin(String pin) {
-    if (pin == '1234' || pin.length == 4) {
+  /// their real account before ever reaching this screen (see AuthController),
+  /// and `accessToken` is that same session's token. The backend requires it
+  /// (requireAuth runs before PIN verification) - this can never establish a
+  /// session on its own, only confirm one that already exists.
+  Future<bool> verifyPin(String pin, String accessToken) async {
+    try {
+      await _api.verifyPin(pin, accessToken);
       state = state.copyWith(isPinVerified: true);
       return true;
+    } on AuthException {
+      return false;
     }
-    return false;
   }
 
   void clockIn(double openingFloat) {
@@ -137,5 +145,5 @@ class ShiftController extends StateNotifier<ShiftState> {
 }
 
 final shiftControllerProvider = StateNotifierProvider<ShiftController, ShiftState>((ref) {
-  return ShiftController();
+  return ShiftController(AuthApi());
 });

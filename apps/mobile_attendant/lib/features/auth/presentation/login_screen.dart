@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -30,7 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your email and password')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.enterEmailPassword)),
       );
       return;
     }
@@ -47,94 +48,111 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
+            padding: EdgeInsets.symmetric(horizontal: 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  width: 64,
-                  height: 64,
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
-                    color: AttendantTheme.primary.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(16),
+                    color: Theme.of(context).primaryColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   alignment: Alignment.center,
-                  child: const Icon(LucideIcons.shieldCheck, color: AttendantTheme.primary, size: 32),
+                  child: Icon(LucideIcons.shieldCheck, color: Theme.of(context).primaryColor, size: 36),
                 ),
-                const SizedBox(height: 24),
-                const Text(
-                  'ATTENDANT GATE PORTAL',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1),
+                SizedBox(height: 32),
+                Text(
+                  AppLocalizations.of(context)!.attendantGatePortal,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Sign in with your gate attendant account',
-                  style: TextStyle(color: AttendantTheme.textMuted, fontSize: 13),
+                SizedBox(height: 8),
+                Text(
+                  AppLocalizations.of(context)!.signInSubtitle,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: 32),
 
                 if (authState.error != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AttendantTheme.danger.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AttendantTheme.danger.withOpacity(0.3)),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    color: Theme.of(context).colorScheme.error.withOpacity(0.1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: Theme.of(context).colorScheme.error.withOpacity(0.3)),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.alertCircle, color: AttendantTheme.danger, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            authState.error!,
-                            style: const TextStyle(color: AttendantTheme.danger, fontSize: 13),
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Icon(LucideIcons.alertCircle, color: Theme.of(context).colorScheme.error, size: 20),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              authState.error!,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 24),
                 ],
 
                 TextField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    prefixIcon: Icon(LucideIcons.mail, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  style: Theme.of(context).textTheme.titleMedium,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.email,
+                    prefixIcon: Icon(LucideIcons.mail, color: Theme.of(context).primaryColor),
+                    filled: true,
+                    fillColor: Theme.of(context).cardColor,
+                    contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
                   ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
                 TextField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
+                  style: Theme.of(context).textTheme.titleMedium,
                   decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(LucideIcons.lock, size: 20),
+                    labelText: AppLocalizations.of(context)!.password,
+                    prefixIcon: Icon(LucideIcons.lock, color: Theme.of(context).primaryColor),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, size: 20),
+                      icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, color: Theme.of(context).iconTheme.color),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
-                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                    filled: true,
+                    fillColor: Theme.of(context).cardColor,
+                    contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
                   ),
                   onSubmitted: (_) => _submit(),
                 ),
-                const SizedBox(height: 24),
-                AttendantButton(
-                  label: 'SIGN IN',
-                  icon: LucideIcons.logIn,
-                  isLoading: isLoading,
-                  onPressed: _submit,
+                SizedBox(height: 32),
+                SizedBox(
+                  height: 60,
+                  child: AttendantButton(
+                    label: AppLocalizations.of(context)!.signIn,
+                    icon: LucideIcons.logIn,
+                    isLoading: isLoading,
+                    backgroundColor: Theme.of(context).primaryColor,
+                    onPressed: _submit,
+                  ),
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Attendant accounts are created by your parking manager. Contact them if you need access.',
+                SizedBox(height: 24),
+                Text(
+                  AppLocalizations.of(context)!.contactManagerForAccess,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AttendantTheme.textDim, fontSize: 12),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.textDim),
                 ),
               ],
             ),

@@ -19,7 +19,7 @@ class PriceMarker extends StatelessWidget {
     
     Color backgroundColor;
     if (isSelected) {
-      backgroundColor = AppTheme.primary;
+      backgroundColor = Theme.of(context).primaryColor;
     } else if (isAvailable) {
       backgroundColor = theme.cardColor;
     } else {
@@ -80,17 +80,17 @@ class AvailableMarker extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppTheme.secondary,
+        color: Theme.of(context).colorScheme.secondary,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.secondary.withOpacity(0.3),
+            color: Theme.of(context).colorScheme.secondary.withOpacity(0.3),
             blurRadius: 8,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: const Text(
+      child: Text(
         'Available',
         style: TextStyle(
           color: Colors.white,

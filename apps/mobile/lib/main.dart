@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -9,6 +12,7 @@ import 'package:park_spot/features/map/presentation/map_screen.dart';
 import 'package:park_spot/features/saved/presentation/saved_spots_screen.dart';
 import 'package:park_spot/features/booking/presentation/booking_history_screen.dart';
 import 'package:park_spot/features/profile/presentation/profile_screen.dart';
+import 'package:park_spot/core/theme/theme_provider.dart';
 
 void main() {
   runApp(
@@ -18,17 +22,31 @@ void main() {
   );
 }
 
-class ParkSpotApp extends StatelessWidget {
+class IosScrollBehavior extends ScrollBehavior {
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics();
+  }
+}
+
+class ParkSpotApp extends ConsumerWidget {
   const ParkSpotApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeProvider);
+    final locale = ref.watch(localeProvider);
+
     return MaterialApp(
       title: 'ParkSpot',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.dark, // Defaulting to dark theme as requested by design imagery
+      scrollBehavior: IosScrollBehavior(),
+      theme: AppTheme.lightTheme(locale.languageCode),
+      darkTheme: AppTheme.darkTheme(locale.languageCode),
+      themeMode: themeMode,
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: const AuthGate(),
     );
   }
@@ -90,11 +108,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           onDestinationSelected: (index) => setState(() => _currentIndex = index),
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           elevation: 0,
-          destinations: const [
-            NavigationDestination(icon: Icon(LucideIcons.search), label: 'Explore'),
-            NavigationDestination(icon: Icon(LucideIcons.heart), label: 'Saved'),
-            NavigationDestination(icon: Icon(LucideIcons.calendar), label: 'Bookings'),
-            NavigationDestination(icon: Icon(LucideIcons.user), label: 'Profile'),
+          destinations: [
+            NavigationDestination(icon: Icon(LucideIcons.search), label: AppLocalizations.of(context)!.explore),
+            NavigationDestination(icon: Icon(LucideIcons.heart), label: AppLocalizations.of(context)!.saved),
+            NavigationDestination(icon: Icon(LucideIcons.calendar), label: AppLocalizations.of(context)!.bookings),
+            NavigationDestination(icon: Icon(LucideIcons.user), label: AppLocalizations.of(context)!.profile),
           ],
         ),
       ),

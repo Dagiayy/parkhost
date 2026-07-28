@@ -58,12 +58,12 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Active Session'),
+        title: Text('Active Session'),
         centerTitle: true,
         automaticallyImplyLeading: false, // User should use bottom nav to go home
         actions: [
           IconButton(
-            icon: const Icon(LucideIcons.x),
+            icon: Icon(LucideIcons.x),
             onPressed: () => Navigator.pop(context),
           )
         ],
@@ -77,11 +77,11 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 40),
               decoration: BoxDecoration(
-                color: AppTheme.primary,
+                color: Theme.of(context).primaryColor,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.primary.withOpacity(0.3),
+                    color: Theme.of(context).primaryColor.withOpacity(0.3),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -89,11 +89,11 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
               ),
               child: Column(
                 children: [
-                  const Text('Time Remaining', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                  Text('Time Remaining', style: TextStyle(color: Colors.white70, fontSize: 16)),
                   const SizedBox(height: 8),
                   Text(
                     _formatDuration(_timeLeft),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
                       fontSize: 48,
                       fontWeight: FontWeight.bold,
@@ -126,15 +126,15 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(LucideIcons.wifiOff, size: 16, color: Colors.green),
+                      Icon(LucideIcons.wifiOff, size: 16, color: Colors.green),
                       const SizedBox(width: 8),
                       Text('Available Offline', style: TextStyle(color: Colors.green[700], fontWeight: FontWeight.bold)),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Icon(LucideIcons.qrCode, size: 100, color: AppTheme.primary),
+                  Icon(LucideIcons.qrCode, size: 100, color: Theme.of(context).primaryColor),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Scan or enter code to enter/exit',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                   ),
@@ -146,7 +146,7 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.grey.withOpacity(0.3)),
                     ),
-                    child: const Text('ENTRY CODE: 8472', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)),
+                    child: Text('ENTRY CODE: 8472', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -164,8 +164,8 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Facility notified of your arrival!')));
               },
-              icon: const Icon(LucideIcons.bellRing),
-              label: const Text('Notify Facility (I\'m Arriving)'),
+              icon: Icon(LucideIcons.bellRing),
+              label: Text('Notify Facility (I\'m Arriving)'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -180,8 +180,8 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () {},
-                    icon: const Icon(LucideIcons.clock),
-                    label: const Text('Extend'),
+                    icon: Icon(LucideIcons.clock),
+                    label: Text('Extend'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -197,10 +197,10 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                         await launchUrl(url, mode: LaunchMode.externalApplication);
                       }
                     },
-                    icon: const Icon(LucideIcons.navigation),
-                    label: const Text('Directions'),
+                    icon: Icon(LucideIcons.navigation),
+                    label: Text('Directions'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.secondary,
+                      backgroundColor: Theme.of(context).colorScheme.secondary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -218,8 +218,8 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SMS code sent to your phone.')));
                     },
-                    icon: const Icon(LucideIcons.messageSquare),
-                    label: const Text('SMS Code'),
+                    icon: Icon(LucideIcons.messageSquare),
+                    label: Text('SMS Code'),
                   ),
                 ),
                 Expanded(
@@ -227,8 +227,8 @@ class _ActiveBookingScreenState extends State<ActiveBookingScreen> {
                     onPressed: () {
                       Navigator.pop(context); // Go back home or history
                     },
-                    icon: const Icon(LucideIcons.logOut, color: Colors.red),
-                    label: const Text(
+                    icon: Icon(LucideIcons.logOut, color: Colors.red),
+                    label: Text(
                       'Check-out', 
                       style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
                     ),

@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -5,10 +6,15 @@ import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { logger } from './lib/logger';
+import { getLogContext } from './lib/logContext';
+import { requestContext } from './middleware/requestContext';
 import { authRouter } from './modules/auth/auth.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { parkingSpotRouter } from './modules/parkingSpots/parkingSpot.routes';
 import { usersRouter } from './modules/users/users.routes';
+import { storageRouter } from './modules/storage/storage.routes';
+import { companyRouter } from './modules/companies/company.routes';
+import { auditRouter } from './modules/audit/audit.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -42,7 +48,10 @@ export function createApp() {
   );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use(pinoHttp({ logger }));
+  // Before pinoHttp: establishes the request_id that both pinoHttp's own access logs
+  // and every business-logic log line (via logger.ts's mixin) share.
+  app.use(requestContext);
+  app.use(pinoHttp({ logger, genReqId: () => getLogContext().requestId ?? randomUUID() }));
   app.use(globalRateLimiter);
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -51,6 +60,9 @@ export function createApp() {
   app.use('/api', dashboardRouter);
   app.use('/api', parkingSpotRouter);
   app.use('/api', usersRouter);
+  app.use('/api', storageRouter);
+  app.use('/api', companyRouter);
+  app.use('/api', auditRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
 
@@ -11,17 +12,17 @@ class BookingHistoryScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Bookings'),
+          title: Text(AppLocalizations.of(context)!.bookings),
           centerTitle: false,
           backgroundColor: Colors.transparent,
           elevation: 0,
           bottom: TabBar(
-            indicatorColor: AppTheme.primary,
+            indicatorColor: Theme.of(context).primaryColor,
             labelColor: Theme.of(context).textTheme.displayLarge?.color,
             unselectedLabelColor: Theme.of(context).textTheme.bodyMedium?.color,
-            tabs: const [
-              Tab(text: 'Upcoming & Active'),
-              Tab(text: 'Completed'),
+            tabs: [
+              Tab(text: AppLocalizations.of(context)!.upcomingActive),
+              Tab(text: AppLocalizations.of(context)!.completed),
             ],
           ),
         ),
@@ -43,16 +44,16 @@ class BookingHistoryScreen extends StatelessWidget {
           context: context,
           title: 'Premium Covered Garage',
           date: 'Today, 2:00 PM - 5:00 PM',
-          status: 'Active',
-          statusColor: AppTheme.secondary,
+          status: AppLocalizations.of(context)!.statusActive,
+          statusColor: Theme.of(context).colorScheme.secondary,
         ),
         const SizedBox(height: 16),
         _buildBookingCard(
           context: context,
           title: 'Downtown Parking Lot 4B',
           date: 'Tomorrow, 9:00 AM - 12:00 PM',
-          status: 'Upcoming',
-          statusColor: AppTheme.primary,
+          status: AppLocalizations.of(context)!.statusUpcoming,
+          statusColor: Theme.of(context).primaryColor,
         ),
       ],
     );
@@ -66,7 +67,7 @@ class BookingHistoryScreen extends StatelessWidget {
           context: context,
           title: 'Private Driveway - Near Market',
           date: 'Oct 12, 1:00 PM - 3:00 PM',
-          status: 'Completed',
+          status: AppLocalizations.of(context)!.statusCompleted,
           statusColor: Colors.grey,
         ),
         const SizedBox(height: 16),
@@ -74,7 +75,7 @@ class BookingHistoryScreen extends StatelessWidget {
           context: context,
           title: 'Alleyway Spot',
           date: 'Sep 28, 10:00 AM - 2:00 PM',
-          status: 'Completed',
+          status: AppLocalizations.of(context)!.statusCompleted,
           statusColor: Colors.grey,
         ),
       ],
@@ -120,11 +121,11 @@ class BookingHistoryScreen extends StatelessWidget {
                   style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
               ),
-              const Icon(LucideIcons.chevronRight, size: 20, color: Colors.grey),
+              Icon(LucideIcons.chevronRight, size: 20, color: Colors.grey),
             ],
           ),
           const SizedBox(height: 16),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -134,7 +135,7 @@ class BookingHistoryScreen extends StatelessWidget {
             ],
           ),
           
-          if (status == 'Upcoming' || status == 'Active') ...[
+          if (status == AppLocalizations.of(context)!.statusUpcoming || status == AppLocalizations.of(context)!.statusActive) ...[
             const SizedBox(height: 16),
             const Divider(),
             const SizedBox(height: 8),
@@ -143,18 +144,18 @@ class BookingHistoryScreen extends StatelessWidget {
                 Expanded(
                   child: TextButton(
                     onPressed: () {},
-                    child: const Text('Modify', style: TextStyle(fontWeight: FontWeight.bold)),
+                    child: Text(AppLocalizations.of(context)!.modify, style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
                 Expanded(
                   child: TextButton(
                     onPressed: () {},
-                    child: const Text('Cancel', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                    child: Text(AppLocalizations.of(context)!.cancel, style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
             ),
-          ] else if (status == 'Completed') ...[
+          ] else if (status == AppLocalizations.of(context)!.statusCompleted) ...[
             const SizedBox(height: 16),
             const Divider(),
             const SizedBox(height: 8),
@@ -163,15 +164,15 @@ class BookingHistoryScreen extends StatelessWidget {
                 Expanded(
                   child: TextButton.icon(
                     onPressed: () {},
-                    icon: const Icon(LucideIcons.star, size: 16),
-                    label: const Text('Leave Review', style: TextStyle(fontWeight: FontWeight.bold)),
+                    icon: Icon(LucideIcons.star, size: 16),
+                    label: Text(AppLocalizations.of(context)!.leaveReview, style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
                 Expanded(
                   child: TextButton.icon(
                     onPressed: () {},
-                    icon: const Icon(LucideIcons.alertTriangle, size: 16, color: Colors.orange),
-                    label: const Text('Report Issue', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                    icon: Icon(LucideIcons.alertTriangle, size: 16, color: Colors.orange),
+                    label: Text(AppLocalizations.of(context)!.reportIssue, style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],

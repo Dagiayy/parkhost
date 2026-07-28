@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -23,7 +24,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
   void _processWalkIn() {
     if (_plateController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter plate number.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.pleaseEnterPlateNumber)),
       );
       return;
     }
@@ -53,43 +54,57 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).bottomSheetTheme.backgroundColor,
+          borderRadius: Theme.of(context).bottomSheetTheme.shape != null
+              ? (Theme.of(context).bottomSheetTheme.shape as RoundedRectangleBorder).borderRadius
+              : const BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.sparkles, size: 50, color: AttendantTheme.warning),
-            const SizedBox(height: 12),
-            const Text('CONVERT WALK-IN TO APP USER', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const Text('Offer customer 15% discount on next parking reservation!', textAlign: TextAlign.center, style: TextStyle(color: AttendantTheme.textMuted, fontSize: 13)),
-            const SizedBox(height: 20),
+            Icon(LucideIcons.sparkles, size: 52, color: AttendantTheme.warning),
+            SizedBox(height: 16),
+            Text(AppLocalizations.of(context)!.convertWalkInToAppUser, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.offerCustomerDiscount, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+            SizedBox(height: 32),
             TextField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
-                hintText: 'Driver Mobile Phone (+1 ...)',
-                prefixIcon: const Icon(LucideIcons.phone, color: AttendantTheme.primary),
+                hintText: AppLocalizations.of(context)!.driverMobilePhone,
+                prefixIcon: Icon(LucideIcons.phone, color: Theme.of(context).primaryColor),
                 filled: true,
-                fillColor: AttendantTheme.bgDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
               ),
             ),
-            const SizedBox(height: 20),
-            AttendantButton(
-              label: 'SEND APP DOWNLOAD LINK & VOUCHER',
-              backgroundColor: AttendantTheme.primary,
-              icon: LucideIcons.send,
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('SMS Invitation & 15% Discount Voucher sent!')),
-                );
-              },
+            SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 60,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.sendAppDownloadLink,
+                backgroundColor: Theme.of(context).primaryColor,
+                icon: LucideIcons.send,
+                onPressed: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(AppLocalizations.of(context)!.smsInvitationSent)),
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 16),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('SKIP CONVERSION', style: TextStyle(color: AttendantTheme.textMuted)),
+              child: Text(AppLocalizations.of(context)!.skipConversion, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).textTheme.bodyMedium?.color)),
             ),
           ],
         ),
@@ -105,124 +120,157 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Walk-In Demand & Quoting'),
+        title: Text(AppLocalizations.of(context)!.walkInDemandQuoting),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Walk-in Capacity Gauge Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: availableWalkIn > 5 ? AttendantTheme.success : AttendantTheme.danger, width: 2),
+            Card(
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: availableWalkIn > 5 ? AttendantTheme.success : Theme.of(context).colorScheme.error, width: 2),
               ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: (availableWalkIn > 5 ? AttendantTheme.success : AttendantTheme.danger).withOpacity(0.2),
-                    child: Icon(LucideIcons.car, color: availableWalkIn > 5 ? AttendantTheme.success : AttendantTheme.danger, size: 28),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Walk-in Capacity Status', style: TextStyle(fontSize: 12, color: AttendantTheme.textMuted)),
-                        Text('$availableWalkIn Available Walk-in Spots', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                        Text('Strictly separated from ${vState.reservedCapacity} reserved spots', style: const TextStyle(fontSize: 11, color: AttendantTheme.info)),
-                      ],
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 32,
+                      backgroundColor: (availableWalkIn > 5 ? AttendantTheme.success : Theme.of(context).colorScheme.error).withOpacity(0.15),
+                      child: Icon(LucideIcons.car, color: availableWalkIn > 5 ? AttendantTheme.success : Theme.of(context).colorScheme.error, size: 32),
                     ),
-                  ),
-                ],
+                    SizedBox(width: 20),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppLocalizations.of(context)!.walkInCapacityStatus, style: Theme.of(context).textTheme.bodySmall),
+                          SizedBox(height: 4),
+                          Text(AppLocalizations.of(context)!.availableWalkInSpots(availableWalkIn), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          SizedBox(height: 4),
+                          Text(AppLocalizations.of(context)!.strictlySeparatedFromReserved(vState.reservedCapacity), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.info)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
 
-            const Text('On-the-Spot Quoting & Registration', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text(AppLocalizations.of(context)!.onTheSpotQuoting, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 16),
 
             TextField(
               controller: _plateController,
               textCapitalization: TextCapitalization.characters,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
               decoration: InputDecoration(
-                hintText: 'Enter Vehicle License Plate',
-                prefixIcon: const Icon(LucideIcons.tag, color: AttendantTheme.primary),
+                hintText: AppLocalizations.of(context)!.enterVehicleLicensePlateHint,
+                prefixIcon: Icon(LucideIcons.tag, color: Theme.of(context).primaryColor),
                 filled: true,
-                fillColor: AttendantTheme.surfaceDark,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 24),
 
-            const Text('Estimated Stay Duration (Hours):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-            const SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.estimatedStayDuration, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [1, 2, 4, 8].map((h) {
                 final isSelected = _expectedHours == h;
                 return ChoiceChip(
-                  label: Text('$h hrs'),
+                  label: Text(AppLocalizations.of(context)!.hrs(h), style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  )),
                   selected: isSelected,
-                  selectedColor: AttendantTheme.primary,
-                  backgroundColor: AttendantTheme.surfaceDark,
+                  selectedColor: Theme.of(context).primaryColor,
+                  backgroundColor: Theme.of(context).cardColor,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: isSelected ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+                  ),
                   onSelected: (_) => setState(() => _expectedHours = h),
                 );
               }).toList(),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
             // Pricing Quote Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.bgDark,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Calculated Walk-In Quote:', style: TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-                      Text('\$${totalDue.toStringAsFixed(2)}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AttendantTheme.success)),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Cash'),
-                        selected: _paymentType == 'Cash',
-                        selectedColor: AttendantTheme.success,
-                        onSelected: (_) => setState(() => _paymentType = 'Cash'),
-                      ),
-                      const SizedBox(width: 6),
-                      ChoiceChip(
-                        label: const Text('Mobile'),
-                        selected: _paymentType == 'Mobile',
-                        selectedColor: AttendantTheme.info,
-                        onSelected: (_) => setState(() => _paymentType = 'Mobile'),
-                      ),
-                    ],
-                  ),
-                ],
+            Card(
+              margin: EdgeInsets.zero,
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(AppLocalizations.of(context)!.calculatedWalkInQuote, style: Theme.of(context).textTheme.bodySmall),
+                        Text('\$${totalDue.toStringAsFixed(2)}', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: AttendantTheme.success)),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: Text('Cash', style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: _paymentType == 'Cash' ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+                            fontWeight: _paymentType == 'Cash' ? FontWeight.w700 : FontWeight.w500,
+                          )),
+                          selected: _paymentType == 'Cash',
+                          selectedColor: AttendantTheme.success,
+                          backgroundColor: Theme.of(context).cardColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: _paymentType == 'Cash' ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+                          ),
+                          onSelected: (_) => setState(() => _paymentType = 'Cash'),
+                        ),
+                        SizedBox(width: 8),
+                        ChoiceChip(
+                          label: Text('Mobile', style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: _paymentType == 'Mobile' ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+                            fontWeight: _paymentType == 'Mobile' ? FontWeight.w700 : FontWeight.w500,
+                          )),
+                          selected: _paymentType == 'Mobile',
+                          selectedColor: AttendantTheme.info,
+                          backgroundColor: Theme.of(context).cardColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: _paymentType == 'Mobile' ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+                          ),
+                          onSelected: (_) => setState(() => _paymentType = 'Mobile'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
 
-            AttendantButton(
-              label: 'COLLECT PAYMENT & ISSUE TICKET',
-              backgroundColor: AttendantTheme.success,
-              icon: LucideIcons.banknote,
-              onPressed: availableWalkIn > 0 ? _processWalkIn : null,
+            SizedBox(
+              width: double.infinity,
+              height: 60,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.collectPaymentIssueTicket,
+                backgroundColor: AttendantTheme.success,
+                icon: LucideIcons.banknote,
+                onPressed: availableWalkIn > 0 ? _processWalkIn : null,
+              ),
             ),
+            SizedBox(height: 40),
           ],
         ),
       ),

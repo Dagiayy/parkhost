@@ -1,6 +1,8 @@
+import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
+import { setDefaultPermissions } from '../src/lib/permissions';
 
 dotenv.config();
 
@@ -11,6 +13,7 @@ interface SeedUser {
   password: string;
   name: string;
   role: Role;
+  companyId?: string;
 }
 
 function requireEnv(key: string): string {
@@ -19,29 +22,66 @@ function requireEnv(key: string): string {
   return value;
 }
 
-async function upsertUser({ email, password, name, role }: SeedUser) {
+async function upsertUser({ email, password, name, role, companyId }: SeedUser): Promise<void> {
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await prisma.user.upsert({
     where: { email },
-    update: { passwordHash, name, role, isActive: true },
-    create: { email, passwordHash, name, role },
+    update: { passwordHash, name, role, companyId, isActive: true },
+    create: { email, passwordHash, name, role, companyId },
   });
+  await setDefaultPermissions(prisma, user.id, role);
   console.log(`Seeded ${role} -> ${user.email}`);
 }
 
+/**
+ * COMPANY_ADMIN and its owned Company are circular (User.companyId -> Company.id,
+ * Company.ownerId -> User.id), and User_role_companyId_check means the User row can
+ * never legally exist with role=COMPANY_ADMIN and companyId=NULL, not even momentarily.
+ * Mirrors auth.service.ts's signupProvider: pre-generate the Company id, set it on the
+ * User in the same insert, create the Company in the same transaction - relies on
+ * User.companyId's FK being DEFERRABLE INITIALLY DEFERRED (migration 20260726091500).
+ */
+async function upsertCompanyAdmin(user: Omit<SeedUser, 'companyId'>, companyName: string): Promise<string> {
+  const passwordHash = await bcrypt.hash(user.password, 12);
+
+  const existing = await prisma.user.findUnique({ where: { email: user.email } });
+  const companyId = existing?.companyId ?? randomUUID();
+
+  await prisma.$transaction(async (tx) => {
+    const created = await tx.user.upsert({
+      where: { email: user.email },
+      update: { passwordHash, name: user.name, role: user.role, companyId, isActive: true },
+      create: { email: user.email, passwordHash, name: user.name, role: user.role, companyId },
+    });
+    await tx.company.upsert({
+      where: { id: companyId },
+      update: { name: companyName },
+      create: { id: companyId, name: companyName, ownerId: created.id },
+    });
+    await setDefaultPermissions(tx, created.id, user.role);
+  });
+
+  console.log(`Seeded ${user.role} -> ${user.email} (owns company ${companyId})`);
+  return companyId;
+}
+
 async function main() {
+  const companyId = await upsertCompanyAdmin(
+    {
+      email: requireEnv('SEED_PROVIDER_EMAIL'),
+      password: requireEnv('SEED_PROVIDER_PASSWORD'),
+      name: 'John CompanyAdmin',
+      role: Role.COMPANY_ADMIN,
+    },
+    'Downtown Parking Co.',
+  );
+
   const seedUsers: SeedUser[] = [
     {
       email: requireEnv('SEED_SUPER_ADMIN_EMAIL'),
       password: requireEnv('SEED_SUPER_ADMIN_PASSWORD'),
       name: 'System Admin',
       role: Role.SUPER_ADMIN,
-    },
-    {
-      email: requireEnv('SEED_PROVIDER_EMAIL'),
-      password: requireEnv('SEED_PROVIDER_PASSWORD'),
-      name: 'John Provider',
-      role: Role.PROVIDER,
     },
     {
       email: requireEnv('SEED_DRIVER_EMAIL'),
@@ -53,7 +93,41 @@ async function main() {
       email: requireEnv('SEED_ATTENDANT_EMAIL'),
       password: requireEnv('SEED_ATTENDANT_PASSWORD'),
       name: 'Gate Guard Alex',
-      role: Role.ATTENDANT,
+      role: Role.ONFIELD_ATTENDANT,
+      companyId,
+    },
+    // Admin Dashboard roles (CLAUDE.md §5) - stubbed now, unused until Phase 13. Seeded
+    // as real, loginable accounts so the role formalization is actually testable end to
+    // end, not just present in the enum.
+    {
+      email: requireEnv('SEED_OPS_ADMIN_EMAIL'),
+      password: requireEnv('SEED_OPS_ADMIN_PASSWORD'),
+      name: 'Olivia OpsAdmin',
+      role: Role.OPS_ADMIN,
+    },
+    {
+      email: requireEnv('SEED_FINANCE_ADMIN_EMAIL'),
+      password: requireEnv('SEED_FINANCE_ADMIN_PASSWORD'),
+      name: 'Frank FinanceAdmin',
+      role: Role.FINANCE_ADMIN,
+    },
+    {
+      email: requireEnv('SEED_SUPPORT_AGENT_EMAIL'),
+      password: requireEnv('SEED_SUPPORT_AGENT_PASSWORD'),
+      name: 'Sara SupportAgent',
+      role: Role.SUPPORT_AGENT,
+    },
+    {
+      email: requireEnv('SEED_ONBOARDING_OFFICER_EMAIL'),
+      password: requireEnv('SEED_ONBOARDING_OFFICER_PASSWORD'),
+      name: 'Omar OnboardingOfficer',
+      role: Role.ONBOARDING_OFFICER,
+    },
+    {
+      email: requireEnv('SEED_REPORTING_ONLY_EMAIL'),
+      password: requireEnv('SEED_REPORTING_ONLY_PASSWORD'),
+      name: 'Rita ReportingOnly',
+      role: Role.REPORTING_ONLY,
     },
   ];
 
@@ -61,21 +135,10 @@ async function main() {
     await upsertUser(user);
   }
 
-  const provider = await prisma.user.findUniqueOrThrow({ where: { email: requireEnv('SEED_PROVIDER_EMAIL') } });
-  const company = await prisma.company.upsert({
-    where: { ownerId: provider.id },
-    update: { name: 'Downtown Parking Co.' },
-    create: { name: 'Downtown Parking Co.', ownerId: provider.id },
-  });
-  await prisma.user.update({ where: { id: provider.id }, data: { companyId: company.id } });
-
-  const attendant = await prisma.user.findUniqueOrThrow({ where: { email: requireEnv('SEED_ATTENDANT_EMAIL') } });
-  await prisma.user.update({ where: { id: attendant.id }, data: { companyId: company.id } });
-  console.log(`Linked attendant ${attendant.email} and provider ${provider.email} to company "${company.name}"`);
-
   console.log('\nSeed complete. Dev credentials (rotate before any shared/prod use):');
+  console.log(`  ${'COMPANY_ADMIN'.padEnd(20)} ${requireEnv('SEED_PROVIDER_EMAIL')} / ${requireEnv('SEED_PROVIDER_PASSWORD')}`);
   for (const u of seedUsers) {
-    console.log(`  ${u.role.padEnd(12)} ${u.email} / ${u.password}`);
+    console.log(`  ${u.role.padEnd(20)} ${u.email} / ${u.password}`);
   }
 }
 

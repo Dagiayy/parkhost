@@ -44,10 +44,10 @@ class SearchOverlay extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.1),
+                    color: Theme.of(context).primaryColor.withOpacity(0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(LucideIcons.slidersHorizontal, size: 18, color: AppTheme.primary),
+                  child: Icon(LucideIcons.slidersHorizontal, size: 18, color: Theme.of(context).primaryColor),
                 ),
               ],
             ),

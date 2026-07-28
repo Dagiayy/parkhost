@@ -42,7 +42,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Checkout'),
+        title: Text('Checkout'),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -68,7 +68,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.spot.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      Text(widget.spot.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       const SizedBox(height: 4),
                       Text(widget.spot.address, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 14)),
                     ],
@@ -78,7 +78,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
             
             const SizedBox(height: 32),
-            const Text('Booking Type', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('Booking Type', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -112,7 +112,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
             
             const SizedBox(height: 32),
-            const Text('Select Time', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('Select Time', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             
             // Date & Time Selector (Simplified for UI)
@@ -127,9 +127,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Start', style: TextStyle(fontSize: 16)),
+                      Text('Start', style: TextStyle(fontSize: 16)),
                       TextButton.icon(
-                        icon: const Icon(LucideIcons.calendar),
+                        icon: Icon(LucideIcons.calendar),
                         label: Text(DateFormat('MMM dd, h:mm a').format(selectedDate)),
                         onPressed: () {},
                       ),
@@ -139,16 +139,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Duration', style: TextStyle(fontSize: 16)),
+                      Text('Duration', style: TextStyle(fontSize: 16)),
                       Row(
                         children: [
                           IconButton(
-                            icon: const Icon(LucideIcons.minusCircle),
+                            icon: Icon(LucideIcons.minusCircle),
                             onPressed: hours > 1 ? () => ref.read(selectedDurationHoursProvider.notifier).state-- : null,
                           ),
-                          Text('$hours hrs', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          Text('$hours hrs', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                           IconButton(
-                            icon: const Icon(LucideIcons.plusCircle),
+                            icon: Icon(LucideIcons.plusCircle),
                             onPressed: () => ref.read(selectedDurationHoursProvider.notifier).state++,
                           ),
                         ],
@@ -161,7 +161,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
 
             const SizedBox(height: 32),
-            const Text('Select Vehicle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('Select Vehicle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(16),
@@ -171,7 +171,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(LucideIcons.car, color: AppTheme.primary),
+                  Icon(LucideIcons.car, color: Theme.of(context).primaryColor),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Column(
@@ -182,13 +182,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                       ],
                     ),
                   ),
-                  TextButton(onPressed: () {}, child: const Text('Change')),
+                  TextButton(onPressed: () {}, child: Text('Change')),
                 ],
               ),
             ),
 
             const SizedBox(height: 32),
-            const Text('Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             
             Container(
@@ -199,11 +199,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(LucideIcons.creditCard, color: AppTheme.primary),
+                  Icon(LucideIcons.creditCard, color: Theme.of(context).primaryColor),
                   const SizedBox(width: 12),
-                  const Text('•••• 4242', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                  Text('•••• 4242', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
                   const Spacer(),
-                  TextButton(onPressed: () {}, child: const Text('Change')),
+                  TextButton(onPressed: () {}, child: Text('Change')),
                 ],
               ),
             ),
@@ -252,8 +252,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Due Now (Deposit)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text('\$${deposit.toStringAsFixed(2)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                        Text('Due Now (Deposit)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        Text('\$${deposit.toStringAsFixed(2)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -268,8 +268,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Total', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text('\$${total.toStringAsFixed(2)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                        Text('Total', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text('\$${total.toStringAsFixed(2)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
                       ],
                     ),
                   ],
@@ -330,15 +330,15 @@ class _BookingTypeCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primary.withOpacity(0.1) : Theme.of(context).cardColor,
-          border: Border.all(color: isSelected ? AppTheme.primary : Theme.of(context).dividerColor.withOpacity(0.1)),
+          color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.1) : Theme.of(context).cardColor,
+          border: Border.all(color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).dividerColor.withOpacity(0.1)),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           children: [
-            Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isSelected ? AppTheme.primary : null), textAlign: TextAlign.center),
+            Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isSelected ? Theme.of(context).primaryColor : null), textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            Text(subtitle, style: TextStyle(fontSize: 11, color: isSelected ? AppTheme.primary : Theme.of(context).textTheme.bodySmall?.color)),
+            Text(subtitle, style: TextStyle(fontSize: 11, color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).textTheme.bodySmall?.color)),
           ],
         ),
       ),

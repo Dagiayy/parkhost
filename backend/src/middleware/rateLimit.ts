@@ -1,4 +1,32 @@
+import { Request } from 'express';
 import rateLimit from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
+import { redis } from '../lib/redis';
+
+type RedisSendReply = boolean | number | string | (boolean | number | string)[];
+const call = redis.call.bind(redis) as (...args: string[]) => Promise<unknown>;
+
+// Backed by Redis (not the default in-memory store) so limits are shared across every
+// backend instance and survive a process restart - a single-instance in-memory counter
+// would let an attacker reset their attempt count just by outlasting a redeploy.
+//
+// Final Redis key shape: ratelimit:{ip_or_user}:{endpoint}
+// Each limiter needs its own Store instance - express-rate-limit's `init()` stores
+// that limiter's windowMs on the store object, so sharing one instance across limiters
+// with different windows would let the second `init()` silently clobber the first's.
+function redisStore() {
+  return new RedisStore({
+    sendCommand: (...args: string[]) => call(...args) as Promise<RedisSendReply>,
+    prefix: 'ratelimit:',
+  });
+}
+
+// req.user isn't set yet at this point in the middleware chain (these limiters run
+// before requireAuth), but keying by user id when it is available keeps the limit tied
+// to the account rather than a NAT'd/shared IP for any future authenticated use.
+function keyGenerator(endpoint: string) {
+  return (req: Request) => `${req.user?.id ?? req.ip}:${endpoint}`;
+}
 
 /** Brute-force / credential-stuffing guard: 10 attempts per 15 minutes per IP on auth endpoints. */
 export const authRateLimiter = rateLimit({
@@ -6,7 +34,24 @@ export const authRateLimiter = rateLimit({
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('auth'),
   message: { error: 'TooManyRequests', message: 'Too many attempts. Try again later.' },
+});
+
+// Tighter than authRateLimiter: a 4-digit shift PIN has only 10,000 possible values, so
+// even post-auth (this runs after requireAuth, keyed by the real user id, not IP - a
+// shared gate terminal's IP would otherwise let one attendant's failed attempts count
+// against a different attendant on the same device) it needs a much lower ceiling to
+// resist brute force.
+export const pinRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('pin'),
+  message: { error: 'TooManyRequests', message: 'Too many PIN attempts. Try again later.' },
 });
 
 export const globalRateLimiter = rateLimit({
@@ -14,4 +59,6 @@ export const globalRateLimiter = rateLimit({
   limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('global'),
 });

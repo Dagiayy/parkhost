@@ -27,7 +27,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Vehicles')),
+      appBar: AppBar(title: Text('My Vehicles')),
       body: _vehicles.isEmpty
           ? const Center(child: Text('No vehicles added yet.'))
           : ListView.separated(
@@ -43,8 +43,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         onPressed: () {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const AddEditVehicleScreen()));
         },
-        icon: const Icon(LucideIcons.plus),
-        label: const Text('Add Vehicle'),
+        icon: Icon(LucideIcons.plus),
+        label: Text('Add Vehicle'),
       ),
     );
   }
@@ -75,7 +75,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
               children: [
                 Row(
                   children: [
-                    Text(vehicle.plateNumber, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(vehicle.plateNumber, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     if (vehicle.isDefault) ...[
                       const SizedBox(width: 8),
                       Container(
@@ -95,7 +95,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             ),
           ),
           IconButton(
-            icon: const Icon(LucideIcons.moreVertical, size: 20),
+            icon: Icon(LucideIcons.moreVertical, size: 20),
             onPressed: () {},
           )
         ],

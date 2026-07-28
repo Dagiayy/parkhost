@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -25,7 +26,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       _paymentLogs[index]['status'] = 'paid';
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Payment retried successfully! Status updated to PAID.')),
+      SnackBar(content: Text(AppLocalizations.of(context)!.paymentRetriedSuccess)),
     );
   }
 
@@ -36,133 +37,144 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Payment Recording & Cash Tally'),
+        title: Text(AppLocalizations.of(context)!.paymentRecordingCashTally),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Shift Cash Drawer Tally Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AttendantTheme.success, width: 2),
+            Card(
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: AttendantTheme.success, width: 2),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('RUNNING CASH DRAWER TALLY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AttendantTheme.success)),
-                      Icon(LucideIcons.banknote, color: AttendantTheme.success, size: 20),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text('\$${drawerTarget.toStringAsFixed(2)}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: AttendantTheme.textBright)),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Opening Float: \$${shiftState.openingCashFloat.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12, color: AttendantTheme.textMuted)),
-                      Text('Shift Cash: +\$${shiftState.cashCollectedDuringShift.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12, color: AttendantTheme.success, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ],
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.runningCashDrawerTally, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.success, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                        Icon(LucideIcons.banknote, color: AttendantTheme.success, size: 24),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+                    Text('\$${drawerTarget.toStringAsFixed(2)}', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Opening Float: \$${shiftState.openingCashFloat.toStringAsFixed(2)}', style: Theme.of(context).textTheme.bodySmall),
+                        Text(AppLocalizations.of(context)!.shiftCashPlus(shiftState.cashCollectedDuringShift.toStringAsFixed(2)), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AttendantTheme.success, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
 
-            const Text('Shift Payment Logs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 12),
+            Text(AppLocalizations.of(context)!.shiftPaymentLogs, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 16),
 
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _paymentLogs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, __) => SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final log = _paymentLogs[index];
                 final isPaid = log['status'] == 'paid';
                 final isFailed = log['status'] == 'failed';
 
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AttendantTheme.surfaceDark,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: isFailed ? AttendantTheme.danger : AttendantTheme.borderDark),
+                return Card(
+                  margin: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: isFailed ? Theme.of(context).colorScheme.error : Theme.of(context).dividerColor),
                   ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: (isPaid ? AttendantTheme.success : AttendantTheme.danger).withOpacity(0.2),
-                        child: Icon(
-                          log['type'] == 'Cash'
-                              ? LucideIcons.banknote
-                              : log['type'] == 'Mobile Money'
-                                  ? LucideIcons.smartphone
-                                  : LucideIcons.creditCard,
-                          color: isPaid ? AttendantTheme.success : AttendantTheme.danger,
-                          size: 20,
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: (isPaid ? AttendantTheme.success : Theme.of(context).colorScheme.error).withOpacity(0.15),
+                          child: Icon(
+                            log['type'] == 'Cash'
+                                ? LucideIcons.banknote
+                                : log['type'] == 'Mobile Money'
+                                    ? LucideIcons.smartphone
+                                    : LucideIcons.creditCard,
+                            color: isPaid ? AttendantTheme.success : Theme.of(context).colorScheme.error,
+                            size: 24,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${log['type']} • ${log['plate']}', style: Theme.of(context).textTheme.titleMedium),
+                              SizedBox(height: 4),
+                              Text('${log['id']} • ${log['time']}', style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('${log['type']} • ${log['plate']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            Text('${log['id']} • ${log['time']}', style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
+                            Text('\$${(log['amount'] as double).toStringAsFixed(2)}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                            SizedBox(height: 4),
+                            if (isFailed)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                icon: Icon(LucideIcons.refreshCw, size: 14, color: Theme.of(context).colorScheme.error),
+                                label: Text(AppLocalizations.of(context)!.retry, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold)),
+                                onPressed: () => _retryPayment(index),
+                              )
+                            else
+                              StatusBadge(label: AppLocalizations.of(context)!.paid, color: AttendantTheme.success),
                           ],
                         ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('\$${(log['amount'] as double).toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                          if (isFailed)
-                            TextButton.icon(
-                              style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
-                              icon: const Icon(LucideIcons.refreshCw, size: 12, color: AttendantTheme.danger),
-                              label: const Text('RETRY', style: TextStyle(color: AttendantTheme.danger, fontSize: 11, fontWeight: FontWeight.bold)),
-                              onPressed: () => _retryPayment(index),
-                            )
-                          else
-                            const StatusBadge(label: 'PAID', color: AttendantTheme.success),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },
             ),
 
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
             // Phase 2 Tag
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AttendantTheme.borderDark),
+            Card(
+              margin: EdgeInsets.zero,
+              color: AttendantTheme.info.withOpacity(0.05),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: AttendantTheme.info.withOpacity(0.5)),
               ),
-              child: const Row(
-                children: [
-                  Icon(LucideIcons.bluetooth, color: AttendantTheme.info, size: 20),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Phase 2: Bluetooth Wireless POS Hardware auto-reconciliation enabled.',
-                      style: TextStyle(fontSize: 12, color: AttendantTheme.textMuted),
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.bluetooth, color: AttendantTheme.info, size: 24),
+                    SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        AppLocalizations.of(context)!.phase2BluetoothHardware,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
+            SizedBox(height: 40),
           ],
         ),
       ),

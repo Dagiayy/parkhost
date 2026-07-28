@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
+import 'package:park_spot_attendant/core/theme/theme_provider.dart';
+import 'package:park_spot_attendant/core/providers/locale_provider.dart';
 import 'package:park_spot_attendant/core/widgets/offline_banner.dart';
 import 'package:park_spot_attendant/features/alerts/presentation/alerts_screen.dart';
 import 'package:park_spot_attendant/features/auth/application/auth_controller.dart';
@@ -27,17 +31,31 @@ void main() {
   );
 }
 
-class ParkSpotAttendantApp extends StatelessWidget {
+class IosScrollBehavior extends ScrollBehavior {
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics();
+  }
+}
+
+class ParkSpotAttendantApp extends ConsumerWidget {
   const ParkSpotAttendantApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(attendantThemeProvider);
+    final locale = ref.watch(localeProvider);
+
     return MaterialApp(
       title: 'ParkSpot Attendant',
       debugShowCheckedModeBanner: false,
-      theme: AttendantTheme.darkTheme,
-      darkTheme: AttendantTheme.darkTheme,
-      themeMode: ThemeMode.dark,
+      scrollBehavior: IosScrollBehavior(),
+      theme: AttendantTheme.lightTheme(locale.languageCode),
+      darkTheme: AttendantTheme.darkTheme(locale.languageCode),
+      themeMode: themeMode,
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: const AttendantAuthGate(),
     );
   }
@@ -88,7 +106,7 @@ class AttendantMainNavigationScreen extends StatefulWidget {
 class _AttendantMainNavigationScreenState extends State<AttendantMainNavigationScreen> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = const [
+  final List<Widget> _screens = [
     VerificationScreen(), // Module B
     EntryScreen(),        // Module C
     ExitScreen(),         // Module D
@@ -107,47 +125,49 @@ class _AttendantMainNavigationScreenState extends State<AttendantMainNavigationS
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: AttendantTheme.bgDark,
+          color: Theme.of(context).scaffoldBackgroundColor,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.4),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
+              color: Theme.of(context).brightness == Brightness.light
+                  ? Colors.black.withOpacity(0.04)
+                  : Colors.black.withOpacity(0.3),
+              blurRadius: 24,
+              offset: const Offset(0, -8),
             ),
           ],
-          border: const Border(top: BorderSide(color: AttendantTheme.borderDark, width: 1)),
+          border: Border(top: BorderSide(color: Theme.of(context).dividerColor, width: 0.8)),
         ),
         child: NavigationBar(
           selectedIndex: _currentIndex,
           onDestinationSelected: (index) => setState(() => _currentIndex = index),
-          backgroundColor: AttendantTheme.bgDark,
-          indicatorColor: AttendantTheme.primary.withOpacity(0.25),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          indicatorColor: Theme.of(context).primaryColor.withOpacity(0.15),
           elevation: 0,
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(LucideIcons.qrCode, color: AttendantTheme.textMuted),
-              selectedIcon: Icon(LucideIcons.qrCode, color: AttendantTheme.primary),
-              label: 'Verify QR',
+              icon: Icon(LucideIcons.qrCode, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              selectedIcon: Icon(LucideIcons.qrCode, color: Theme.of(context).primaryColor),
+              label: AppLocalizations.of(context)!.verifyQr,
             ),
             NavigationDestination(
-              icon: Icon(LucideIcons.arrowDownCircle, color: AttendantTheme.textMuted),
-              selectedIcon: Icon(LucideIcons.arrowDownCircle, color: AttendantTheme.success),
-              label: 'Entry',
+              icon: Icon(LucideIcons.arrowDownCircle, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              selectedIcon: Icon(LucideIcons.arrowDownCircle, color: Theme.of(context).primaryColor),
+              label: AppLocalizations.of(context)!.entry,
             ),
             NavigationDestination(
-              icon: Icon(LucideIcons.arrowUpCircle, color: AttendantTheme.textMuted),
-              selectedIcon: Icon(LucideIcons.arrowUpCircle, color: AttendantTheme.danger),
-              label: 'Exit',
+              icon: Icon(LucideIcons.arrowUpCircle, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              selectedIcon: Icon(LucideIcons.arrowUpCircle, color: Theme.of(context).primaryColor),
+              label: AppLocalizations.of(context)!.exit,
             ),
             NavigationDestination(
-              icon: Icon(LucideIcons.footprints, color: AttendantTheme.textMuted),
-              selectedIcon: Icon(LucideIcons.footprints, color: AttendantTheme.info),
-              label: 'Walk-In',
+              icon: Icon(LucideIcons.footprints, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              selectedIcon: Icon(LucideIcons.footprints, color: Theme.of(context).primaryColor),
+              label: AppLocalizations.of(context)!.walkIn,
             ),
             NavigationDestination(
-              icon: Icon(LucideIcons.menu, color: AttendantTheme.textMuted),
-              selectedIcon: Icon(LucideIcons.menu, color: AttendantTheme.primary),
-              label: 'Shift Tools',
+              icon: Icon(LucideIcons.menu, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              selectedIcon: Icon(LucideIcons.menu, color: Theme.of(context).primaryColor),
+              label: AppLocalizations.of(context)!.tools,
             ),
           ],
         ),
@@ -164,102 +184,119 @@ class AttendantToolsMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Attendant Tools Hub'),
+        title: Text(AppLocalizations.of(context)!.attendantTools),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         children: [
-          _buildToolTile(
+          Text(AppLocalizations.of(context)!.shiftAndOperations, style: Theme.of(context).textTheme.labelLarge),
+          SizedBox(height: 16),
+          _buildToolCard(
             context,
-            title: 'Shift Portal & Clock In/Out',
-            subtitle: 'Module A • View active shift details, cash float, and closeout',
+            title: AppLocalizations.of(context)!.shiftPortal,
+            subtitle: AppLocalizations.of(context)!.shiftPortalSubtitle,
             icon: LucideIcons.userCheck,
-            color: AttendantTheme.success,
             destination: const LoginShiftScreen(),
           ),
-          _buildToolTile(
+          _buildToolCard(
             context,
-            title: 'Payment Logger & Cash Tally',
-            subtitle: 'Module F • Cash drawer tally, mobile money & POS logs',
-            icon: LucideIcons.banknote,
-            color: AttendantTheme.primary,
-            destination: const PaymentsScreen(),
-          ),
-          _buildToolTile(
-            context,
-            title: 'Real-Time Facility Status',
-            subtitle: 'Module H • Reserved vs Walk-in capacity & arrival feed',
+            title: AppLocalizations.of(context)!.realTimeCapacity,
+            subtitle: AppLocalizations.of(context)!.realTimeCapacitySubtitle,
             icon: LucideIcons.gauge,
-            color: AttendantTheme.info,
             destination: const FacilityStatusScreen(),
           ),
-          _buildToolTile(
+          SizedBox(height: 32),
+          Text(AppLocalizations.of(context)!.reportsAndLogs, style: Theme.of(context).textTheme.labelLarge),
+          SizedBox(height: 16),
+          _buildToolCard(
             context,
-            title: 'Incident & Exception Reporting',
-            subtitle: 'Module G • Space unavailable, damage notes & manager escalation',
+            title: AppLocalizations.of(context)!.paymentLogger,
+            subtitle: AppLocalizations.of(context)!.paymentLoggerSubtitle,
+            icon: LucideIcons.banknote,
+            destination: const PaymentsScreen(),
+          ),
+          _buildToolCard(
+            context,
+            title: AppLocalizations.of(context)!.incidentReporting,
+            subtitle: AppLocalizations.of(context)!.incidentReportingSubtitle,
             icon: LucideIcons.alertTriangle,
-            color: AttendantTheme.danger,
             destination: const IncidentsScreen(),
           ),
-          _buildToolTile(
+          _buildToolCard(
             context,
-            title: 'Gate Alerts & Notifications',
-            subtitle: 'Module I • Approaching drivers, manager broadcasts & reminders',
+            title: AppLocalizations.of(context)!.gateAlerts,
+            subtitle: AppLocalizations.of(context)!.gateAlertsSubtitle,
             icon: LucideIcons.bell,
-            color: AttendantTheme.warning,
             destination: const AlertsScreen(),
           ),
-          _buildToolTile(
+          _buildToolCard(
             context,
-            title: 'Personal Shift Reports',
-            subtitle: 'Module K • Vehicles processed, cash tally & printable summary',
+            title: AppLocalizations.of(context)!.shiftReports,
+            subtitle: AppLocalizations.of(context)!.shiftReportsSubtitle,
             icon: LucideIcons.fileText,
-            color: AttendantTheme.primary,
             destination: const ReportsScreen(),
           ),
-          _buildToolTile(
+          SizedBox(height: 32),
+          Text(AppLocalizations.of(context)!.settings, style: Theme.of(context).textTheme.labelLarge),
+          SizedBox(height: 16),
+          _buildToolCard(
             context,
-            title: 'Attendant Profile & Settings',
-            subtitle: 'Profile info, Bluetooth printer setup, and gate preferences',
-            icon: LucideIcons.userCheck,
-            color: AttendantTheme.success,
+            title: AppLocalizations.of(context)!.profileAndSettings,
+            subtitle: AppLocalizations.of(context)!.profileAndSettingsSubtitle,
+            icon: LucideIcons.settings,
             destination: const ProfileScreen(),
           ),
+          SizedBox(height: 40),
         ],
       ),
     );
   }
 
-  Widget _buildToolTile(
+  Widget _buildToolCard(
     BuildContext context, {
     required String title,
     required String subtitle,
     required IconData icon,
-    required Color color,
     required Widget destination,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AttendantTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AttendantTheme.borderDark),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: color.withOpacity(0.2),
-          child: Icon(icon, color: color, size: 22),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: InkWell(
+          borderRadius: Theme.of(context).cardTheme.shape != null
+              ? (Theme.of(context).cardTheme.shape as RoundedRectangleBorder).borderRadius as BorderRadius
+              : BorderRadius.circular(20),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => destination),
+            );
+          },
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                  child: Icon(icon, color: Theme.of(context).primaryColor, size: 22),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: Theme.of(context).textTheme.titleMedium),
+                      SizedBox(height: 4),
+                      Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight, size: 20, color: Theme.of(context).textTheme.bodyMedium!.color!),
+              ],
+            ),
+          ),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        subtitle: Text(subtitle, style: const TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-        trailing: const Icon(LucideIcons.chevronRight, size: 18, color: AttendantTheme.textMuted),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => destination),
-          );
-        },
       ),
     );
   }

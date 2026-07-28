@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
@@ -25,7 +26,7 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
   void _submitEntry() {
     if (_plateController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a vehicle license plate.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.enterLicensePlate)),
       );
       return;
     }
@@ -53,77 +54,85 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).bottomSheetTheme.backgroundColor,
+          borderRadius: Theme.of(context).bottomSheetTheme.shape != null
+              ? (Theme.of(context).bottomSheetTheme.shape as RoundedRectangleBorder).borderRadius
+              : const BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.printer, size: 48, color: AttendantTheme.primary),
-            const SizedBox(height: 12),
-            const Text('DIGITAL ENTRY TICKET', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1)),
-            const Text('Grand Central Garage - Entrance Gate 1', style: TextStyle(color: AttendantTheme.textMuted, fontSize: 12)),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.bgDark,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Column(
-                children: [
-                  const Icon(LucideIcons.qrCode, size: 100, color: AttendantTheme.textBright),
-                  const SizedBox(height: 12),
-                  Text('TICKET #${session.bookingCode}', style: const TextStyle(fontWeight: FontWeight.bold, color: AttendantTheme.primary)),
-                  const Divider(height: 20, color: AttendantTheme.borderDark),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Plate Number:', style: TextStyle(color: AttendantTheme.textMuted)),
-                      Text(session.plateNumber, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Assigned Spot:', style: TextStyle(color: AttendantTheme.textMuted)),
-                      Text(session.spaceNumber, style: const TextStyle(fontWeight: FontWeight.bold, color: AttendantTheme.success)),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Entry Time:', style: TextStyle(color: AttendantTheme.textMuted)),
-                      Text(session.entryTime.toString().substring(11, 16), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ],
+            Icon(LucideIcons.printer, size: 48, color: Theme.of(context).primaryColor),
+            SizedBox(height: 16),
+            Text(AppLocalizations.of(context)!.digitalEntryTicket, style: Theme.of(context).textTheme.titleLarge),
+            SizedBox(height: 4),
+            Text(AppLocalizations.of(context)!.garageEntrance, style: Theme.of(context).textTheme.bodyMedium),
+            SizedBox(height: 32),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Icon(LucideIcons.qrCode, size: 100, color: Theme.of(context).textTheme.bodyLarge?.color),
+                    SizedBox(height: 16),
+                    Text(AppLocalizations.of(context)!.ticketNumber(session.bookingCode), style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).primaryColor)),
+                    Divider(height: 32, color: Theme.of(context).dividerColor),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.plateNumberLabel, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(session.plateNumber, style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.assignedSpotLabel, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(session.spaceNumber, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.success)),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(AppLocalizations.of(context)!.entryTimeLabel, style: Theme.of(context).textTheme.bodyMedium),
+                        Text(session.entryTime.toString().substring(11, 16), style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 32),
             Row(
               children: [
                 Expanded(
                   child: AttendantButton(
-                    label: 'PRINT TICKET',
+                    label: AppLocalizations.of(context)!.printTicket,
                     icon: LucideIcons.printer,
-                    backgroundColor: AttendantTheme.surfaceCard,
+                    backgroundColor: Theme.of(context).cardColor,
+                    textColor: Theme.of(context).textTheme.bodyLarge?.color,
                     onPressed: () {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Ticket sent to Bluetooth POS printer!')),
+                        SnackBar(content: Text(AppLocalizations.of(context)!.ticketSentToPrinter)),
                       );
                     },
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 16),
                 Expanded(
                   child: AttendantButton(
-                    label: 'DONE',
+                    label: AppLocalizations.of(context)!.done,
                     icon: LucideIcons.check,
                     backgroundColor: AttendantTheme.success,
+                    textColor: Colors.white,
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
@@ -141,77 +150,86 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Log Vehicle Entry'),
+        title: Text(AppLocalizations.of(context)!.logVehicleEntry),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Capacity Header Banner
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AttendantTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AttendantTheme.borderDark),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Walk-in Capacity', style: TextStyle(fontSize: 12, color: AttendantTheme.textMuted)),
-                      Text('${vState.walkInCapacity - vState.walkInOccupied} Spots Available', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AttendantTheme.success)),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Text('Reserved Inventory', style: TextStyle(fontSize: 12, color: AttendantTheme.textMuted)),
-                      Text('${vState.reservedCapacity - vState.reservedOccupied} Spots Held', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AttendantTheme.info)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            const Text('Vehicle License Plate Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _plateController,
-              textCapitalization: TextCapitalization.characters,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2),
-              decoration: InputDecoration(
-                hintText: 'e.g. KBC-9081',
-                prefixIcon: const Icon(LucideIcons.car, color: AttendantTheme.primary),
-                filled: true,
-                fillColor: AttendantTheme.surfaceDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AttendantTheme.borderDark),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(AppLocalizations.of(context)!.walkInCapacity, style: Theme.of(context).textTheme.labelLarge),
+                        SizedBox(height: 4),
+                        Text(AppLocalizations.of(context)!.spotsAvailable(vState.walkInCapacity - vState.walkInOccupied), style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.success)),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(AppLocalizations.of(context)!.reservedInventory, style: Theme.of(context).textTheme.labelLarge),
+                        SizedBox(height: 4),
+                        Text(AppLocalizations.of(context)!.spotsHeld(vState.reservedCapacity - vState.reservedOccupied), style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.info)),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
-            const Text('Select Vehicle Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 10),
+            Text(AppLocalizations.of(context)!.vehicleLicensePlateNumber, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
+            TextField(
+              controller: _plateController,
+              textCapitalization: TextCapitalization.characters,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(letterSpacing: 2),
+              decoration: InputDecoration(
+                hintText: AppLocalizations.of(context)!.plateHint,
+                prefixIcon: Icon(LucideIcons.car, color: Theme.of(context).primaryColor),
+                filled: true,
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
+                ),
+              ),
+            ),
+            SizedBox(height: 32),
+
+            Text(AppLocalizations.of(context)!.selectVehicleCategory, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 12,
+              runSpacing: 12,
               children: _vehicleTypes.map((type) {
                 final isSelected = _selectedVehicleType == type;
                 return ChoiceChip(
                   label: Text(type),
                   selected: isSelected,
-                  selectedColor: AttendantTheme.primary,
-                  backgroundColor: AttendantTheme.surfaceDark,
-                  labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : AttendantTheme.textMuted,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  selectedColor: Theme.of(context).primaryColor,
+                  backgroundColor: Theme.of(context).cardColor,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: isSelected ? Colors.transparent : Theme.of(context).dividerColor, width: 0.8),
+                  ),
+                  labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white) : Theme.of(context).textTheme.bodyMedium?.color,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                   onSelected: (selected) {
                     if (selected) setState(() => _selectedVehicleType = type);
@@ -219,83 +237,97 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
-            const Text('Inventory Allocation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 10),
+            Text(AppLocalizations.of(context)!.inventoryAllocation, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
                     onTap: () => setState(() => _inventoryCategory = 'walk_in'),
                     child: Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       decoration: BoxDecoration(
-                        color: _inventoryCategory == 'walk_in' ? AttendantTheme.success.withOpacity(0.2) : AttendantTheme.surfaceDark,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _inventoryCategory == 'walk_in' ? AttendantTheme.success : AttendantTheme.borderDark),
+                        color: _inventoryCategory == 'walk_in' ? AttendantTheme.success.withOpacity(0.15) : Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _inventoryCategory == 'walk_in' ? AttendantTheme.success : Theme.of(context).dividerColor),
                       ),
-                      child: const Center(
-                        child: Text('Walk-In Inventory', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: Center(
+                        child: Text(AppLocalizations.of(context)!.walkInInventory, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: _inventoryCategory == 'walk_in' ? AttendantTheme.success : null)),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 16),
                 Expanded(
                   child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
                     onTap: () => setState(() => _inventoryCategory = 'reserved'),
                     child: Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       decoration: BoxDecoration(
-                        color: _inventoryCategory == 'reserved' ? AttendantTheme.info.withOpacity(0.2) : AttendantTheme.surfaceDark,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _inventoryCategory == 'reserved' ? AttendantTheme.info : AttendantTheme.borderDark),
+                        color: _inventoryCategory == 'reserved' ? AttendantTheme.info.withOpacity(0.15) : Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _inventoryCategory == 'reserved' ? AttendantTheme.info : Theme.of(context).dividerColor),
                       ),
-                      child: const Center(
-                        child: Text('Reserved Pool', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: Center(
+                        child: Text(AppLocalizations.of(context)!.reservedPool, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: _inventoryCategory == 'reserved' ? AttendantTheme.info : null)),
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 32),
 
             // Damage & Photo Section
-            const Text('Existing Vehicle Damage / Notes (Optional)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.vehicleDamageNotes, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 12),
             TextField(
               controller: _damageController,
               decoration: InputDecoration(
-                hintText: 'e.g. Dent on rear fender, cracked windshield',
-                prefixIcon: const Icon(LucideIcons.clipboardList, color: AttendantTheme.textMuted),
+                hintText: AppLocalizations.of(context)!.damageHint,
+                prefixIcon: Icon(LucideIcons.clipboardList, color: Theme.of(context).textTheme.bodyMedium!.color!),
                 filled: true,
-                fillColor: AttendantTheme.surfaceDark,
+                fillColor: Theme.of(context).cardColor,
+                contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AttendantTheme.borderDark),
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Theme.of(context).dividerColor),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 16),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: _hasPhotoAttached ? AttendantTheme.success : AttendantTheme.textBright,
-                side: BorderSide(color: _hasPhotoAttached ? AttendantTheme.success : AttendantTheme.borderDark),
+                foregroundColor: _hasPhotoAttached ? AttendantTheme.success : Theme.of(context).textTheme.bodyLarge!.color!,
+                side: BorderSide(color: _hasPhotoAttached ? AttendantTheme.success : Theme.of(context).dividerColor, width: 1.5),
+                padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               icon: Icon(_hasPhotoAttached ? LucideIcons.check : LucideIcons.camera),
-              label: Text(_hasPhotoAttached ? 'Photo Attached (1 file)' : 'Take Optional Vehicle Photo'),
+              label: Text(_hasPhotoAttached ? AppLocalizations.of(context)!.photoAttached : AppLocalizations.of(context)!.takeOptionalPhoto, style: TextStyle(fontWeight: FontWeight.w700)),
               onPressed: () => setState(() => _hasPhotoAttached = !_hasPhotoAttached),
             ),
-            const SizedBox(height: 28),
+            SizedBox(height: 48),
 
-            AttendantButton(
-              label: 'CONFIRM ENTRY & PRINT TICKET',
-              backgroundColor: AttendantTheme.primary,
-              icon: LucideIcons.checkSquare,
-              onPressed: _submitEntry,
+            SizedBox(
+              width: double.infinity,
+              height: 60,
+              child: AttendantButton(
+                label: AppLocalizations.of(context)!.confirmEntryAndPrint,
+                backgroundColor: Theme.of(context).primaryColor,
+                icon: LucideIcons.checkSquare,
+                onPressed: _submitEntry,
+              ),
             ),
+            SizedBox(height: 24),
           ],
         ),
       ),

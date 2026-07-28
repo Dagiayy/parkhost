@@ -2,73 +2,196 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  // Colors
-  static const Color primary = Color(0xFF4F46E5); // Deep Indigo
-  static const Color secondary = Color(0xFF10B981); // Emerald Green
+  // Common Accents
+  static const Color accentLight = Color(0xFFF5C84C); // Warm Golden Yellow
+  static const Color accentDark = Color(0xFFF59E2E); // Aviation Orange
   
-  static const Color backgroundLight = Color(0xFFFFFFFF);
-  static const Color backgroundDark = Color(0xFF0F172A); // Dark Slate
-  
-  static const Color surfaceLight = Color(0xFFF3F4F6);
-  static const Color surfaceDark = Color(0xFF1E293B); // Dark Gray
-  
-  static const Color textPrimaryLight = Color(0xFF1E293B);
-  static const Color textPrimaryDark = Color(0xFFF8FAFC);
-  
-  static const Color textSecondaryLight = Color(0xFF64748B);
-  static const Color textSecondaryDark = Color(0xFF94A3B8);
+  // Light Mode Colors
+  static const Color backgroundLight = Color(0xFFFAFAFA); // Soft Off-White
+  static const Color backgroundSecondaryLight = Color(0xFFF5F5F5); // Light Warm Gray
+  static const Color cardLight = Color(0xFFFFFFFF); // Pure White
+  static const Color textPrimaryLight = Color(0xFF111111); // Matte Black
+  static const Color textSecondaryLight = Color(0xFF8A8A8A); // Medium Gray
+  static const Color borderLight = Color(0xFFECECEC); // Light Gray
 
-  static ThemeData get lightTheme {
+  // Dark Mode Colors
+  static const Color backgroundDark = Color(0xFF111111); // Matte Black
+  static const Color backgroundSecondaryDark = Color(0xFF1A1A1A); // Graphite
+  static const Color cardDark = Color(0xFF1F1F1F); // Charcoal
+  static const Color cardSecondaryDark = Color(0xFF2B2B2B); // Dark Gray
+  static const Color textPrimaryDark = Color(0xFFFFFFFF); // White
+  static const Color textSecondaryDark = Color(0xFFD8D8D8); // Light Gray
+  static const Color borderDark = Color(0xFF343434); // Dark Gray
+
+  static ThemeData lightTheme(String languageCode) {
+    final baseTextTheme = languageCode == 'am' ? GoogleFonts.notoSansEthiopicTextTheme() : GoogleFonts.plusJakartaSansTextTheme();
+    final baseFont = languageCode == 'am' ? GoogleFonts.notoSansEthiopic : GoogleFonts.plusJakartaSans;
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      primaryColor: primary,
+      primaryColor: textPrimaryLight,
       scaffoldBackgroundColor: backgroundLight,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: textPrimaryLight.withOpacity(0.05),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       colorScheme: const ColorScheme.light(
-        primary: primary,
-        secondary: secondary,
-        surface: surfaceLight,
+        primary: textPrimaryLight,
+        secondary: accentLight,
+        surface: cardLight,
         background: backgroundLight,
       ),
-      textTheme: GoogleFonts.interTextTheme().copyWith(
-        displayLarge: GoogleFonts.inter(color: textPrimaryLight, fontWeight: FontWeight.bold),
-        bodyLarge: GoogleFonts.inter(color: textPrimaryLight),
-        bodyMedium: GoogleFonts.inter(color: textSecondaryLight),
+      // Photo 2: Plus Jakarta Sans for Light Mode Logistics Aesthetic
+      textTheme: baseTextTheme.copyWith(
+        displayLarge: baseFont(color: textPrimaryLight, fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: -0.8),
+        displayMedium: baseFont(color: textPrimaryLight, fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: -0.6),
+        titleLarge: baseFont(color: textPrimaryLight, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+        titleMedium: baseFont(color: textPrimaryLight, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+        bodyLarge: baseFont(color: textPrimaryLight, fontSize: 16, fontWeight: FontWeight.w400),
+        bodyMedium: baseFont(color: textSecondaryLight, fontSize: 14, fontWeight: FontWeight.w400),
+        labelLarge: baseFont(color: textPrimaryLight, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.2),
       ),
-      cardColor: surfaceLight,
-      bottomSheetTheme: const BottomSheetThemeData(
+      appBarTheme: AppBarTheme(
         backgroundColor: backgroundLight,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: textPrimaryLight),
+        titleTextStyle: baseFont(color: textPrimaryLight, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: backgroundLight,
+        elevation: 0,
+        indicatorColor: accentLight.withOpacity(0.3),
+        labelTextStyle: MaterialStateProperty.all(
+          baseFont(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
+      cardColor: cardLight,
+      cardTheme: CardTheme(
+        color: cardLight,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: borderLight, width: 0.8),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: textPrimaryLight,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: cardLight,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: cardLight,
+        contentTextStyle: baseFont(color: textPrimaryLight, fontWeight: FontWeight.w600),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      dividerTheme: const DividerThemeData(color: borderLight, thickness: 0.8),
     );
   }
 
-  static ThemeData get darkTheme {
+  static ThemeData darkTheme(String languageCode) {
+    final baseTextTheme = languageCode == 'am' ? GoogleFonts.notoSansEthiopicTextTheme(ThemeData.dark().textTheme) : GoogleFonts.spaceGroteskTextTheme(ThemeData.dark().textTheme);
+    final baseFont = languageCode == 'am' ? GoogleFonts.notoSansEthiopic : GoogleFonts.spaceGrotesk;
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      primaryColor: primary,
-      scaffoldBackgroundColor: backgroundDark,
+      primaryColor: textPrimaryDark,
+      scaffoldBackgroundColor: const Color(0xFF0C0C0E), // Photo 1: Deep Aviation Black
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.white.withOpacity(0.05),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       colorScheme: const ColorScheme.dark(
-        primary: primary,
-        secondary: secondary,
-        surface: surfaceDark,
-        background: backgroundDark,
+        primary: textPrimaryDark,
+        secondary: accentDark,
+        surface: const Color(0xFF18181B),
+        background: const Color(0xFF0C0C0E),
       ),
-      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).copyWith(
-        displayLarge: GoogleFonts.inter(color: textPrimaryDark, fontWeight: FontWeight.bold),
-        bodyLarge: GoogleFonts.inter(color: textPrimaryDark),
-        bodyMedium: GoogleFonts.inter(color: textSecondaryDark),
+      // Photo 1: Space Grotesk Technical Cockpit Display Aesthetic
+      textTheme: baseTextTheme.copyWith(
+        displayLarge: baseFont(color: textPrimaryDark, fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: -0.6),
+        displayMedium: baseFont(color: textPrimaryDark, fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: -0.4),
+        titleLarge: baseFont(color: textPrimaryDark, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+        titleMedium: baseFont(color: textPrimaryDark, fontSize: 16, fontWeight: FontWeight.w600),
+        bodyLarge: baseFont(color: textPrimaryDark, fontSize: 16, fontWeight: FontWeight.w400),
+        bodyMedium: baseFont(color: textSecondaryDark, fontSize: 14, fontWeight: FontWeight.w400),
+        labelLarge: baseFont(color: accentDark, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.5),
       ),
-      cardColor: surfaceDark,
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: backgroundDark,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      appBarTheme: AppBarTheme(
+        backgroundColor: const Color(0xFF0C0C0E),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: textPrimaryDark),
+        titleTextStyle: baseFont(color: textPrimaryDark, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF0C0C0E),
+        elevation: 0,
+        indicatorColor: accentDark.withOpacity(0.25),
+        labelTextStyle: MaterialStateProperty.all(
+          baseFont(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
+      cardColor: const Color(0xFF18181B),
+      cardTheme: CardTheme(
+        color: const Color(0xFF18181B),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xFF2C2C30), width: 0.8),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: accentDark, // Photo 1: Aviation Orange Action Button
+          foregroundColor: Colors.black,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Color(0xFF18181B),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: const Color(0xFF18181B),
+        contentTextStyle: baseFont(color: textPrimaryDark, fontWeight: FontWeight.w600),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      dividerTheme: const DividerThemeData(color: Color(0xFF2C2C30), thickness: 0.8),
     );
   }
 }

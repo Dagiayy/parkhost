@@ -1,0 +1,373 @@
+{
+  "@@locale": "en",
+  "appTitle": "ParkSpot Attendant",
+  "@appTitle": {
+    "description": "The title of the application"
+  },
+  "verifyQr": "Verify QR",
+  "entry": "Entry",
+  "exit": "Exit",
+  "walkIn": "Walk-In",
+  "tools": "Tools",
+  "attendantTools": "Attendant Tools",
+  "shiftAndOperations": "SHIFT & OPERATIONS",
+  "shiftPortal": "Shift Portal",
+  "shiftPortalSubtitle": "View active shift details and cash float",
+  "realTimeCapacity": "Real-Time Capacity",
+  "realTimeCapacitySubtitle": "Reserved vs Walk-in availability",
+  "reportsAndLogs": "REPORTS & LOGS",
+  "paymentLogger": "Payment Logger",
+  "paymentLoggerSubtitle": "Cash drawer tally & POS logs",
+  "incidentReporting": "Incident Reporting",
+  "incidentReportingSubtitle": "Space unavailable or damage notes",
+  "gateAlerts": "Gate Alerts",
+  "gateAlertsSubtitle": "Manager broadcasts & reminders",
+  "shiftReports": "Shift Reports",
+  "shiftReportsSubtitle": "Vehicles processed & cash tally",
+  "settings": "SETTINGS",
+  "profileAndSettings": "Profile & Settings",
+  "profileAndSettingsSubtitle": "Bluetooth printer setup and preferences",
+  "profileTitle": "Attendant Profile & Settings",
+  "employeeId": "Employee ID: {id}",
+  "@employeeId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "activeOnShift": "ACTIVE ON SHIFT",
+  "offDuty": "OFF DUTY",
+  "performanceBenchmarks": "Performance Benchmarks",
+  "scanAccuracy": "Scan Accuracy",
+  "shiftsWorked": "Shifts Worked",
+  "safetyEscs": "Safety Escs",
+  "gateOperationalSettings": "Gate Operational Settings",
+  "appLanguage": "App Language",
+  "appLanguageSubtitle": "Change application display language",
+  "darkThemeMode": "Dark Theme Mode",
+  "darkThemeModeSubtitle": "Toggle between dark cockpit theme and light outdoor UI",
+  "highContrastMode": "High Contrast Sunlight Mode",
+  "highContrastModeSubtitle": "Enhance screen contrast for bright outdoor usage",
+  "hapticFeedback": "Haptic Vibration Feedback",
+  "hapticFeedbackSubtitle": "Vibrate on successful QR scan and vehicle check-in",
+  "audioScanBeep": "Audio Scan Beep",
+  "audioScanBeepSubtitle": "Play confirmation tone on ticket validation",
+  "hardwarePrinter": "Hardware & POS Printer",
+  "activeMobilePrinter": "Active Mobile Printer",
+  "supervisorSupport": "Supervisor & Support Actions",
+  "callManager": "CALL LOT MANAGER DIRECTLY (+1 800 555-PARK)",
+  "logout": "LOGOUT OF GATE APP",
+  "appVersion": "ParkSpot Attendant v1.0.0+1 • Build 2026.07",
+  "enterEmailPassword": "Please enter your email and password",
+  "attendantGatePortal": "ATTENDANT GATE PORTAL",
+  "signInSubtitle": "Sign in with your gate attendant account",
+  "email": "Email",
+  "password": "Password",
+  "signIn": "SIGN IN",
+  "contactManagerForAccess": "Attendant accounts are created by your parking manager. Contact them if you need access.",
+  "invalidPin": "Invalid PIN. Please try again.",
+  "startShiftClockIn": "Start Shift (Clock In)",
+  "enterStartingFloat": "Enter starting physical cash float in drawer:",
+  "confirmClockIn": "CONFIRM CLOCK IN",
+  "startYourShift": "START YOUR SHIFT",
+  "enterGatePin": "Enter the gate PIN for this terminal to continue",
+  "autoDetectedFacility": "Auto-Detected Facility:",
+  "enter4DigitPin": "Enter 4-Digit Employee PIN:",
+  "attendantShiftPortal": "Attendant Shift Portal",
+  "onDutyGateStaff": "On-Duty Gate Staff",
+  "clockedIn": "CLOCKED IN",
+  "shiftStarted": "Shift Started: {time}",
+  "@shiftStarted": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "openingFloat": "Opening Float: ${amount}",
+  "@openingFloat": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "clockInAndStartShift": "CLOCK IN & START SHIFT",
+  "endShiftAndClockOut": "END SHIFT & CLOCK OUT",
+  "shiftHighlights": "Shift Highlights",
+  "vehiclesProcessed": "Vehicles Processed",
+  "shiftCashTally": "Shift Cash Tally",
+  "walkInsChecked": "Walk-Ins Checked",
+  "incidentsLogged": "Incidents Logged",
+  "phase2AdvancedShiftTools": "Phase 2 Advanced Shift Tools",
+  "phase2FeaturesList": "• Biometric Face ID Shift Check-in\n• Handover Notes to Next Attendant\n• Supervisor Remote Approval",
+  "endShiftCloseout": "End Shift Closeout",
+  "shiftCashCollected": "Shift Cash Collected: ${amount}",
+  "@shiftCashCollected": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "enterClosingPhysicalCash": "Enter Total Closing Physical Cash in Drawer:",
+  "confirmClockOut": "CONFIRM CLOCK OUT",
+  "shiftEndedSuccessfully": "Shift ended successfully. Summary generated.",
+  "enterLicensePlate": "Please enter a vehicle license plate.",
+  "digitalEntryTicket": "DIGITAL ENTRY TICKET",
+  "garageEntrance": "Grand Central Garage - Entrance Gate 1",
+  "ticketNumber": "TICKET #{bookingCode}",
+  "@ticketNumber": {
+    "placeholders": {
+      "bookingCode": {
+        "type": "String"
+      }
+    }
+  },
+  "plateNumberLabel": "Plate Number:",
+  "assignedSpotLabel": "Assigned Spot:",
+  "entryTimeLabel": "Entry Time:",
+  "printTicket": "PRINT TICKET",
+  "ticketSentToPrinter": "Ticket sent to Bluetooth POS printer!",
+  "done": "DONE",
+  "logVehicleEntry": "Log Vehicle Entry",
+  "walkInCapacity": "Walk-in Capacity",
+  "spotsAvailable": "{count} Spots Available",
+  "@spotsAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reservedInventory": "Reserved Inventory",
+  "spotsHeld": "{count} Spots Held",
+  "@spotsHeld": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vehicleLicensePlateNumber": "Vehicle License Plate Number",
+  "plateHint": "e.g. KBC-9081",
+  "selectVehicleCategory": "Select Vehicle Category",
+  "inventoryAllocation": "Inventory Allocation",
+  "walkInInventory": "Walk-In Inventory",
+  "reservedPool": "Reserved Pool",
+  "vehicleDamageNotes": "Existing Vehicle Damage / Notes (Optional)",
+  "damageHint": "e.g. Dent on rear fender, cracked windshield",
+  "photoAttached": "Photo Attached (1 file)",
+  "takeOptionalPhoto": "Take Optional Vehicle Photo",
+  "confirmEntryAndPrint": "CONFIRM ENTRY & PRINT TICKET",
+  "verifyReservation": "Verify Reservation",
+  "pointCameraAtDriver": "Point Camera at Driver QR Code",
+  "scanValidQr": "Scan Valid QR",
+  "scanExpired": "Scan Expired",
+  "wrongLot": "Wrong Lot",
+  "manualLookup": "Manual Lookup (Booking Code / Plate / Phone)",
+  "lookupHint": "e.g. PS-8921 or KBC-492A",
+  "verify": "VERIFY",
+  "quickTest": "Quick Test: ",
+  "validStatus": " (Valid)",
+  "expiredStatus": " (Expired)",
+  "wrongLotStatus": " (Wrong Lot)",
+  "anprCameraPhase2": "Phase 2: ANPR Camera Automatic Plate Match & Facial ID Verification enabled in hardware mode.",
+  "matchVerified": "MATCH VERIFIED — PERMIT ENTRY",
+  "reservationExpired": "RESERVATION EXPIRED",
+  "facilityVehicleMismatch": "FACILITY / VEHICLE MISMATCH",
+  "noBookingFound": "NO BOOKING FOUND",
+  "codeLabel": "Code: {code}",
+  "@codeLabel": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "paidLabel": "Paid: ${amount}",
+  "@paidLabel": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "driverLabel": "Driver: {name} ({phone})",
+  "@driverLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "assignedLabel": "Assigned: {facilityName}",
+  "@assignedLabel": {
+    "placeholders": {
+      "facilityName": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmEntryOpenSession": "CONFIRM ENTRY & OPEN SESSION",
+  "sessionOpenedMessage": "Session opened for {plate}. Barrier trigger signal sent!",
+  "@sessionOpenedMessage": {
+    "placeholders": {
+      "plate": {
+        "type": "String"
+      }
+    }
+  },
+  "convertToWalkInRate": "CONVERT TO WALK-IN RATE",
+  "redirectingWalkIn": "Redirecting to Walk-in registration...",
+  "walkInDemandQuoting": "Walk-In Demand & Quoting",
+  "walkInCapacityStatus": "Walk-in Capacity Status",
+  "availableWalkInSpots": "{count} Available Walk-in Spots",
+  "@availableWalkInSpots": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "strictlySeparatedFromReserved": "Strictly separated from {count} reserved spots",
+  "@strictlySeparatedFromReserved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onTheSpotQuoting": "On-the-Spot Quoting & Registration",
+  "enterVehicleLicensePlateHint": "Enter Vehicle License Plate",
+  "estimatedStayDuration": "Estimated Stay Duration (Hours):",
+  "hrs": "{h} hrs",
+  "@hrs": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "calculatedWalkInQuote": "Calculated Walk-In Quote:",
+  "collectPaymentIssueTicket": "COLLECT PAYMENT & ISSUE TICKET",
+  "pleaseEnterPlateNumber": "Please enter plate number.",
+  "convertWalkInToAppUser": "CONVERT WALK-IN TO APP USER",
+  "offerCustomerDiscount": "Offer customer 15% discount on next parking reservation!",
+  "driverMobilePhone": "Driver Mobile Phone (+1 ...)",
+  "sendAppDownloadLink": "SEND APP DOWNLOAD LINK & VOUCHER",
+  "smsInvitationSent": "SMS Invitation & 15% Discount Voucher sent!",
+  "skipConversion": "SKIP CONVERSION",
+  "vehicleExitCheckout": "Vehicle Exit & Checkout",
+  "searchActiveSessionHint": "Search active session by plate or code...",
+  "activeParkedSessions": "Active Parked Sessions",
+  "noActiveSessionsMatch": "No active parked sessions match search.",
+  "spotAndType": "Spot: {spot} | {type}",
+  "@spotAndType": {
+    "placeholders": {
+      "spot": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "parkedMins": "Parked: {mins} mins",
+  "@parkedMins": {
+    "placeholders": {
+      "mins": {
+        "type": "int"
+      }
+    }
+  },
+  "paidInApp": "PAID IN APP",
+  "dueOnExit": "DUE ON EXIT",
+  "confirmPaymentExit": "Confirm Payment & Exit",
+  "closeSessionLiberateSpot": "CLOSE SESSION & LIBERATE SPOT",
+  "lostTicketEscalate": "Lost Ticket / Escalate Fee Dispute to Manager",
+  "disputeEscalated": "Dispute escalated to Parking Lot Manager for override.",
+  "exitReceiptGenerated": "EXIT RECEIPT GENERATED",
+  "spaceLiberatedSessionClosed": "Space Liberated & Session Closed",
+  "vehiclePlate": "Vehicle Plate:",
+  "durationParked": "Duration Parked:",
+  "hoursParked": "{hours} hour(s)",
+  "@hoursParked": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "totalAmountPaid": "Total Amount Paid:",
+  "paymentMethod": "Payment Method:",
+  "closeReceipt": "CLOSE RECEIPT",
+  "cash": "Cash",
+  "mobileMoney": "Mobile Money",
+  "posCard": "POS Card",
+  "paymentRecordingCashTally": "Payment Recording & Cash Tally",
+  "runningCashDrawerTally": "RUNNING CASH DRAWER TALLY",
+  "shiftCashPlus": "Shift Cash: +${amount}",
+  "@shiftCashPlus": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "shiftPaymentLogs": "Shift Payment Logs",
+  "retry": "RETRY",
+  "paid": "PAID",
+  "paymentRetriedSuccess": "Payment retried successfully! Status updated to PAID.",
+  "phase2BluetoothHardware": "Phase 2: Bluetooth Wireless POS Hardware auto-reconciliation enabled.",
+  "personalShiftReports": "Personal Shift Reports",
+  "shiftPerformanceCloseout": "SHIFT PERFORMANCE CLOSEOUT",
+  "onDuty": "ON DUTY",
+  "vehiclesIn": "Vehicles In",
+  "vehiclesOut": "Vehicles Out",
+  "walkIns": "Walk-Ins",
+  "financialShiftReconciliation": "Financial Shift Reconciliation",
+  "openingCashFloatRow": "Opening Cash Float:",
+  "physicalCashCollectedRow": "Physical Cash Collected:",
+  "digitalAppPaymentsRow": "Digital App Payments:",
+  "expectedDrawerTotalRow": "Expected Drawer Total:",
+  "exportPrintShiftSummary": "EXPORT / PRINT SHIFT SUMMARY",
+  "shiftSummaryPrinted": "Shift summary PDF generated and sent to printer.",
+  "shiftSpeedOpsLog": "Shift Speed & Operations Log",
+  "averageProcessingTime": "Average processing time: 42s per vehicle (18% faster than team benchmark)",
+  "incidentExceptionReporting": "Incident & Exception Reporting",
+  "incidentCategory": "Incident Category",
+  "severityLevel": "Severity Level",
+  "low": "Low",
+  "medium": "Medium",
+  "critical": "Critical",
+  "operationalNotesDetails": "Operational Notes / Details",
+  "provideConciseDetails": "Provide concise details about the issue...",
+  "photoEvidence": "Photo Evidence (1)",
+  "attachPhoto": "Attach Photo",
+  "escalateDirectlyToManager": "Escalate Directly to Manager",
+  "sendsUrgentPushAlert": "Sends urgent push alert to lot supervisor",
+  "submitIncidentReport": "SUBMIT INCIDENT REPORT",
+  "loggedIncidentTracker": "Logged Incident Tracker",
+  "loggedTime": "Logged: {time}",
+  "@loggedTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "escalatedToManager": "ESCALATED TO MANAGER",
+  "pleaseDescribeIncident": "Please describe the incident.",
+  "incidentLoggedEscalated": "Incident logged and escalated to Lot Manager.",
+  "vehicleDamage": "Vehicle Damage",
+  "reservedSpaceUnavailable": "Reserved Space Unavailable",
+  "customerDispute": "Customer Dispute",
+  "suspiciousActivity": "Suspicious Activity",
+  "barrierHardwareFailure": "Barrier Hardware Failure",
+  "notificationsGateAlerts": "Notifications & Gate Alerts"
+}

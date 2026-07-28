@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/vehicles/presentation/vehicles_screen.dart';
+import 'package:park_spot/core/theme/theme_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -11,9 +15,10 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final user = ref.watch(authControllerProvider).user;
+    final isDarkMode = ref.watch(themeProvider) == ThemeMode.dark;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: Text(AppLocalizations.of(context)!.profile)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -22,64 +27,85 @@ class ProfileScreen extends ConsumerWidget {
               CircleAvatar(
                 radius: 40,
                 backgroundColor: theme.primaryColor.withOpacity(0.2),
-                child: const Icon(LucideIcons.user, size: 40),
+                child: Icon(LucideIcons.user, size: 40),
               ),
               const SizedBox(width: 16),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(user?.name ?? 'Driver', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(user?.name ?? AppLocalizations.of(context)!.driver, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text('+1 (555) 012-3456', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
                 ],
               ),
               const Spacer(),
               IconButton(
-                icon: const Icon(LucideIcons.edit2, size: 20),
+                icon: Icon(LucideIcons.edit2, size: 20),
                 onPressed: () {},
-                tooltip: 'Edit Profile',
+                tooltip: AppLocalizations.of(context)!.editProfile,
               )
             ],
           ),
           const SizedBox(height: 32),
-          _buildSettingsSection('Account Settings', [
-            _buildSettingsTile(context, LucideIcons.creditCard, 'Payment Methods'),
-            _buildSettingsTile(context, LucideIcons.car, 'My Vehicles', onTap: () {
+          _buildSettingsSection(AppLocalizations.of(context)!.accountSettings, [
+            _buildSettingsTile(context, LucideIcons.creditCard, AppLocalizations.of(context)!.paymentMethods),
+            _buildSettingsTile(context, LucideIcons.car, AppLocalizations.of(context)!.myVehicles, onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const VehiclesScreen()));
             }),
-            _buildSettingsTile(context, LucideIcons.phoneCall, 'Emergency Contact', subtitle: 'Not set'),
+            _buildSettingsTile(context, LucideIcons.phoneCall, AppLocalizations.of(context)!.emergencyContact, subtitle: AppLocalizations.of(context)!.notSet),
           ]),
           const SizedBox(height: 24),
-          _buildSettingsSection('Preferences', [
-            _buildSettingsTile(context, LucideIcons.languages, 'Language', trailing: const Text('English')),
-            _buildSettingsTile(context, LucideIcons.bell, 'Notifications'),
-            _buildSettingsTile(context, LucideIcons.moon, 'Dark Mode', trailing: Switch(value: true, onChanged: (_) {})),
+          _buildSettingsSection(AppLocalizations.of(context)!.preferences, [
+            _buildSettingsTile(context, LucideIcons.languages, AppLocalizations.of(context)!.language, 
+              trailing: DropdownButton<String>(
+                value: ref.watch(localeProvider).languageCode,
+                underline: const SizedBox(),
+                items: [
+                  const DropdownMenuItem(value: 'en', child: Text('English')),
+                  DropdownMenuItem(value: 'am', child: Text('አማርኛ', style: GoogleFonts.notoSansEthiopic())),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    ref.read(localeProvider.notifier).setLocale(Locale(val));
+                  }
+                },
+              )),
+            _buildSettingsTile(context, LucideIcons.bell, AppLocalizations.of(context)!.notifications),
+            _buildSettingsTile(
+              context, 
+              LucideIcons.moon, 
+              AppLocalizations.of(context)!.darkMode, 
+              trailing: Switch(
+                value: isDarkMode, 
+                onChanged: (val) => ref.read(themeProvider.notifier).toggleTheme(val),
+              ),
+            ),
           ]),
           const SizedBox(height: 24),
-          _buildSettingsSection('Legal', [
-            _buildSettingsTile(context, LucideIcons.fileText, 'Terms of Service'),
-            _buildSettingsTile(context, LucideIcons.shield, 'Privacy Policy'),
+          _buildSettingsSection(AppLocalizations.of(context)!.legal, [
+            _buildSettingsTile(context, LucideIcons.fileText, AppLocalizations.of(context)!.termsOfService),
+            _buildSettingsTile(context, LucideIcons.shield, AppLocalizations.of(context)!.privacyPolicy),
           ]),
           const SizedBox(height: 24),
           TextButton(
             onPressed: () => ref.read(authControllerProvider.notifier).logout(),
             style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(vertical: 16)),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(LucideIcons.logOut, color: Colors.grey, size: 20),
-                SizedBox(width: 16),
-                Text('Log Out', style: TextStyle(color: Colors.grey, fontSize: 16)),
+                const Icon(LucideIcons.logOut, color: Colors.grey, size: 20),
+                const SizedBox(width: 16),
+                Text(AppLocalizations.of(context)!.logOut, style: const TextStyle(color: Colors.grey, fontSize: 16)),
               ],
             ),
           ),
           TextButton(
             onPressed: () {},
             style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(vertical: 16)),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(LucideIcons.trash2, color: Colors.red, size: 20),
-                SizedBox(width: 16),
-                Text('Delete Account', style: TextStyle(color: Colors.red, fontSize: 16)),
+                const Icon(LucideIcons.trash2, color: Colors.red, size: 20),
+                const SizedBox(width: 16),
+                Text(AppLocalizations.of(context)!.deleteAccount, style: const TextStyle(color: Colors.red, fontSize: 16)),
               ],
             ),
           )
@@ -92,7 +118,7 @@ class ProfileScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey)),
+        Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey)),
         const SizedBox(height: 8),
         ...children,
       ],
@@ -111,8 +137,8 @@ class ProfileScreen extends ConsumerWidget {
         child: Icon(icon, size: 20),
       ),
       title: Text(title),
-      subtitle: subtitle != null ? Text(subtitle, style: const TextStyle(fontSize: 12)) : null,
-      trailing: trailing ?? const Icon(LucideIcons.chevronRight, size: 20),
+      subtitle: subtitle != null ? Text(subtitle, style: TextStyle(fontSize: 12)) : null,
+      trailing: trailing ?? Icon(LucideIcons.chevronRight, size: 20),
       onTap: onTap ?? (trailing == null ? () {} : null),
     );
   }

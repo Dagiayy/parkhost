@@ -25,13 +25,13 @@ class FilterPill extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primary : theme.cardColor,
+          color: isSelected ? Theme.of(context).primaryColor : theme.cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? AppTheme.primary : theme.dividerColor.withOpacity(0.1),
+            color: isSelected ? Theme.of(context).primaryColor : theme.dividerColor.withOpacity(0.1),
           ),
           boxShadow: isSelected 
-              ? [BoxShadow(color: AppTheme.primary.withOpacity(0.3), blurRadius: 4, offset: const Offset(0, 2))]
+              ? [BoxShadow(color: Theme.of(context).primaryColor.withOpacity(0.3), blurRadius: 4, offset: const Offset(0, 2))]
               : null,
         ),
         child: Row(

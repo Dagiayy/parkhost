@@ -1,9 +1,12 @@
 import { z } from 'zod';
-import { Role } from '@prisma/client';
+import { Permission, Role } from '@prisma/client';
 
+// Deliberately no `password` field - the attendant's initial login code is generated
+// server-side (see lib/credentials.ts), never client-supplied. Deliberately no
+// `companyId` field either - always derived from the authenticated manager's own
+// session, never accepted from the request (see users.service.ts::createAttendant).
 export const createAttendantSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(255),
-  password: z.string().min(8).max(200),
   name: z.string().trim().min(1).max(100),
   phone: z.string().trim().min(1).max(30).optional(),
 });
@@ -23,3 +26,12 @@ export const updateUserRoleSchema = z.object({
 });
 
 export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>;
+
+// Full desired set, not a delta - updateUserPermissions below does a full replace
+// (mirrors setDefaultPermissions' delete-then-insert), so there's no separate
+// add/remove shape to model here.
+export const updateUserPermissionsSchema = z.object({
+  permissions: z.array(z.nativeEnum(Permission)),
+});
+
+export type UpdateUserPermissionsInput = z.infer<typeof updateUserPermissionsSchema>;

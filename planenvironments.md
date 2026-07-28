@@ -1,0 +1,22 @@
+# Environment Configs — Implementation Record
+
+## What was built
+
+Three environment templates in `backend/`: `.env.example` (local), `.env.staging.example`, `.env.production.example` — each a complete, filled-in config for that tier (not just a diff), so provisioning a new environment means copying one file and replacing the placeholders, not reverse-engineering what changed from local. `.gitignore` was updated (root and `backend/`) so `.env.*.example` templates are tracked even though every other `.env*` file is ignored.
+
+The three variables that actually make "environments" real, all enforced in `backend/src/config/env.ts` at startup (refuses to boot on misconfiguration, same pattern as the existing JWT-secret and storage guards):
+
+1. **`APP_ENV` (`local` / `staging` / `production`)** — new, deliberately separate from `NODE_ENV`. `NODE_ENV` picks runtime behavior (log verbosity, dev-tool availability) and staging should run `NODE_ENV=production` so it behaves like production. `APP_ENV` is the business/deployment tier — it's what gates live payment credentials and which storage bucket gets used. Conflating the two would make it impossible to have a production-like staging environment that's still safely non-production.
+2. **Object storage bucket** — `env.storageBucket` resolves to explicit `STORAGE_BUCKET` if set, otherwise auto-derives `parkspot-uploads-${APP_ENV}` (`config/env.ts`). Each template sets it explicitly for clarity (`parkspot-uploads-local` / `-staging` / `-production`), but the auto-derivation means an env file that forgets to set it still can't accidentally collide with another environment's bucket. Staging reuses the "cloud" (S3-compatible, e.g. MinIO) backend from the object-storage plan, production uses "s3" — the tier mapping already implied by that plan's three-backend design.
+3. **Payment provider mode** — new `PAYMENT_PROVIDER`/`PAYMENT_MODE`/`PAYMENT_API_KEY`/`PAYMENT_API_SECRET`/`PAYMENT_WEBHOOK_SECRET`. `env.ts` refuses to start with `PAYMENT_MODE=live` anywhere except `APP_ENV=production`, and refuses `APP_ENV=production` with `PAYMENT_PROVIDER=mock` — this is the literal, code-enforced version of "never point staging at a live mobile-money account," not just a documentation convention. Verified by actually booting the app against a staging config with `PAYMENT_MODE=live` forced in (fails) and a production config with `PAYMENT_PROVIDER=mock` (fails).
+
+## Payment provider: stub, same reasoning as storage/queues
+
+No payment gateway is integrated yet — no Payment model, no checkout flow, no Telebirr/Chapa/SantimPay SDK. Rather than leave the env vars pointing at nothing, added `backend/src/lib/payments/` mirroring the `lib/storage` and `lib/notify` pattern already established: a `PaymentProvider` interface (`charge`/`refund`) and one real implementation, `MockPaymentProvider`, which never makes a network call and always succeeds. `PAYMENT_PROVIDER` enum already includes `telebirr`/`chapa`/`santimpay` as placeholders; selecting one of those today throws at first use (`lib/payments/index.ts`) rather than silently falling back to mock — silently substituting mock would defeat the whole point of the production guard.
+
+The `refund-processing` job (from `planjobqueue.md`) now actually calls `getPaymentProvider().refund()` instead of pure no-op logging — real plumbing through the abstraction, even though there's no `Payment` row to persist the result against yet.
+
+## Not done
+
+- No separate `docker-compose.staging.yml` / `docker-compose.production.yml` — no hosting platform or orchestrator has been chosen yet, so inventing one would be speculative. `docker-compose.yml` stays the local dev stack; `backend`/`worker` services there are now explicitly tagged `APP_ENV: local`.
+- `env.ts` still loads a single `.env` via `dotenv.config()` with no path selection logic. Staging/production don't read `.env.staging`/`.env.production` directly — those `.example` files are templates for whoever provisions each real environment (copied to a `.env` there, or translated into whatever secrets-injection mechanism that platform uses), not something the app dynamically switches between at runtime. Building a `.env.$APP_ENV` auto-loader was considered and rejected: real deployments almost always inject env vars directly (platform env vars, K8s secrets, etc.) rather than shipping a checked-in dotenv file, so a loader would add bootstrapping complexity for a case that mostly doesn't happen in practice.

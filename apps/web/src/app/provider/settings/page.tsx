@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { Settings, User, Bell, Lock, Building, MapPin, Clock, Info, Wrench, AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { ActiveSessionsPanel } from '@/components/ActiveSessionsPanel';
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<'profile' | 'facility'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'facility' | 'security'>('profile');
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
@@ -49,15 +50,24 @@ export default function SettingsPage() {
               <Bell className="w-5 h-5 mr-3" />
               Notifications
             </button>
-            <button className="w-full flex items-center px-4 py-3 text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 font-medium rounded-xl transition-colors">
+            <button
+              onClick={() => setActiveTab('security')}
+              className={`w-full flex items-center px-4 py-3 font-semibold rounded-xl transition-colors ${
+                activeTab === 'security'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
+              }`}
+            >
               <Lock className="w-5 h-5 mr-3" />
               Security
             </button>
           </nav>
         </div>
-        
+
         <div className="flex-1 p-8">
-          {activeTab === 'profile' ? <ProfileSection /> : <FacilitySection />}
+          {activeTab === 'profile' && <ProfileSection />}
+          {activeTab === 'facility' && <FacilitySection />}
+          {activeTab === 'security' && <ActiveSessionsPanel />}
         </div>
       </div>
     </div>

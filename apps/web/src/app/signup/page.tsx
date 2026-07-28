@@ -6,7 +6,7 @@ import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 
-type SignupRole = 'DRIVER' | 'PROVIDER';
+type SignupRole = 'DRIVER' | 'COMPANY_ADMIN';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -33,11 +33,11 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       const user =
-        role === 'PROVIDER'
-          ? await signup({ role: 'PROVIDER', name, email, password, phone: phone || undefined, companyName })
+        role === 'COMPANY_ADMIN'
+          ? await signup({ role: 'COMPANY_ADMIN', name, email, password, phone: phone || undefined, companyName })
           : await signup({ role: 'DRIVER', name, email, password, phone: phone || undefined });
 
-      router.replace(user.role === 'PROVIDER' ? '/provider' : '/login');
+      router.replace(user.role === 'COMPANY_ADMIN' ? '/provider' : '/login');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -68,9 +68,9 @@ export default function SignupPage() {
           </button>
           <button
             type="button"
-            onClick={() => setRole('PROVIDER')}
+            onClick={() => setRole('COMPANY_ADMIN')}
             className={`flex-1 py-2 rounded-md text-sm font-semibold transition-colors ${
-              role === 'PROVIDER' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              role === 'COMPANY_ADMIN' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             I&apos;m a Parking Manager
@@ -101,7 +101,7 @@ export default function SignupPage() {
             />
           </div>
 
-          {role === 'PROVIDER' && (
+          {role === 'COMPANY_ADMIN' && (
             <div>
               <label htmlFor="companyName" className="block text-sm font-medium text-slate-700 mb-1">
                 Company name

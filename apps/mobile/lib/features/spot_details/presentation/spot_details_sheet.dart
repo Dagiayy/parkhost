@@ -130,14 +130,14 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                                 const SizedBox(height: 8),
                                 Row(
                                   children: [
-                                    const Icon(LucideIcons.star, size: 16, color: Colors.amber),
+                                    Icon(LucideIcons.star, size: 16, color: Colors.amber),
                                     const SizedBox(width: 4),
                                     Text(
                                       '${widget.spot.rating} (${widget.spot.reviewCount})',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                                     ),
                                     const SizedBox(width: 12),
-                                    const Icon(LucideIcons.mapPin, size: 16, color: AppTheme.secondary),
+                                    Icon(LucideIcons.mapPin, size: 16, color: Theme.of(context).colorScheme.secondary),
                                     const SizedBox(width: 4),
                                     Expanded(
                                       child: Text(
@@ -156,20 +156,20 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                             decoration: BoxDecoration(
-                              color: AppTheme.primary.withOpacity(0.1),
+                              color: Theme.of(context).primaryColor.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Column(
                               children: [
                                 Text(
                                   '\$${widget.spot.pricePerHour.toStringAsFixed(0)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 24,
                                     fontWeight: FontWeight.bold,
-                                    color: AppTheme.primary,
+                                    color: Theme.of(context).primaryColor,
                                   ),
                                 ),
-                                const Text('per hour', style: TextStyle(fontSize: 12, color: AppTheme.primary)),
+                                Text('per hour', style: TextStyle(fontSize: 12, color: Theme.of(context).primaryColor)),
                               ],
                             ),
                           ),
@@ -194,10 +194,10 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Reviews', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                          Text('Reviews', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                           TextButton(
                             onPressed: () {},
-                            child: const Text('See All'),
+                            child: Text('See All'),
                           ),
                         ],
                       ),
@@ -216,18 +216,18 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                               children: [
                                 CircleAvatar(
                                   radius: 16,
-                                  backgroundColor: AppTheme.primary.withOpacity(0.1),
-                                  child: const Text('JD', style: TextStyle(color: AppTheme.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                                  backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                                  child: Text('JD', style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 12, fontWeight: FontWeight.bold)),
                                 ),
                                 const SizedBox(width: 12),
-                                const Text('John Doe', style: TextStyle(fontWeight: FontWeight.bold)),
+                                Text('John Doe', style: TextStyle(fontWeight: FontWeight.bold)),
                                 const Spacer(),
-                                const Icon(LucideIcons.star, size: 14, color: Colors.amber),
-                                const Text(' 5.0', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                Icon(LucideIcons.star, size: 14, color: Colors.amber),
+                                Text(' 5.0', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                               ],
                             ),
                             const SizedBox(height: 12),
-                            const Text('Great parking spot, very secure and easy to find! Will book again.', style: TextStyle(fontSize: 14)),
+                            Text('Great parking spot, very secure and easy to find! Will book again.', style: TextStyle(fontSize: 14)),
                           ],
                         ),
                       ),
@@ -237,7 +237,7 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       const SizedBox(height: 24),
 
                       // Amenities
-                      const Text(
+                      Text(
                         'Amenities',
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
@@ -256,9 +256,9 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(_getIconForAmenity(amenity), size: 18, color: AppTheme.secondary),
+                                Icon(_getIconForAmenity(amenity), size: 18, color: Theme.of(context).colorScheme.secondary),
                                 const SizedBox(width: 8),
-                                Text(amenity, style: const TextStyle(fontWeight: FontWeight.w500)),
+                                Text(amenity, style: TextStyle(fontWeight: FontWeight.w500)),
                               ],
                             ),
                           );
@@ -266,27 +266,27 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       ),
                       
                       const SizedBox(height: 32),
-                      const Text('Entrance Instructions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Entrance Instructions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      const Text('Drive through the main gate on 5th Avenue and take the ramp down to level B2. The spot is marked with a blue sign.', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
+                      Text('Drive through the main gate on 5th Avenue and take the ramp down to level B2. The spot is marked with a blue sign.', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
                       
                       const SizedBox(height: 24),
-                      const Text('Security Features', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Security Features', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      const Row(
+                      Row(
                         children: [
-                          Icon(LucideIcons.video, size: 16, color: AppTheme.primary),
-                          SizedBox(width: 8),
-                          Text('24/7 CCTV Surveillance'),
-                          SizedBox(width: 16),
-                          Icon(LucideIcons.shield, size: 16, color: AppTheme.primary),
-                          SizedBox(width: 8),
-                          Text('Security Guard'),
+                          Icon(LucideIcons.video, size: 16, color: Theme.of(context).primaryColor),
+                          const SizedBox(width: 8),
+                          const Text('24/7 CCTV Surveillance'),
+                          const SizedBox(width: 16),
+                          Icon(LucideIcons.shield, size: 16, color: Theme.of(context).primaryColor),
+                          const SizedBox(width: 8),
+                          const Text('Security Guard'),
                         ],
                       ),
 
                       const SizedBox(height: 24),
-                      const Text('Accepted Vehicles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Accepted Vehicles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       const Row(
                         children: [
@@ -301,7 +301,7 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       ),
                       
                       const SizedBox(height: 24),
-                      const Text('Cancellation Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Cancellation Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -320,15 +320,15 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       ),
                       
                       const SizedBox(height: 24),
-                      const Text('Parking Rules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Parking Rules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      const Text('• No tailgating\n• Do not block adjacent spaces\n• Maximum speed limit 5mph', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
+                      Text('• No tailgating\n• Do not block adjacent spaces\n• Maximum speed limit 5mph', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
                       
                       const SizedBox(height: 32),
                       OutlinedButton.icon(
                         onPressed: () {},
-                        icon: const Icon(LucideIcons.helpCircle, size: 18),
-                        label: const Text('Contact Support'),
+                        icon: Icon(LucideIcons.helpCircle, size: 18),
+                        label: Text('Contact Support'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(double.infinity, 50),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -410,12 +410,12 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
             color: Theme.of(context).cardColor,
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 24, color: AppTheme.primary),
+          child: Icon(icon, size: 24, color: Theme.of(context).primaryColor),
         ),
         const SizedBox(height: 12),
         Text(
           value,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(

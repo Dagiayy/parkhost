@@ -1,0 +1,57 @@
+import { randomUUID } from 'crypto';
+
+// Separate prefixes (not separate buckets) so lifecycle/retention policies can differ
+// per category later while all five share one StorageProvider and one bucket today -
+// S3 lifecycle rules scope by prefix just as well as by bucket.
+export type UploadPrefix =
+  | 'entrance-photos'
+  | 'vehicle-photos'
+  | 'incident-photos'
+  | 'receipts'
+  | 'license-docs';
+
+// None of the five have a product reason to be publicly readable today, so all default
+// to signed-URL-only - license-docs is the one CLAUDE.md calls out explicitly as
+// non-negotiable, the rest just inherit the same default.
+export const SIGNED_URL_ONLY_PREFIXES: ReadonlySet<UploadPrefix> = new Set<UploadPrefix>([
+  'entrance-photos',
+  'vehicle-photos',
+  'incident-photos',
+  'receipts',
+  'license-docs',
+]);
+
+function safeIdSegment(value: string): string {
+  if (!/^[a-zA-Z0-9_-]+$/.test(value)) {
+    throw new Error(`Invalid storage key id segment: ${value}`);
+  }
+  return value;
+}
+
+function safeFilename(filename: string): string {
+  const cleaned = filename.replace(/[^a-zA-Z0-9_.-]/g, '_');
+  return cleaned.slice(-200) || 'file';
+}
+
+export function buildObjectKey(prefix: UploadPrefix, ownerId: string, filename: string): string {
+  return `${prefix}/${safeIdSegment(ownerId)}/${randomUUID()}-${safeFilename(filename)}`;
+}
+
+// facility == ParkingSpot in the current schema - there is no separate Facility model yet.
+export const entrancePhotoKey = (facilityId: string, filename: string) =>
+  buildObjectKey('entrance-photos', facilityId, filename);
+
+// Ready for use once a ParkingSession model exists (see planobjectstorage.md).
+export const vehiclePhotoKey = (sessionId: string, filename: string) =>
+  buildObjectKey('vehicle-photos', sessionId, filename);
+
+// Ready for use once an Incident model exists (see planobjectstorage.md).
+export const incidentPhotoKey = (incidentId: string, filename: string) =>
+  buildObjectKey('incident-photos', incidentId, filename);
+
+// Ready for use once a Payment model exists (see planobjectstorage.md).
+export const receiptKey = (paymentId: string, filename: string) =>
+  buildObjectKey('receipts', paymentId, filename);
+
+export const licenseDocKey = (companyId: string, filename: string) =>
+  buildObjectKey('license-docs', companyId, filename);

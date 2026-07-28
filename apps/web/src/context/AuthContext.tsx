@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import { apiFetch } from '@/lib/api';
 import { setAccessToken } from '@/lib/authToken';
 
-export type Role = 'SUPER_ADMIN' | 'PROVIDER' | 'ATTENDANT' | 'DRIVER';
+export type Role = 'SUPER_ADMIN' | 'COMPANY_ADMIN' | 'ONFIELD_ATTENDANT' | 'DRIVER';
 
 export interface AuthUser {
   id: string;
@@ -16,7 +16,7 @@ export interface AuthUser {
 
 export type SignupInput =
   | { role: 'DRIVER'; name: string; email: string; password: string; phone?: string }
-  | { role: 'PROVIDER'; name: string; email: string; password: string; phone?: string; companyName: string };
+  | { role: 'COMPANY_ADMIN'; name: string; email: string; password: string; phone?: string; companyName: string };
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -60,7 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = useCallback(async (input: SignupInput) => {
     const { role, ...body } = input;
-    const path = role === 'PROVIDER' ? '/auth/signup/provider' : '/auth/signup/driver';
+    // Backend API path stays /auth/signup/provider - only the role identifier changed.
+    const path = role === 'COMPANY_ADMIN' ? '/auth/signup/provider' : '/auth/signup/driver';
     const data = await apiFetch<{ accessToken: string; user: AuthUser }>(path, {
       method: 'POST',
       body: JSON.stringify(body),

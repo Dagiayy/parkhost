@@ -1,9 +1,18 @@
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { Request } from 'express';
-import { Role } from '@prisma/client';
+import { CompanyStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { recordAudit } from '../../lib/audit';
+import { AuditLogger } from '../../lib/audit';
+import { setDefaultPermissions } from '../../lib/permissions';
 import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
+import {
+  continueDeviceSession,
+  getDeviceInfo,
+  revokeAllDeviceSessionsForUser,
+  revokeDeviceSessionByLink,
+  startDeviceSession,
+} from './deviceSession.service';
 import { DriverSignupInput, ProviderSignupInput } from './auth.schemas';
 
 export class AuthError extends Error {
@@ -24,24 +33,42 @@ export async function login(email: string, password: string, req: Request) {
   const passwordMatches = await bcrypt.compare(password, passwordHash);
 
   if (!user || !passwordMatches || !user.isActive) {
-    await recordAudit({ userId: user?.id, action: 'auth.login', success: false, req, metadata: { email } });
+    await AuditLogger.record({
+      actor: user ? { id: user.id, role: user.role } : null,
+      action: 'auth.login_failed',
+      success: false,
+      entityType: 'User',
+      entityId: user?.id,
+      metadata: { email },
+      req,
+    });
     throw new AuthError(GENERIC_LOGIN_FAILURE, 401);
   }
 
   const accessToken = signAccessToken(user);
   const { token: refreshToken, hash } = generateRefreshToken();
+  const expiresAt = refreshTokenExpiry();
+  const deviceSessionId = await startDeviceSession(prisma, user.id, getDeviceInfo(req), expiresAt, req);
 
   await prisma.refreshToken.create({
     data: {
       userId: user.id,
       tokenHash: hash,
-      expiresAt: refreshTokenExpiry(),
+      expiresAt,
       userAgent: req.get('user-agent') ?? undefined,
       ip: req.ip,
+      deviceSessionId,
     },
   });
 
-  await recordAudit({ userId: user.id, action: 'auth.login', success: true, req });
+  await AuditLogger.record({
+    actor: { id: user.id, role: user.role },
+    action: 'auth.login',
+    entityType: 'User',
+    entityId: user.id,
+    companyId: user.companyId,
+    req,
+  });
 
   return {
     accessToken,
@@ -58,14 +85,23 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
     // Reusing an already-rotated or unknown token is a strong signal of token theft.
     if (existing?.revokedAt) {
       await revokeAllTokensForUser(existing.userId);
-      await recordAudit({ userId: existing.userId, action: 'auth.refresh_reuse_detected', success: false, req });
+      await AuditLogger.record({
+        actor: { id: existing.userId, role: existing.user.role },
+        action: 'auth.refresh_reuse_detected',
+        success: false,
+        entityType: 'User',
+        entityId: existing.userId,
+        companyId: existing.user.companyId,
+        req,
+      });
     } else {
-      await recordAudit({ action: 'auth.refresh', success: false, req });
+      await AuditLogger.record({ actor: null, action: 'auth.refresh_failed', success: false, req });
     }
     throw new AuthError('Invalid or expired refresh token', 401);
   }
 
   const { token: newRefreshToken, hash: newHash } = generateRefreshToken();
+  const newExpiresAt = refreshTokenExpiry();
 
   await prisma.$transaction([
     prisma.refreshToken.update({
@@ -76,15 +112,28 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
       data: {
         userId: existing.userId,
         tokenHash: newHash,
-        expiresAt: refreshTokenExpiry(),
+        expiresAt: newExpiresAt,
         userAgent: req.get('user-agent') ?? undefined,
         ip: req.ip,
+        deviceSessionId: existing.deviceSessionId,
       },
     }),
   ]);
+  // Silent refresh, not a fresh login - only tokenIssuedAt/tokenExpiresAt move, never
+  // lastLoginAt. No-op for tokens issued before this migration (deviceSessionId is null).
+  if (existing.deviceSessionId) {
+    await continueDeviceSession(prisma, existing.deviceSessionId, newExpiresAt);
+  }
 
   const accessToken = signAccessToken(existing.user);
-  await recordAudit({ userId: existing.userId, action: 'auth.refresh', success: true, req });
+  await AuditLogger.record({
+    actor: { id: existing.userId, role: existing.user.role },
+    action: 'auth.refresh',
+    entityType: 'User',
+    entityId: existing.userId,
+    companyId: existing.user.companyId,
+    req,
+  });
 
   return {
     accessToken,
@@ -102,18 +151,28 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
 export async function logout(presentedToken: string | undefined, req: Request) {
   if (!presentedToken) return;
   const hash = hashRefreshToken(presentedToken);
-  const existing = await prisma.refreshToken.findUnique({ where: { tokenHash: hash } });
+  const existing = await prisma.refreshToken.findUnique({ where: { tokenHash: hash }, include: { user: true } });
   if (existing && !existing.revokedAt) {
     await prisma.refreshToken.update({ where: { id: existing.id }, data: { revokedAt: new Date() } });
-    await recordAudit({ userId: existing.userId, action: 'auth.logout', success: true, req });
+    await revokeDeviceSessionByLink(prisma, existing.deviceSessionId);
+    await AuditLogger.record({
+      actor: { id: existing.userId, role: existing.user.role },
+      action: 'auth.logout',
+      entityType: 'User',
+      entityId: existing.userId,
+      companyId: existing.user.companyId,
+      req,
+    });
   }
 }
 
+/** Used for both account deactivation and the standalone revoke-sessions endpoints - device sessions always move with the tokens, never independently. */
 export async function revokeAllTokensForUser(userId: string) {
   await prisma.refreshToken.updateMany({
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+  await revokeAllDeviceSessionsForUser(prisma, userId);
 }
 
 async function assertEmailAvailable(email: string) {
@@ -129,14 +188,17 @@ async function issueSession(
 ) {
   const accessToken = signAccessToken(user);
   const { token: refreshToken, hash } = generateRefreshToken();
+  const expiresAt = refreshTokenExpiry();
+  const deviceSessionId = await startDeviceSession(prisma, user.id, getDeviceInfo(req), expiresAt, req);
 
   await prisma.refreshToken.create({
     data: {
       userId: user.id,
       tokenHash: hash,
-      expiresAt: refreshTokenExpiry(),
+      expiresAt,
       userAgent: req.get('user-agent') ?? undefined,
       ip: req.ip,
+      deviceSessionId,
     },
   });
 
@@ -160,15 +222,31 @@ export async function signupDriver(data: DriverSignupInput, req: Request) {
       role: Role.DRIVER,
     },
   });
+  await setDefaultPermissions(prisma, user.id, Role.DRIVER);
 
   const session = await issueSession(user, req);
-  await recordAudit({ userId: user.id, action: 'auth.signup.driver', success: true, req });
+  await AuditLogger.record({
+    actor: { id: user.id, role: user.role },
+    action: 'auth.signup.driver',
+    entityType: 'User',
+    entityId: user.id,
+    afterState: { email: user.email, role: user.role },
+    req,
+  });
   return session;
 }
 
 export async function signupProvider(data: ProviderSignupInput, req: Request) {
   await assertEmailAvailable(data.email);
   const passwordHash = await bcrypt.hash(data.password, PASSWORD_HASH_ROUNDS);
+
+  // COMPANY_ADMIN and its owned Company are a circular reference (User.companyId ->
+  // Company.id, Company.ownerId -> User.id) and User_role_companyId_check means the User
+  // row can never legally exist with role=COMPANY_ADMIN and companyId=NULL, not even
+  // momentarily - so companyId is generated up front and set on the very first insert,
+  // relying on User.companyId's FK being DEFERRABLE INITIALLY DEFERRED (see migration
+  // 20260726091500) to tolerate the Company row not existing yet until COMMIT.
+  const companyId = randomUUID();
 
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
@@ -177,21 +255,28 @@ export async function signupProvider(data: ProviderSignupInput, req: Request) {
         passwordHash,
         name: data.name,
         phone: data.phone,
-        role: Role.PROVIDER,
+        role: Role.COMPANY_ADMIN,
+        companyId,
       },
     });
 
-    const company = await tx.company.create({
-      data: { name: data.companyName, ownerId: created.id },
+    await tx.company.create({
+      data: { id: companyId, name: data.companyName, ownerId: created.id, status: CompanyStatus.PENDING },
     });
+    await setDefaultPermissions(tx, created.id, Role.COMPANY_ADMIN);
 
-    return tx.user.update({
-      where: { id: created.id },
-      data: { companyId: company.id },
-    });
+    return created;
   });
 
   const session = await issueSession(user, req);
-  await recordAudit({ userId: user.id, action: 'auth.signup.provider', success: true, req });
+  await AuditLogger.record({
+    actor: { id: user.id, role: user.role },
+    action: 'auth.signup.provider',
+    entityType: 'User',
+    entityId: user.id,
+    companyId: user.companyId,
+    afterState: { email: user.email, role: user.role, companyId: user.companyId },
+    req,
+  });
   return session;
 }

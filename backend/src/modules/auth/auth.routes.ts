@@ -1,33 +1,60 @@
 import { Router } from 'express';
+import { Role } from '@prisma/client';
 import {
+  listSessionsHandler,
   loginHandler,
   logoutHandler,
   meHandler,
   refreshHandler,
+  revokeSessionHandler,
   signupDriverHandler,
   signupProviderHandler,
+  verifyPinHandler,
 } from './auth.controller';
-import { driverSignupSchema, loginSchema, providerSignupSchema } from './auth.schemas';
+import { driverSignupSchema, loginSchema, providerSignupSchema, verifyPinSchema } from './auth.schemas';
 import { validateBody } from '../../middleware/validate';
-import { requireAuth } from '../../middleware/auth';
-import { authRateLimiter } from '../../middleware/rateLimit';
+import { requireAuth, requireRole } from '../../middleware/auth';
+import { authRateLimiter, pinRateLimiter } from '../../middleware/rateLimit';
+import { idempotent } from '../../middleware/idempotency';
 import { asyncHandler } from '../../lib/asyncHandler';
 
 export const authRouter = Router();
 
 authRouter.post('/login', authRateLimiter, validateBody(loginSchema), asyncHandler(loginHandler));
+// Idempotency-Key matters here specifically: without it, a client that retries after a
+// dropped response gets a confusing 409 "email already exists" on its own successful
+// signup instead of a replay of the original 201 + session.
 authRouter.post(
   '/signup/driver',
   authRateLimiter,
+  idempotent(),
   validateBody(driverSignupSchema),
   asyncHandler(signupDriverHandler),
 );
 authRouter.post(
   '/signup/provider',
   authRateLimiter,
+  idempotent(),
   validateBody(providerSignupSchema),
   asyncHandler(signupProviderHandler),
 );
 authRouter.post('/refresh', authRateLimiter, asyncHandler(refreshHandler));
 authRouter.post('/logout', asyncHandler(logoutHandler));
 authRouter.get('/me', requireAuth, asyncHandler(meHandler));
+
+// Self-service device/session management ("security settings") - scoped to the
+// caller's own sessions only, no admin permission needed.
+authRouter.get('/sessions', requireAuth, asyncHandler(listSessionsHandler));
+authRouter.delete('/sessions/:id', requireAuth, idempotent(), asyncHandler(revokeSessionHandler));
+
+// Shift-start PIN confirmation - requireAuth runs first, so this is never a way to
+// obtain a session, only to confirm one that already exists (see pin.service.ts).
+// ONFIELD_ATTENDANT only: no other role has a pinHash to check against.
+authRouter.post(
+  '/pin/verify',
+  requireAuth,
+  requireRole(Role.ONFIELD_ATTENDANT),
+  pinRateLimiter,
+  validateBody(verifyPinSchema),
+  asyncHandler(verifyPinHandler),
+);

@@ -21,10 +21,10 @@ class ReceiptScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Digital Receipt'),
+        title: Text('Digital Receipt'),
         actions: [
           IconButton(
-            icon: const Icon(LucideIcons.share),
+            icon: Icon(LucideIcons.share),
             onPressed: () {},
           )
         ],
@@ -43,11 +43,11 @@ class ReceiptScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(LucideIcons.checkCircle, color: Colors.green, size: 48),
+                  Icon(LucideIcons.checkCircle, color: Colors.green, size: 48),
                   const SizedBox(height: 16),
-                  const Text('Payment Successful', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text('Payment Successful', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  Text(date, textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey)),
+                  Text(date, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
                   
                   const SizedBox(height: 32),
                   const Divider(),
@@ -74,8 +74,8 @@ class ReceiptScreen extends StatelessWidget {
             const SizedBox(height: 32),
             OutlinedButton.icon(
               onPressed: () {},
-              icon: const Icon(LucideIcons.download),
-              label: const Text('Download PDF Receipt'),
+              icon: Icon(LucideIcons.download),
+              label: Text('Download PDF Receipt'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -84,7 +84,7 @@ class ReceiptScreen extends StatelessWidget {
             const SizedBox(height: 16),
             TextButton(
               onPressed: () {},
-              child: const Text('Request a Refund', style: TextStyle(color: Colors.red)),
+              child: Text('Request a Refund', style: TextStyle(color: Colors.red)),
             )
           ],
         ),
