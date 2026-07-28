@@ -21,6 +21,11 @@ describe('Booking State Machine', () => {
     expect(() => validateBookingStatusTransition(BookingStatus.EXPIRED, BookingStatus.CONFIRMED)).toThrow('Invalid booking status transition');
     expect(() => validateBookingStatusTransition(BookingStatus.REFUNDED, BookingStatus.CONFIRMED)).toThrow('Invalid booking status transition');
   });
+
+  it('rejects a same-status "transition" as a conflict, not a silent no-op ("unused" - a duplicate check-in/confirm must fail cleanly, not fall through to a downstream crash)', () => {
+    expect(() => validateBookingStatusTransition(BookingStatus.CHECKED_IN, BookingStatus.CHECKED_IN)).toThrow('already CHECKED_IN');
+    expect(() => validateBookingStatusTransition(BookingStatus.CONFIRMED, BookingStatus.CONFIRMED)).toThrow('already CONFIRMED');
+  });
 });
 
 describe('Booking Schemas Validation', () => {

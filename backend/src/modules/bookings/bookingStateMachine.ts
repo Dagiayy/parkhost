@@ -32,8 +32,20 @@ export function validateBookingStatusTransition(
   currentStatus: BookingStatus,
   newStatus: BookingStatus,
 ): void {
+  // A same-status call is not a no-op - every caller (confirmBooking, checkInBooking,
+  // checkOutBooking, cancelBooking, ...) represents an actual state change being
+  // attempted, so "already there" is a conflict to reject (409: "unused" per the Phase 7
+  // spec - a booking that's already CHECKED_IN must not silently re-check-in on a
+  // duplicate scan), not a silent success. Letting this fall through used to mean a
+  // duplicate check-in request passed this guard and only failed later, on the
+  // ParkingSession.bookingId unique constraint, as a raw unhandled 500 - and worse, a
+  // duplicate confirm-payment request would have silently re-charged and regenerated a
+  // fresh QR/numeric code pair, invalidating the ones already issued to the driver.
   if (currentStatus === newStatus) {
-    return;
+    throw new AppError(
+      `This booking is already ${currentStatus} - it cannot be transitioned to ${newStatus} again`,
+      409,
+    );
   }
 
   const allowed = ALLOWED_TRANSITIONS[currentStatus] || [];
