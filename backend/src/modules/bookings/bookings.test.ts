@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BookingStatus, BookingType } from '@prisma/client';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { createBookingSchema, lookupBookingQuerySchema, moveBookingSchema } from './bookings.schemas';
+import { createBookingSchema, confirmBookingSchema, lookupBookingQuerySchema, moveBookingSchema } from './bookings.schemas';
 
 describe('Booking State Machine', () => {
   it('allows valid state transitions', () => {
@@ -81,5 +81,16 @@ describe('moveBookingSchema', () => {
 
   it('rejects a missing reason', () => {
     expect(moveBookingSchema.safeParse({ newFacilityId: '123e4567-e89b-12d3-a456-426614174001' }).success).toBe(false);
+  });
+});
+
+describe('confirmBookingSchema', () => {
+  it('accepts MOBILE_MONEY and BANK', () => {
+    expect(confirmBookingSchema.safeParse({ paymentMethod: 'MOBILE_MONEY' }).success).toBe(true);
+    expect(confirmBookingSchema.safeParse({ paymentMethod: 'BANK' }).success).toBe(true);
+  });
+
+  it('rejects CASH - a driver has no one to hand cash to through the app', () => {
+    expect(confirmBookingSchema.safeParse({ paymentMethod: 'CASH' }).success).toBe(false);
   });
 });

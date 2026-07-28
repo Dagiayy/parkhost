@@ -7,7 +7,7 @@ import { assertCompanyScope } from '../facilities/facilities.service';
 import { occupyWalkin, releaseWalkin } from '../capacity/capacity.service';
 import { checkInBooking, checkOutBooking, lookupBookingByCode } from '../bookings/bookings.service';
 import { getFacilityPriceQuote } from '../pricing/pricing.service';
-import { getPaymentProvider } from '../../lib/payments';
+import { processPayment } from '../payments/payments.service';
 import { CheckInByCodeInput, CheckInByPlateInput, CheckOutSessionInput, WalkInRegistrationInput } from './sessions.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
@@ -186,17 +186,17 @@ export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput
 
 /**
  * Check-out: calculates duration/overstay via the Phase 5 pricing service, confirms
- * payment (Phase 8 stand-in - mock provider, same as everywhere else this codebase
- * charges something today), closes the session, releases capacity, and (for a
- * reservation) transitions the booking to COMPLETED.
+ * payment through payments.service.ts::processPayment (Phase 8's real ledger - every
+ * charge attempt persists a Payment row, gateway or cash), closes the session, releases
+ * capacity, and (for a reservation) transitions the booking to COMPLETED.
  *
  * Booking-linked sessions delegate the whole booking-side of this to
- * bookings.service.ts::checkOutBooking (state machine, overstay pricing, overstay
- * payment, and releaseSpace all live there, unchanged) - this function only closes the
- * ParkingSession row afterward. A walk-in has no Booking to delegate to, so it prices
- * its *entire* stay through the same getFacilityPriceQuote() Phase 5 built specifically
- * so "booking, walk-in, and overstay calculations will all call it," charges that
- * amount, and releases walk-in (not reservable) capacity.
+ * bookings.service.ts::checkOutBooking (state machine, overstay pricing/payment, and
+ * releaseSpace all live there, unchanged) - this function only closes the ParkingSession
+ * row afterward. A walk-in has no Booking to delegate to, so it prices its *entire* stay
+ * through the same getFacilityPriceQuote() Phase 5 built specifically so "booking,
+ * walk-in, and overstay calculations will all call it," charges that amount via the same
+ * processPayment used everywhere else, and releases walk-in (not reservable) capacity.
  */
 export async function checkOutSession(sessionId: string, actor: Actor, data: CheckOutSessionInput, req?: Request) {
   const session = await prisma.parkingSession.findUnique({
@@ -217,20 +217,21 @@ export async function checkOutSession(sessionId: string, actor: Actor, data: Che
   let charge: number;
 
   if (session.bookingId) {
-    const result = await checkOutBooking(session.bookingId, actor, req);
+    const result = await checkOutBooking(session.bookingId, actor, data.paymentMethod, req);
     durationMinutes = Math.round((Date.now() - session.entryTime.getTime()) / 60000);
     charge = result.overstayCharge;
   } else {
     const now = new Date();
     const quote = await getFacilityPriceQuote(session.facilityId, session.entryTime, now);
     if (quote.subtotal > 0) {
-      const paymentResult = await getPaymentProvider().charge({
-        amount: quote.subtotal,
-        currency: 'ETB',
-        reference: `${sessionId}:walkin`,
-        description: `Walk-in parking charge - session ${sessionId}`,
-      });
-      if (paymentResult.status !== 'succeeded') {
+      if (!data.paymentMethod) {
+        throw new AppError('paymentMethod is required to check out - there is an outstanding charge', 400);
+      }
+      const payment = await processPayment(
+        { sessionId: session.id, method: data.paymentMethod, amount: quote.subtotal, actor, description: `Walk-in parking charge - session ${sessionId}` },
+        req,
+      );
+      if (payment.status !== 'SUCCESSFUL') {
         throw new AppError('Walk-in payment was not successful', 402);
       }
     }

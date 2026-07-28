@@ -102,6 +102,17 @@ export const AUDIT_ACTIONS = [
   // "space" has in the current flat-capacity-pool data model (Phase 2's zone/floor/
   // individual-space breakdown is still deferred) - see bookings.service.ts::moveBookingFacility.
   'booking.space_move',
+  // Phase 8: the payment ledger. 'payment.initiate' fires when a MOBILE_MONEY/BANK
+  // charge is first created (status PENDING, before the gateway call) - a row exists
+  // even if the gateway call itself throws, so a failed attempt is never silently lost.
+  // 'payment.succeed'/'payment.fail' cover both the synchronous mock-provider path and
+  // the async webhook settling a previously-PENDING payment. 'payment.cash_record' is
+  // distinct because it never touches a gateway at all (Phase 7 spec: "no external
+  // gateway call").
+  'payment.initiate',
+  'payment.succeed',
+  'payment.fail',
+  'payment.cash_record',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -115,6 +126,7 @@ export const AUDIT_ENTITY_TYPES = [
   'PriceChangeRequest',
   'Booking',
   'ParkingSession',
+  'Payment',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

@@ -134,6 +134,7 @@ model User {
   bookings                    Booking[]            @relation("DriverBookings")
   bookingsCreatedOnBehalf     Booking[]            @relation("BookingCreatedBy")
   attendantSessions           ParkingSession[]     @relation("AttendantSessions")
+  paymentsRecorded            Payment[]            @relation("PaymentRecordedBy")
 
   @@index([role])
   @@index([companyId])
@@ -491,7 +492,8 @@ model Booking {
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 
-  session ParkingSession?
+  session  ParkingSession?
+  payments Payment[]
 
   @@index([driverId, status])
   @@index([facilityId, startTime, endTime])
@@ -547,7 +549,63 @@ model ParkingSession {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
+  payments Payment[]
+
   @@index([facilityId, status])
   @@index([plateNumber])
   @@index([attendantId])
+}
+
+enum PaymentMethod {
+  MOBILE_MONEY
+  BANK
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESSFUL
+  FAILED
+}
+
+// Phase 8: the payment ledger booking confirmation and checkout attach to, replacing the
+// earlier Phase 6/7 pattern of calling the payment provider and only ever recording the
+// outcome in an audit-log metadata blob - every charge attempt, gateway or cash, now
+// leaves a real row. bookingId/sessionId are both nullable (a walk-in has no Booking; a
+// booking-linked charge before check-in has no ParkingSession yet) but never both null -
+// see the Payment_linked_to_something_check constraint (raw SQL migration, same
+// DB-enforced-invariant pattern as User_role_companyId_check - no cross-column @@check
+// DSL in this Prisma version).
+model Payment {
+  id        String  @id @default(uuid())
+  bookingId String?
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  sessionId String?
+  session   ParkingSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  method   PaymentMethod
+  amount   Decimal       @db.Decimal(10, 2)
+  currency String        @default("ETB")
+  status   PaymentStatus @default(PENDING)
+
+  // Set once the gateway (or its async webhook) reports one - null for CASH, which never
+  // calls an external provider at all, and null for a MOBILE_MONEY/BANK charge that
+  // hasn't gotten a reference back yet.
+  providerReference String?
+  failureReason     String?
+
+  // Only ever set for method=CASH - the attendant who physically collected it, ties into
+  // shift reconciliation (Phase 7 extension). A gateway-confirmed payment has no human
+  // "recorder."
+  recordedById String?
+  recordedBy   User?   @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId])
+  @@index([sessionId])
+  @@index([status])
+  @@index([recordedById])
+  @@index([providerReference])
 }

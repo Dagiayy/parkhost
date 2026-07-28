@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BookingType } from '@prisma/client';
+import { BookingType, PaymentMethod } from '@prisma/client';
 
 export const createBookingSchema = z
   .object({
@@ -33,6 +33,18 @@ export const createBookingOnBehalfSchema = createBookingSchema.and(
 );
 
 export type CreateBookingOnBehalfDto = z.infer<typeof createBookingOnBehalfSchema>;
+
+// Driver-initiated payment resolution - CASH is deliberately excluded (see
+// payments.service.ts::processPayment, which rejects it from a DRIVER actor anyway) since
+// there's no attendant physically present to have collected it through the driver's own
+// app confirmation.
+export const confirmBookingSchema = z.object({
+  paymentMethod: z.nativeEnum(PaymentMethod).refine((method) => method !== PaymentMethod.CASH, {
+    message: 'CASH is not a valid payment method for driver-initiated confirmation',
+  }),
+});
+
+export type ConfirmBookingDto = z.infer<typeof confirmBookingSchema>;
 
 export const cancelBookingSchema = z.object({
   cancellationReason: z.string().max(500).optional(),

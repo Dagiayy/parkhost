@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PaymentMethod } from '@prisma/client';
 
 // Shared across all three "open a session" request shapes below - entryPhoto mirrors
 // Facility.entrancePhotos' existing convention (a client-supplied URL string, not a
@@ -45,6 +46,11 @@ export const checkOutSessionSchema = z.object({
   // hand-back that wasn't in the entry note) - omit to leave whatever was captured at
   // check-in/walk-in untouched.
   damageNotes: z.string().max(1000).optional(),
+  // Optional here (a booking-linked checkout with no overstay has nothing to charge) -
+  // required by the service layer once it knows there's actually an amount owed. CASH is
+  // allowed (unlike confirmBookingSchema) since the attendant checking someone out is
+  // exactly who could be collecting cash at the gate.
+  paymentMethod: z.nativeEnum(PaymentMethod).optional(),
 });
 
 export type CheckOutSessionInput = z.infer<typeof checkOutSessionSchema>;

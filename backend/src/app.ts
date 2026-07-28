@@ -19,6 +19,7 @@ import { driversRouter } from './modules/drivers/drivers.routes';
 import { vehiclesRouter } from './modules/vehicles/vehicles.routes';
 import { bookingsRouter } from './modules/bookings/bookings.routes';
 import { sessionsRouter } from './modules/sessions/sessions.routes';
+import { paymentsRouter } from './modules/payments/payments.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/api', vehiclesRouter);
   app.use('/api', bookingsRouter);
   app.use('/api', sessionsRouter);
+  app.use('/api', paymentsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

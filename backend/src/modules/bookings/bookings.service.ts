@@ -1,12 +1,12 @@
 import { Request } from 'express';
-import { Role, BookingStatus, BookingType, Prisma } from '@prisma/client';
+import { Role, BookingStatus, BookingType, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { reserveSpace, releaseSpace } from '../capacity/capacity.service';
 import { getFacilityPriceQuote, getCancellationFee, calculateOverstayCharge } from '../pricing/pricing.service';
 import { assertCompanyScope } from '../facilities/facilities.service';
-import { getPaymentProvider } from '../../lib/payments';
+import { processPayment } from '../payments/payments.service';
 import { validateBookingStatusTransition } from './bookingStateMachine';
 import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto, MoveBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
@@ -241,11 +241,12 @@ async function createBookingRowWithRetry(input: CreateBookingRowInput) {
 
 /**
  * Payment resolution (CLAUDE.md's Driver Journey rule: never Confirmed without it) -
- * goes through lib/payments' provider abstraction like every other charge in this
- * codebase, even though only the mock implementation exists today. A real gateway swap
- * later is a provider-factory change, not a rewrite of this function.
+ * goes through payments.service.ts::processPayment, which is Phase 8's real ledger
+ * (every attempt persists a Payment row) sitting on top of the same lib/payments
+ * provider abstraction this always used. A real gateway swap is still a provider-factory
+ * change, not a rewrite of this function.
  */
-export async function confirmBooking(bookingId: string, actor: Actor, req?: Request) {
+export async function confirmBooking(bookingId: string, actor: Actor, paymentMethod: PaymentMethod, req?: Request) {
   const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
   if (!booking) {
     throw new AppError('Booking not found', 404);
@@ -254,14 +255,36 @@ export async function confirmBooking(bookingId: string, actor: Actor, req?: Requ
   assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN]);
   validateBookingStatusTransition(booking.status, BookingStatus.CONFIRMED);
 
-  const charge = await getPaymentProvider().charge({
-    amount: Number(booking.total),
-    currency: 'ETB',
-    reference: booking.id,
-    description: `Booking ${booking.bookingNumber}`,
-  });
-  if (charge.status !== 'succeeded') {
+  const payment = await processPayment(
+    { bookingId: booking.id, method: paymentMethod, amount: Number(booking.total), actor, description: `Booking ${booking.bookingNumber}` },
+    req,
+  );
+
+  if (payment.status === PaymentStatus.FAILED) {
     throw new AppError('Payment was not successful', 402);
+  }
+  if (payment.status === PaymentStatus.PENDING) {
+    // A real async gateway hasn't settled yet - the booking stays PENDING_PAYMENT.
+    // payments.controller.ts::paymentWebhookHandler calls finalizeBookingConfirmationIfPending
+    // once the payment actually succeeds. The mock provider always resolves synchronously,
+    // so this branch is unreached until a real gateway is wired in.
+    return booking;
+  }
+
+  return finalizeBookingConfirmationIfPending(bookingId, actor, req);
+}
+
+/**
+ * The part of "confirm a booking" that only makes sense once payment has actually
+ * succeeded - shared by the synchronous path above and the async webhook path (a real
+ * gateway's PENDING settling later). Safe to call speculatively: no-ops if the booking
+ * isn't still PENDING_PAYMENT (already confirmed, expired, cancelled, ...), so neither
+ * caller needs to re-check status first.
+ */
+export async function finalizeBookingConfirmationIfPending(bookingId: string, actor: Actor | null, req?: Request) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
+  if (!booking || booking.status !== BookingStatus.PENDING_PAYMENT) {
+    return booking;
   }
 
   // "Generate QR code + numeric fallback code on confirmation" - this is that moment,
@@ -279,7 +302,6 @@ export async function confirmBooking(bookingId: string, actor: Actor, req?: Requ
     companyId: booking.facility.companyId,
     beforeState: { status: booking.status },
     afterState: { status: updated.status },
-    metadata: { paymentReference: charge.providerReference },
     req,
   });
 
@@ -349,7 +371,7 @@ export async function checkInBooking(bookingId: string, actor: Actor, req?: Requ
   return updated;
 }
 
-export async function checkOutBooking(bookingId: string, actor: Actor, req?: Request) {
+export async function checkOutBooking(bookingId: string, actor: Actor, paymentMethod: PaymentMethod | undefined, req?: Request) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { ...facilityScopeInclude, facility: { include: { pricing: true } } },
@@ -368,19 +390,23 @@ export async function checkOutBooking(bookingId: string, actor: Actor, req?: Req
       ? calculateOverstayCharge({ overstayChargePerHour: Number(booking.facility.pricing.overstayChargePerHour) }, overstayMinutes)
       : 0;
 
-  // "Confirm payment (Phase 8)" - a real gateway isn't integrated yet, so this goes
-  // through the same mock provider confirmBooking already uses; only called when there's
-  // actually an outstanding overstay balance (the base fare was already paid at
-  // confirmation). Gates the checkout exactly like confirmBooking gates CONFIRMED: no
-  // checkout without payment resolving first.
+  // "Confirm payment (Phase 8)" - only called when there's actually an outstanding
+  // overstay balance (the base fare was already paid at confirmation). Gates the
+  // checkout exactly like confirmBooking gates CONFIRMED: no checkout without payment
+  // resolving first. Unlike confirmBooking, this doesn't support an async-PENDING
+  // outcome - a real gateway returning 'pending' here would need the checkout held open
+  // and finished via webhook the way booking confirmation is, which isn't built out (the
+  // mock provider never returns 'pending', so this is a real but currently-unreached gap,
+  // not a silent one).
   if (overstayCharge > 0) {
-    const charge = await getPaymentProvider().charge({
-      amount: overstayCharge,
-      currency: 'ETB',
-      reference: `${bookingId}:overstay`,
-      description: `Overstay charge - booking ${booking.bookingNumber}`,
-    });
-    if (charge.status !== 'succeeded') {
+    if (!paymentMethod) {
+      throw new AppError('paymentMethod is required to check out - there is an outstanding overstay charge', 400);
+    }
+    const payment = await processPayment(
+      { bookingId: booking.id, method: paymentMethod, amount: overstayCharge, actor, description: `Overstay charge - booking ${booking.bookingNumber}` },
+      req,
+    );
+    if (payment.status !== PaymentStatus.SUCCESSFUL) {
       throw new AppError('Overstay payment was not successful', 402);
     }
   }

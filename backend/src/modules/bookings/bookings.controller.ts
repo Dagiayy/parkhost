@@ -16,6 +16,7 @@ import {
 import {
   createBookingSchema,
   createBookingOnBehalfSchema,
+  confirmBookingSchema,
   cancelBookingSchema,
   adminOverrideBookingSchema,
   lookupBookingQuerySchema,
@@ -48,8 +49,9 @@ export async function createBookingOnBehalfHandler(req: Request, res: Response, 
 
 export async function confirmBookingMockHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const booking = await confirmBooking(req.params.id, actorFromReq(req), req);
-    res.json({ message: 'Booking confirmed successfully (mock)', booking });
+    const validated = confirmBookingSchema.parse(req.body);
+    const booking = await confirmBooking(req.params.id, actorFromReq(req), validated.paymentMethod, req);
+    res.json({ message: 'Booking confirmed successfully (mock gateway)', booking });
   } catch (error) {
     next(error);
   }
