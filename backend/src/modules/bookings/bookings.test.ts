@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BookingStatus, BookingType } from '@prisma/client';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { createBookingSchema } from './bookings.schemas';
+import { createBookingSchema, lookupBookingQuerySchema } from './bookings.schemas';
 
 describe('Booking State Machine', () => {
   it('allows valid state transitions', () => {
@@ -9,11 +9,17 @@ describe('Booking State Machine', () => {
     expect(() => validateBookingStatusTransition(BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN)).not.toThrow();
     expect(() => validateBookingStatusTransition(BookingStatus.CHECKED_IN, BookingStatus.COMPLETED)).not.toThrow();
     expect(() => validateBookingStatusTransition(BookingStatus.CONFIRMED, BookingStatus.CANCELLED)).not.toThrow();
+    expect(() => validateBookingStatusTransition(BookingStatus.PENDING_PAYMENT, BookingStatus.EXPIRED)).not.toThrow();
+    expect(() => validateBookingStatusTransition(BookingStatus.CONFIRMED, BookingStatus.NO_SHOW)).not.toThrow();
+    expect(() => validateBookingStatusTransition(BookingStatus.COMPLETED, BookingStatus.DISPUTED)).not.toThrow();
+    expect(() => validateBookingStatusTransition(BookingStatus.DISPUTED, BookingStatus.REFUNDED)).not.toThrow();
   });
 
-  it('rejects invalid state transitions', () => {
+  it('rejects invalid state transitions, including completed back to confirmed', () => {
     expect(() => validateBookingStatusTransition(BookingStatus.COMPLETED, BookingStatus.CONFIRMED)).toThrow('Invalid booking status transition');
     expect(() => validateBookingStatusTransition(BookingStatus.CANCELLED, BookingStatus.CHECKED_IN)).toThrow('Invalid booking status transition');
+    expect(() => validateBookingStatusTransition(BookingStatus.EXPIRED, BookingStatus.CONFIRMED)).toThrow('Invalid booking status transition');
+    expect(() => validateBookingStatusTransition(BookingStatus.REFUNDED, BookingStatus.CONFIRMED)).toThrow('Invalid booking status transition');
   });
 });
 
@@ -45,5 +51,16 @@ describe('Booking Schemas Validation', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('lookupBookingQuerySchema', () => {
+  it('accepts a QR payload or numeric code', () => {
+    expect(lookupBookingQuerySchema.safeParse({ code: 'PARKSPOT:BK-20260728-AB12:driverid:deadbeef' }).success).toBe(true);
+    expect(lookupBookingQuerySchema.safeParse({ code: '482913' }).success).toBe(true);
+  });
+
+  it('rejects a code that is too short to be real', () => {
+    expect(lookupBookingQuerySchema.safeParse({ code: '12' }).success).toBe(false);
   });
 });

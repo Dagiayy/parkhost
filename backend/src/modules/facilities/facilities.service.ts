@@ -28,6 +28,7 @@ export interface CreateFacilityDto {
   hasCctv?: boolean;
   allowsOvernight?: boolean;
   isAccessible?: boolean;
+  gracePeriodMinutes?: number;
   totalCapacity: number;
   reservableCapacity: number;
   walkinCapacity: number;
@@ -83,6 +84,7 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       hasCctv: data.hasCctv ?? false,
       allowsOvernight: data.allowsOvernight ?? false,
       isAccessible: data.isAccessible ?? false,
+      gracePeriodMinutes: data.gracePeriodMinutes ?? 30,
       totalCapacity: data.totalCapacity,
       reservableCapacity: data.reservableCapacity,
       walkinCapacity: data.walkinCapacity,
@@ -451,6 +453,7 @@ export async function updateFacility(
       hasCctv: data.hasCctv ?? undefined,
       allowsOvernight: data.allowsOvernight ?? undefined,
       isAccessible: data.isAccessible ?? undefined,
+      gracePeriodMinutes: data.gracePeriodMinutes ?? undefined,
       totalCapacity: newTotal,
       reservableCapacity: newReservable,
       walkinCapacity: newWalkin,

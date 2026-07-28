@@ -97,6 +97,14 @@ export async function updateVehicle(driver: DriverActor, vehicleId: string, data
 export async function deleteVehicle(driver: DriverActor, vehicleId: string, req: Request): Promise<void> {
   const before = await getOwnVehicleOrThrow(driver.id, vehicleId);
 
+  // Booking.vehicleId is ON DELETE RESTRICT (a booking is a financial/audit record, not
+  // disposable child data - see schema.prisma) - check first so this fails as a clean
+  // 409, not a raw FK-violation 500 from the errorHandler's catch-all branch.
+  const bookingCount = await prisma.booking.count({ where: { vehicleId } });
+  if (bookingCount > 0) {
+    throw new AppError('This vehicle has booking history and cannot be deleted', 409);
+  }
+
   await prisma.vehicle.delete({ where: { id: vehicleId } });
 
   await AuditLogger.record({

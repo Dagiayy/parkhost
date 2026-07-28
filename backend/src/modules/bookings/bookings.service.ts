@@ -1,15 +1,24 @@
 import { Request } from 'express';
-import { PrismaClient, Role, BookingStatus, BookingType, Prisma } from '@prisma/client';
+import { Role, BookingStatus, BookingType, Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
+import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { reserveSpace, releaseSpace } from '../capacity/capacity.service';
-import { getFacilityPriceQuote } from '../pricing/pricing.service';
+import { getFacilityPriceQuote, getCancellationFee, calculateOverstayCharge } from '../pricing/pricing.service';
+import { assertCompanyScope } from '../facilities/facilities.service';
+import { getPaymentProvider } from '../../lib/payments';
 import { validateBookingStatusTransition } from './bookingStateMachine';
 import { CreateBookingDto, AdminOverrideBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
 import { enqueue } from '../../lib/queue';
 
-const prisma = new PrismaClient();
+type Actor = { id: string; role: Role; companyId?: string | null };
+
+// Payment hold window (Rule #1/#6): how long a PENDING_PAYMENT booking keeps its
+// atomically-reserved space before booking-expiry releases it back to the pool.
+const PAYMENT_HOLD_MS = 15 * 60 * 1000;
+
+const CREATE_RETRY_ATTEMPTS = 5;
 
 function generateBookingNumber(): string {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -25,23 +34,51 @@ function generateQrCode(bookingNumber: string, driverId: string): string {
   return `PARKSPOT:${bookingNumber}:${driverId.slice(0, 8)}:${randomBytes(4).toString('hex')}`;
 }
 
-export async function createBooking(
-  driverId: string,
-  dto: CreateBookingDto,
-  req?: Request,
-) {
+function isUniqueConstraintError(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
+
+/**
+ * Every non-driver role must be explicitly company-scoped to the booking's facility -
+ * there is no "any authenticated user" fallback. This is the single place that decides
+ * "can this actor touch this booking," reused by every mutating/read booking action
+ * below instead of each one re-deriving its own (previously inconsistent, previously
+ * missing) authorization check.
+ */
+function assertBookingAccess(
+  booking: { driverId: string; facility: { companyId: string | null; providerId: string } },
+  actor: Actor,
+  staffRoles: Role[],
+): void {
+  if (actor.role === Role.DRIVER) {
+    if (booking.driverId !== actor.id) {
+      throw new AppError('Unauthorized to access this booking', 403);
+    }
+    return;
+  }
+  if (actor.role === Role.SUPER_ADMIN) return;
+  if (staffRoles.includes(actor.role)) {
+    assertCompanyScope(booking.facility, actor);
+    return;
+  }
+  throw new AppError('Unauthorized to access this booking', 403);
+}
+
+const facilityScopeInclude = {
+  facility: { select: { id: true, name: true, address: true, city: true, companyId: true, providerId: true } },
+} as const;
+
+export async function createBooking(driverId: string, dto: CreateBookingDto, req?: Request) {
+  const actor: Actor = { id: driverId, role: Role.DRIVER };
+
   // 1. Verify driver owns vehicle
-  const vehicle = await prisma.vehicle.findUnique({
-    where: { id: dto.vehicleId },
-  });
+  const vehicle = await prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });
   if (!vehicle || vehicle.driverId !== driverId) {
     throw new AppError('Vehicle not found or does not belong to driver', 404);
   }
 
   // 2. Verify facility exists and is active
-  const facility = await prisma.facility.findUnique({
-    where: { id: dto.facilityId },
-  });
+  const facility = await prisma.facility.findUnique({ where: { id: dto.facilityId } });
   if (!facility || facility.status !== 'APPROVED') {
     throw new AppError('Facility not found or not approved for bookings', 404);
   }
@@ -52,110 +89,201 @@ export async function createBooking(
   const startTime = new Date(dto.startTime);
   const endTime = new Date(dto.endTime);
 
-  // 3. Calculate price quote via Phase 5 pricing engine
+  // 3. Calculate price quote via Phase 5 pricing engine - rejects a bad/unpriceable
+  // request before any capacity is ever touched.
   const quote = await getFacilityPriceQuote(dto.facilityId, startTime, endTime);
 
-  // 4. Lock reservable capacity atomically (Rule #1)
-  await reserveSpace(dto.facilityId);
+  // 4. Lock reservable capacity atomically (Rule #1) - reject before payment is even
+  // attempted if the facility has nothing left.
+  await reserveSpace(dto.facilityId, actor, req);
 
-  // 5. Generate codes & hold expiration (15 minutes)
   const bookingNumber = generateBookingNumber();
-  const numericCode = generateNumericCode();
-  const qrCode = generateQrCode(bookingNumber, driverId);
-  const holdExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
+  const holdExpiresAt = new Date(Date.now() + PAYMENT_HOLD_MS);
   const durationMinutes = Math.round((endTime.getTime() - startTime.getTime()) / (1000 * 60));
 
+  let booking;
   try {
-    const booking = await prisma.booking.create({
-      data: {
-        bookingNumber,
-        driverId,
-        vehicleId: dto.vehicleId,
-        facilityId: dto.facilityId,
-        startTime,
-        endTime,
-        durationMinutes,
-        bookingType: dto.bookingType ?? BookingType.INSTANT,
-        subtotal: new Prisma.Decimal(quote.subtotal),
-        serviceFee: new Prisma.Decimal(0),
-        bookingFee: new Prisma.Decimal(0),
-        deposit: new Prisma.Decimal(0),
-        total: new Prisma.Decimal(quote.subtotal),
-        status: BookingStatus.PENDING_PAYMENT,
-        qrCode,
-        numericCode,
-        holdExpiresAt,
-      },
-      include: {
-        facility: { select: { id: true, name: true, address: true, city: true } },
-        vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
-      },
+    booking = await createBookingRowWithRetry({
+      bookingNumber,
+      driverId,
+      vehicleId: dto.vehicleId,
+      facilityId: dto.facilityId,
+      startTime,
+      endTime,
+      durationMinutes,
+      bookingType: dto.bookingType ?? BookingType.INSTANT,
+      subtotal: quote.subtotal,
+      total: quote.subtotal,
+      // Snapshot the facility's *current* grace period at booking time (Rule #5) - a
+      // later change to Facility.gracePeriodMinutes must never retroactively rewrite the
+      // terms of an already-created booking.
+      gracePeriodMinutes: facility.gracePeriodMinutes,
+      holdExpiresAt,
     });
-
-    // Enqueue 15-minute hold expiry delayed job (Rule #1, #6)
-    await enqueue('booking-expiry', 'booking-expiry-job', {
-      bookingId: booking.id,
-      facilityId: booking.facilityId,
-    }, { delay: 15 * 60 * 1000 });
-
-    await AuditLogger.record({
-      actor: { id: driverId, role: Role.DRIVER },
-      action: 'booking.create',
-      entityType: 'Booking',
-      entityId: booking.id,
-      companyId: facility.companyId,
-      afterState: { bookingNumber, status: booking.status, total: quote.subtotal },
-      req,
-    });
-
-    return booking;
   } catch (error) {
-    // If creation fails after capacity was locked, release space to keep counter consistent
-    await releaseSpace(dto.facilityId).catch(() => {});
+    // Booking row never landed - release the space we just locked so the failure is
+    // fully rolled back, not half-committed.
+    await releaseSpace(dto.facilityId, actor, req).catch(() => {});
     throw error;
   }
+
+  try {
+    await enqueue(
+      'booking-expiry',
+      'booking-expiry-job',
+      { bookingId: booking.id, facilityId: booking.facilityId },
+      { delay: PAYMENT_HOLD_MS },
+    );
+  } catch (error) {
+    // The booking row exists but has no expiry job and would hold capacity forever -
+    // compensate by deleting it and releasing the space, same as a create failure above,
+    // rather than leaving a phantom reservation with nothing to ever expire it.
+    await prisma.booking.delete({ where: { id: booking.id } }).catch(() => {});
+    await releaseSpace(dto.facilityId, actor, req).catch(() => {});
+    throw error;
+  }
+
+  await AuditLogger.record({
+    actor,
+    action: 'booking.create',
+    entityType: 'Booking',
+    entityId: booking.id,
+    companyId: facility.companyId,
+    afterState: { bookingNumber, status: booking.status, total: quote.subtotal },
+    req,
+  });
+
+  return booking;
 }
 
-export async function confirmBooking(
-  bookingId: string,
-  actor: { id: string; role: Role; companyId?: string | null },
-  req?: Request,
-) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { facility: true },
-  });
+interface CreateBookingRowInput {
+  bookingNumber: string;
+  driverId: string;
+  vehicleId: string;
+  facilityId: string;
+  startTime: Date;
+  endTime: Date;
+  durationMinutes: number;
+  bookingType: BookingType;
+  subtotal: number;
+  total: number;
+  gracePeriodMinutes: number;
+  holdExpiresAt: Date;
+}
+
+/** bookingNumber/qrCode/numericCode are all randomly generated and DB-unique - retries with fresh codes on a (rare) collision instead of failing the whole booking. */
+async function createBookingRowWithRetry(input: CreateBookingRowInput) {
+  for (let attempt = 1; attempt <= CREATE_RETRY_ATTEMPTS; attempt++) {
+    const numericCode = generateNumericCode();
+    const qrCode = generateQrCode(input.bookingNumber, input.driverId);
+    try {
+      return await prisma.booking.create({
+        data: {
+          bookingNumber: input.bookingNumber,
+          driverId: input.driverId,
+          vehicleId: input.vehicleId,
+          facilityId: input.facilityId,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          durationMinutes: input.durationMinutes,
+          bookingType: input.bookingType,
+          subtotal: new Prisma.Decimal(input.subtotal),
+          serviceFee: new Prisma.Decimal(0),
+          bookingFee: new Prisma.Decimal(0),
+          deposit: new Prisma.Decimal(0),
+          total: new Prisma.Decimal(input.total),
+          status: BookingStatus.PENDING_PAYMENT,
+          qrCode,
+          numericCode,
+          gracePeriodMinutes: input.gracePeriodMinutes,
+          holdExpiresAt: input.holdExpiresAt,
+        },
+        include: {
+          facility: { select: { id: true, name: true, address: true, city: true } },
+          vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error) && attempt < CREATE_RETRY_ATTEMPTS) continue;
+      throw error;
+    }
+  }
+  throw new AppError('Failed to generate a unique booking code, please retry', 500);
+}
+
+/**
+ * Payment resolution (CLAUDE.md's Driver Journey rule: never Confirmed without it) -
+ * goes through lib/payments' provider abstraction like every other charge in this
+ * codebase, even though only the mock implementation exists today. A real gateway swap
+ * later is a provider-factory change, not a rewrite of this function.
+ */
+export async function confirmBooking(bookingId: string, actor: Actor, req?: Request) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
   if (!booking) {
     throw new AppError('Booking not found', 404);
   }
 
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN]);
   validateBookingStatusTransition(booking.status, BookingStatus.CONFIRMED);
+
+  const charge = await getPaymentProvider().charge({
+    amount: Number(booking.total),
+    currency: 'ETB',
+    reference: booking.id,
+    description: `Booking ${booking.bookingNumber}`,
+  });
+  if (charge.status !== 'succeeded') {
+    throw new AppError('Payment was not successful', 402);
+  }
 
   const updated = await prisma.booking.update({
     where: { id: bookingId },
-    data: {
-      status: BookingStatus.CONFIRMED,
-      holdExpiresAt: null,
-    },
+    data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null },
     include: {
       facility: { select: { id: true, name: true, address: true } },
       vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
     },
   });
 
-  // Schedule no-show expiry delayed job at (startTime + gracePeriodMinutes)
-  const gracePeriodMs = (booking.gracePeriodMinutes || 30) * 60 * 1000;
-  const noShowDelay = Math.max(0, new Date(booking.startTime).getTime() + gracePeriodMs - Date.now());
-
-  await enqueue('no-show-expiry', 'no-show-expiry-job', {
-    bookingId: booking.id,
-    facilityId: booking.facilityId,
-  }, { delay: noShowDelay });
+  await scheduleNoShowExpiry(booking.id, booking.facilityId, booking.startTime, booking.gracePeriodMinutes);
 
   await AuditLogger.record({
     actor,
     action: 'booking.confirm',
+    entityType: 'Booking',
+    entityId: booking.id,
+    companyId: booking.facility.companyId,
+    beforeState: { status: booking.status },
+    afterState: { status: updated.status },
+    metadata: { paymentReference: charge.providerReference },
+    req,
+  });
+
+  return updated;
+}
+
+async function scheduleNoShowExpiry(bookingId: string, facilityId: string, startTime: Date, gracePeriodMinutes: number) {
+  const delay = Math.max(0, startTime.getTime() + gracePeriodMinutes * 60 * 1000 - Date.now());
+  await enqueue('no-show-expiry', 'no-show-expiry-job', { bookingId, facilityId }, { delay });
+}
+
+export async function checkInBooking(bookingId: string, actor: Actor, req?: Request) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
+  if (!booking) {
+    throw new AppError('Booking not found', 404);
+  }
+
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
+  validateBookingStatusTransition(booking.status, BookingStatus.CHECKED_IN);
+
+  const updated = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status: BookingStatus.CHECKED_IN, checkedInAt: new Date() },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'booking.check_in',
     entityType: 'Booking',
     entityId: booking.id,
     companyId: booking.facility.companyId,
@@ -167,12 +295,50 @@ export async function confirmBooking(
   return updated;
 }
 
-export async function cancelBooking(
-  bookingId: string,
-  actor: { id: string; role: Role; companyId?: string | null },
-  reason?: string,
-  req?: Request,
-) {
+export async function checkOutBooking(bookingId: string, actor: Actor, req?: Request) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { ...facilityScopeInclude, facility: { include: { pricing: true } } },
+  });
+  if (!booking) {
+    throw new AppError('Booking not found', 404);
+  }
+
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
+  validateBookingStatusTransition(booking.status, BookingStatus.COMPLETED);
+
+  const now = new Date();
+  const overstayMinutes = Math.max(0, Math.round((now.getTime() - booking.endTime.getTime()) / 60000));
+  const overstayCharge =
+    overstayMinutes > 0 && booking.facility.pricing
+      ? calculateOverstayCharge({ overstayChargePerHour: Number(booking.facility.pricing.overstayChargePerHour) }, overstayMinutes)
+      : 0;
+
+  // Releases the reservable-capacity unit this booking has held since PENDING_PAYMENT
+  // (Rule #1's counterpart - the space frees up the moment the vehicle actually leaves).
+  await releaseSpace(booking.facilityId, actor, req);
+
+  const updated = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status: BookingStatus.COMPLETED, checkedOutAt: now },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'booking.check_out',
+    entityType: 'Booking',
+    entityId: booking.id,
+    companyId: booking.facility.companyId,
+    beforeState: { status: booking.status },
+    afterState: { status: updated.status },
+    metadata: { overstayMinutes, overstayCharge },
+    req,
+  });
+
+  return { ...updated, overstayMinutes, overstayCharge };
+}
+
+export async function cancelBooking(bookingId: string, actor: Actor, reason: string | undefined, req?: Request) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { facility: { include: { pricing: true } } },
@@ -181,26 +347,19 @@ export async function cancelBooking(
     throw new AppError('Booking not found', 404);
   }
 
-  // Driver can only cancel their own booking; Manager/Attendant checked via company scope
-  if (actor.role === Role.DRIVER && booking.driverId !== actor.id) {
-    throw new AppError('Unauthorized to cancel this booking', 403);
-  }
-
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN]);
   validateBookingStatusTransition(booking.status, BookingStatus.CANCELLED);
 
-  // Calculate cancellation fee
-  let cancellationFee = new Prisma.Decimal(0);
-  if (booking.facility.pricing) {
-    const hoursUntilStart = (new Date(booking.startTime).getTime() - Date.now()) / (1000 * 60 * 60);
-    // If cancelling less than 2 hours before arrival, apply facility cancellation fee
-    if (hoursUntilStart < 2) {
-      cancellationFee = booking.facility.pricing.cancellationFee;
-    }
-  }
+  // Phase 5's own cancellation-fee rule (flat fee, see pricing.service.ts::getCancellationFee) -
+  // not reinvented here. A booking that never reached CONFIRMED never actually paid
+  // anything, so there's nothing to charge a cancellation fee against.
+  const cancellationFee =
+    booking.status === BookingStatus.CONFIRMED && booking.facility.pricing
+      ? new Prisma.Decimal(getCancellationFee({ cancellationFee: Number(booking.facility.pricing.cancellationFee) }))
+      : new Prisma.Decimal(0);
 
-  // Release reservable capacity atomically (Rule #1, #6)
   if (booking.status === BookingStatus.PENDING_PAYMENT || booking.status === BookingStatus.CONFIRMED) {
-    await releaseSpace(booking.facilityId);
+    await releaseSpace(booking.facilityId, actor, req);
   }
 
   const updated = await prisma.booking.update({
@@ -229,21 +388,19 @@ export async function cancelBooking(
   return updated;
 }
 
-export async function processHoldExpiry(bookingId: string) {
+/** System-job counterpart to cancelBooking - `actor: null` (never a fabricated user id: AuditLog.actorId is a real FK to User, so any non-null, non-existent id would silently fail the audit write). */
+export async function processHoldExpiry(bookingId: string): Promise<void> {
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking || booking.status !== BookingStatus.PENDING_PAYMENT) {
     return;
   }
 
-  await releaseSpace(booking.facilityId);
+  await releaseSpace(booking.facilityId, null);
 
-  await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: BookingStatus.EXPIRED },
-  });
+  await prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.EXPIRED } });
 
   await AuditLogger.record({
-    actor: { id: 'SYSTEM_JOB', role: Role.SUPER_ADMIN },
+    actor: null,
     action: 'booking.hold_expired',
     entityType: 'Booking',
     entityId: booking.id,
@@ -251,21 +408,30 @@ export async function processHoldExpiry(bookingId: string) {
   });
 }
 
-export async function processNoShowExpiry(bookingId: string) {
+export async function processNoShowExpiry(bookingId: string): Promise<void> {
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking || booking.status !== BookingStatus.CONFIRMED || booking.checkedInAt) {
     return;
   }
 
-  await releaseSpace(booking.facilityId);
+  // Self-correcting: an admin override (adminOverrideBooking's MODIFY_TIMES) can push
+  // startTime later without this job being rescheduled. Rather than requiring every
+  // caller that touches startTime/gracePeriodMinutes to also reach into the queue and
+  // reschedule a delayed job by id, the job re-derives the real deadline from the current
+  // row on every fire and just re-enqueues itself for the remainder if it fired early.
+  const deadline = booking.startTime.getTime() + booking.gracePeriodMinutes * 60 * 1000;
+  const remaining = deadline - Date.now();
+  if (remaining > 0) {
+    await enqueue('no-show-expiry', 'no-show-expiry-job', { bookingId: booking.id, facilityId: booking.facilityId }, { delay: remaining });
+    return;
+  }
 
-  await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: BookingStatus.NO_SHOW },
-  });
+  await releaseSpace(booking.facilityId, null);
+
+  await prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.NO_SHOW } });
 
   await AuditLogger.record({
-    actor: { id: 'SYSTEM_JOB', role: Role.SUPER_ADMIN },
+    actor: null,
     action: 'booking.no_show',
     entityType: 'Booking',
     entityId: booking.id,
@@ -273,10 +439,7 @@ export async function processNoShowExpiry(bookingId: string) {
   });
 }
 
-export async function getBookingById(
-  bookingId: string,
-  actor: { id: string; role: Role; companyId?: string | null },
-) {
+export async function getBookingById(bookingId: string, actor: Actor) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: {
@@ -289,19 +452,33 @@ export async function getBookingById(
     throw new AppError('Booking not found', 404);
   }
 
-  if (actor.role === Role.DRIVER && booking.driverId !== actor.id) {
-    throw new AppError('Unauthorized to access this booking', 403);
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
+
+  return booking;
+}
+
+/** Attendant/manager check-in entry point: resolve the QR payload or numeric code the gate staff actually has, into a booking. */
+export async function lookupBookingByCode(code: string, actor: Actor) {
+  const booking = await prisma.booking.findFirst({
+    where: { OR: [{ qrCode: code }, { numericCode: code }] },
+    include: {
+      facility: { select: { id: true, name: true, address: true, city: true, companyId: true, providerId: true } },
+      vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+      driver: { select: { id: true, name: true, phone: true } },
+    },
+  });
+  if (!booking) {
+    throw new AppError('No booking found for this code', 404);
   }
+
+  assertBookingAccess(booking, actor, [Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT]);
 
   return booking;
 }
 
 export async function listDriverBookings(driverId: string, status?: BookingStatus) {
   return prisma.booking.findMany({
-    where: {
-      driverId,
-      status: status ?? undefined,
-    },
+    where: { driverId, status: status ?? undefined },
     include: {
       facility: { select: { id: true, name: true, address: true, city: true } },
       vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
@@ -310,28 +487,17 @@ export async function listDriverBookings(driverId: string, status?: BookingStatu
   });
 }
 
-export async function listFacilityBookings(
-  facilityId: string,
-  actor: { id: string; role: Role; companyId?: string | null },
-  status?: BookingStatus,
-) {
+export async function listFacilityBookings(facilityId: string, actor: Actor, status?: BookingStatus) {
   const facility = await prisma.facility.findUnique({ where: { id: facilityId } });
   if (!facility) {
     throw new AppError('Facility not found', 404);
   }
-
   if (actor.role !== Role.SUPER_ADMIN) {
-    const inScope = (facility.companyId && facility.companyId === actor.companyId) || facility.providerId === actor.id;
-    if (!inScope) {
-      throw new AppError('Unauthorized to view bookings for this facility', 403);
-    }
+    assertCompanyScope(facility, actor);
   }
 
   return prisma.booking.findMany({
-    where: {
-      facilityId,
-      status: status ?? undefined,
-    },
+    where: { facilityId, status: status ?? undefined },
     include: {
       driver: { select: { id: true, name: true, phone: true, email: true } },
       vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
@@ -366,43 +532,41 @@ export async function listAdminBookings(status?: BookingStatus, search?: string)
   });
 }
 
-export async function adminOverrideBooking(
-  bookingId: string,
-  actor: { id: string; role: Role; companyId?: string | null },
-  dto: AdminOverrideBookingDto,
-  req?: Request,
-) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: { facility: true },
-  });
+export async function adminOverrideBooking(bookingId: string, actor: Actor, dto: AdminOverrideBookingDto, req?: Request) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: facilityScopeInclude });
   if (!booking) {
     throw new AppError('Booking not found', 404);
   }
-
   if (actor.role !== Role.SUPER_ADMIN) {
-    const inScope = (booking.facility.companyId && booking.facility.companyId === actor.companyId) || booking.facility.providerId === actor.id;
-    if (!inScope) {
-      throw new AppError('Unauthorized to override this booking', 403);
-    }
+    assertCompanyScope(booking.facility, actor);
   }
 
   let updatedStatus = booking.status;
   let newStartTime = booking.startTime;
   let newEndTime = booking.endTime;
+  let newSubtotal = booking.subtotal;
+  let newTotal = booking.total;
 
   if (dto.action === 'CANCEL') {
     validateBookingStatusTransition(booking.status, BookingStatus.CANCELLED);
     if (booking.status === BookingStatus.PENDING_PAYMENT || booking.status === BookingStatus.CONFIRMED) {
-      await releaseSpace(booking.facilityId);
+      await releaseSpace(booking.facilityId, actor, req);
     }
     updatedStatus = BookingStatus.CANCELLED;
   } else if (dto.action === 'FORCE_CONFIRM') {
     validateBookingStatusTransition(booking.status, BookingStatus.CONFIRMED);
     updatedStatus = BookingStatus.CONFIRMED;
   } else if (dto.action === 'MODIFY_TIMES') {
+    if (booking.status !== BookingStatus.PENDING_PAYMENT && booking.status !== BookingStatus.CONFIRMED) {
+      throw new AppError(`Cannot modify arrival/departure on a booking that is already ${booking.status}`, 409);
+    }
     newStartTime = new Date(dto.newStartTime!);
     newEndTime = new Date(dto.newEndTime!);
+    // Rescheduling changes the duration, so it must go back through the same isolated
+    // pricing function every other quote uses - never hand-adjust subtotal/total here.
+    const quote = await getFacilityPriceQuote(booking.facilityId, newStartTime, newEndTime);
+    newSubtotal = new Prisma.Decimal(quote.subtotal);
+    newTotal = new Prisma.Decimal(quote.subtotal);
   }
 
   const updated = await prisma.booking.update({
@@ -411,6 +575,8 @@ export async function adminOverrideBooking(
       status: updatedStatus,
       startTime: newStartTime,
       endTime: newEndTime,
+      subtotal: newSubtotal,
+      total: newTotal,
       cancelledAt: dto.action === 'CANCEL' ? new Date() : booking.cancelledAt,
       cancelledByRole: dto.action === 'CANCEL' ? actor.role : booking.cancelledByRole,
       cancelledById: dto.action === 'CANCEL' ? actor.id : booking.cancelledById,
@@ -430,8 +596,8 @@ export async function adminOverrideBooking(
     entityType: 'Booking',
     entityId: booking.id,
     companyId: booking.facility.companyId,
-    beforeState: { status: booking.status, startTime: booking.startTime, endTime: booking.endTime },
-    afterState: { status: updated.status, startTime: updated.startTime, endTime: updated.endTime, reason: dto.reason },
+    beforeState: { status: booking.status, startTime: booking.startTime, endTime: booking.endTime, total: booking.total.toString() },
+    afterState: { status: updated.status, startTime: updated.startTime, endTime: updated.endTime, total: updated.total.toString(), reason: dto.reason },
     req,
   });
 

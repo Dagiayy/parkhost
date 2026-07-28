@@ -54,6 +54,8 @@ export const createFacilitySchema = z
     hasCctv: z.boolean().optional().default(false),
     allowsOvernight: z.boolean().optional().default(false),
     isAccessible: z.boolean().optional().default(false),
+    // Rule #5: arrival grace period, configurable per facility, 15-30 min.
+    gracePeriodMinutes: z.number().int().min(15).max(30).optional().default(30),
     totalCapacity: z.number().int().positive(),
     reservableCapacity: z.number().int().nonnegative(),
     walkinCapacity: z.number().int().nonnegative(),
@@ -85,6 +87,7 @@ export const updateFacilitySchema = z.object({
   hasCctv: z.boolean().optional(),
   allowsOvernight: z.boolean().optional(),
   isAccessible: z.boolean().optional(),
+  gracePeriodMinutes: z.number().int().min(15).max(30).optional(),
   totalCapacity: z.number().int().positive().optional(),
   reservableCapacity: z.number().int().nonnegative().optional(),
   walkinCapacity: z.number().int().nonnegative().optional(),

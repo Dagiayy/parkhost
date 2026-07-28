@@ -78,6 +78,8 @@ export const AUDIT_ACTIONS = [
   // Phase 6: booking engine lifecycle & overrides.
   'booking.create',
   'booking.confirm',
+  'booking.check_in',
+  'booking.check_out',
   'booking.cancel',
   'booking.hold_expired',
   'booking.no_show',

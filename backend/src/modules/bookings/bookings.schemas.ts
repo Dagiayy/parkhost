@@ -53,3 +53,12 @@ export const adminOverrideBookingSchema = z
   );
 
 export type AdminOverrideBookingDto = z.infer<typeof adminOverrideBookingSchema>;
+
+// Attendant/manager check-in flow: the gate staff has the QR payload or the 6-digit
+// numeric fallback (Booking.qrCode / Booking.numericCode), never the booking's UUID -
+// this is how they resolve one to the other before calling check-in/check-out.
+export const lookupBookingQuerySchema = z.object({
+  code: z.string().min(4).max(200),
+});
+
+export type LookupBookingQuery = z.infer<typeof lookupBookingQuerySchema>;

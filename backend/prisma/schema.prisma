@@ -195,6 +195,10 @@ model Facility {
   hasCctv              Boolean           @default(false)
   allowsOvernight      Boolean           @default(false)
   isAccessible         Boolean           @default(false)
+  // Rule #5: arrival grace period, configurable per facility (15-30 min). Snapshotted onto
+  // Booking.gracePeriodMinutes at confirmation time so a later change here never rewrites
+  // the terms of an already-confirmed booking.
+  gracePeriodMinutes   Int               @default(30)
   totalCapacity        Int
   reservableCapacity   Int
   walkinCapacity       Int
@@ -438,11 +442,15 @@ model Booking {
   id                 String        @id @default(uuid())
   bookingNumber      String        @unique
   driverId           String
-  driver             User          @relation("DriverBookings", fields: [driverId], references: [id], onDelete: Cascade)
+  // Restrict (not Cascade) on all three FKs below - a Booking is a financial/audit
+  // record, not disposable child data. A driver deleting a vehicle, or an admin removing
+  // a facility, must never silently destroy paid booking history as a side effect (no
+  // such cascade-delete path was intended anywhere in CLAUDE.md's business rules).
+  driver             User          @relation("DriverBookings", fields: [driverId], references: [id], onDelete: Restrict)
   vehicleId          String
-  vehicle            Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  vehicle            Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   facilityId         String
-  facility           Facility      @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  facility           Facility      @relation(fields: [facilityId], references: [id], onDelete: Restrict)
   startTime          DateTime      @db.Timestamptz(3)
   endTime            DateTime      @db.Timestamptz(3)
   durationMinutes    Int
