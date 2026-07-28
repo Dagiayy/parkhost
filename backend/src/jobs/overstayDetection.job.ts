@@ -19,6 +19,10 @@ export async function processOverstayDetection(_job?: Job): Promise<void> {
       status: BookingStatus.CHECKED_IN,
       endTime: { lte: now },
       checkedOutAt: null,
+      // One alert per overstay episode, not one every 5-minute sweep tick until the
+      // vehicle finally checks out - overstayAlertedAt is cleared implicitly by checkout
+      // (a new booking never inherits it).
+      overstayAlertedAt: null,
     },
     include: {
       facility: { select: { id: true, name: true, companyId: true } },
@@ -39,6 +43,8 @@ export async function processOverstayDetection(_job?: Job): Promise<void> {
       { bookingId: booking.id, facilityId: booking.facilityId, facilityName: booking.facility.name, driverName: booking.driver.name, overstayMinutes },
       `OVERSTAY ALERT: Booking ${booking.bookingNumber} at ${booking.facility.name} has overstayed by ${overstayMinutes} minutes`,
     );
+
+    await prisma.booking.update({ where: { id: booking.id }, data: { overstayAlertedAt: now } });
 
     await AuditLogger.record({
       actor: null,

@@ -26,6 +26,14 @@ export const createBookingSchema = z
 
 export type CreateBookingDto = z.infer<typeof createBookingSchema>;
 
+// Admin/Manager override: "create booking on behalf of a customer" - same shape as a
+// driver's own booking request plus which driver it's actually for.
+export const createBookingOnBehalfSchema = createBookingSchema.and(
+  z.object({ driverId: z.string().uuid({ message: 'driverId must be a valid UUID' }) }),
+);
+
+export type CreateBookingOnBehalfDto = z.infer<typeof createBookingOnBehalfSchema>;
+
 export const cancelBookingSchema = z.object({
   cancellationReason: z.string().max(500).optional(),
 });

@@ -84,6 +84,7 @@ export const AUDIT_ACTIONS = [
   'booking.hold_expired',
   'booking.no_show',
   'booking.overstay_alert',
+  'booking.admin_override.create',
   'booking.admin_override.cancel',
   'booking.admin_override.modify_times',
   'booking.admin_override.force_confirm',

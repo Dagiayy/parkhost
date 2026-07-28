@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { idempotent } from '../../middleware/idempotency';
 import {
   createBookingHandler,
+  createBookingOnBehalfHandler,
   confirmBookingMockHandler,
   checkInBookingHandler,
   checkOutBookingHandler,
@@ -72,6 +73,18 @@ bookingsRouter.get(
 // "nothing gates on them until Phase 13," so granting any of them real booking
 // visibility/authority here would be the first place that gets violated.
 bookingsRouter.get('/admin/bookings', requireAuth, requireRole(Role.SUPER_ADMIN), listAdminBookingsHandler);
+
+// Admin/Manager override: "create booking on behalf of a customer" - manager scoped to
+// their own company's facilities (enforced in createBookingOnBehalf via assertCompanyScope),
+// SUPER_ADMIN unrestricted. Goes through the same createBookingCore as a driver's own
+// booking - capacity reservation, hold timer, and audit are never bypassed.
+bookingsRouter.post(
+  '/admin/bookings',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  idempotent(),
+  createBookingOnBehalfHandler,
+);
 
 bookingsRouter.patch(
   '/admin/bookings/:id/override',

@@ -132,6 +132,7 @@ model User {
   priceChangeRequestsMade     PriceChangeRequest[] @relation("PriceChangeRequestedBy")
   priceChangeRequestsReviewed PriceChangeRequest[] @relation("PriceChangeReviewedBy")
   bookings                    Booking[]            @relation("DriverBookings")
+  bookingsCreatedOnBehalf     Booking[]            @relation("BookingCreatedBy")
 
   @@index([role])
   @@index([companyId])
@@ -461,8 +462,11 @@ model Booking {
   deposit            Decimal       @default(0) @db.Decimal(10, 2)
   total              Decimal       @db.Decimal(10, 2)
   status             BookingStatus @default(PENDING_PAYMENT)
-  qrCode             String
-  numericCode        String
+  // Nullable and unset until confirmBooking actually generates them ("Generate QR code +
+  // numeric fallback code on confirmation" - a PENDING_PAYMENT booking that never pays
+  // must never have a scannable/presentable code for a space it may not end up holding).
+  qrCode             String?
+  numericCode        String?
   gracePeriodMinutes Int           @default(30)
   holdExpiresAt      DateTime?     @db.Timestamptz(3)
   cancelledAt        DateTime?     @db.Timestamptz(3)
@@ -472,6 +476,15 @@ model Booking {
   cancellationFee    Decimal?      @db.Decimal(10, 2)
   checkedInAt        DateTime?     @db.Timestamptz(3)
   checkedOutAt       DateTime?     @db.Timestamptz(3)
+  // Set the first time overstayDetection's sweep alerts on this booking, so a still-
+  // overstayed CHECKED_IN booking gets one alert per episode instead of one every 5-min
+  // sweep tick until checkout.
+  overstayAlertedAt  DateTime?     @db.Timestamptz(3)
+  // Non-null only when an admin/manager created this on a customer's behalf (Phase 6
+  // admin-override "create booking on behalf of a customer") - null means the driver
+  // booked it themself.
+  createdById        String?
+  createdBy          User?         @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 

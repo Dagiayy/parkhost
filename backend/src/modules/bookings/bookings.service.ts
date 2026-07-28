@@ -8,7 +8,7 @@ import { getFacilityPriceQuote, getCancellationFee, calculateOverstayCharge } fr
 import { assertCompanyScope } from '../facilities/facilities.service';
 import { getPaymentProvider } from '../../lib/payments';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { CreateBookingDto, AdminOverrideBookingDto } from './bookings.schemas';
+import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
 import { enqueue } from '../../lib/queue';
 
@@ -70,20 +70,51 @@ const facilityScopeInclude = {
 
 export async function createBooking(driverId: string, dto: CreateBookingDto, req?: Request) {
   const actor: Actor = { id: driverId, role: Role.DRIVER };
+  return createBookingCore({ driverId, dto, actor, auditAction: 'booking.create', req });
+}
 
-  // 1. Verify driver owns vehicle
+/**
+ * Admin/Manager override: "create booking on behalf of a customer" (e.g. a phone
+ * reservation). Goes through the exact same createBookingCore as the driver's own
+ * self-service path - same capacity-reserve/hold-timer/audit behavior, the only
+ * difference is whose driverId it's created under and who gets recorded as createdBy.
+ */
+export async function createBookingOnBehalf(actor: Actor, dto: CreateBookingOnBehalfDto, req?: Request) {
+  const targetDriver = await prisma.user.findUnique({ where: { id: dto.driverId } });
+  if (!targetDriver || targetDriver.role !== Role.DRIVER) {
+    throw new AppError('driverId must refer to an existing driver account', 404);
+  }
+  return createBookingCore({ driverId: dto.driverId, dto, actor, createdById: actor.id, auditAction: 'booking.admin_override.create', req });
+}
+
+interface CreateBookingCoreParams {
+  driverId: string;
+  dto: CreateBookingDto;
+  actor: Actor;
+  /** Set only when the caller isn't the driver themself (admin/manager override). */
+  createdById?: string;
+  auditAction: AuditAction;
+  req?: Request;
+}
+
+async function createBookingCore({ driverId, dto, actor, createdById, auditAction, req }: CreateBookingCoreParams) {
+  // 1. Verify the target driver owns the vehicle
   const vehicle = await prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });
   if (!vehicle || vehicle.driverId !== driverId) {
     throw new AppError('Vehicle not found or does not belong to driver', 404);
   }
 
-  // 2. Verify facility exists and is active
+  // 2. Verify facility exists, is active, and (for a manager acting on their own behalf,
+  // not a platform-wide SUPER_ADMIN) is within the caller's company.
   const facility = await prisma.facility.findUnique({ where: { id: dto.facilityId } });
   if (!facility || facility.status !== 'APPROVED') {
     throw new AppError('Facility not found or not approved for bookings', 404);
   }
   if (facility.operationalStatus !== 'ACTIVE') {
     throw new AppError(`Facility is currently ${facility.operationalStatus}`, 400);
+  }
+  if (actor.role !== Role.DRIVER && actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(facility, actor);
   }
 
   const startTime = new Date(dto.startTime);
@@ -97,14 +128,12 @@ export async function createBooking(driverId: string, dto: CreateBookingDto, req
   // attempted if the facility has nothing left.
   await reserveSpace(dto.facilityId, actor, req);
 
-  const bookingNumber = generateBookingNumber();
   const holdExpiresAt = new Date(Date.now() + PAYMENT_HOLD_MS);
   const durationMinutes = Math.round((endTime.getTime() - startTime.getTime()) / (1000 * 60));
 
   let booking;
   try {
     booking = await createBookingRowWithRetry({
-      bookingNumber,
       driverId,
       vehicleId: dto.vehicleId,
       facilityId: dto.facilityId,
@@ -119,6 +148,7 @@ export async function createBooking(driverId: string, dto: CreateBookingDto, req
       // terms of an already-created booking.
       gracePeriodMinutes: facility.gracePeriodMinutes,
       holdExpiresAt,
+      createdById,
     });
   } catch (error) {
     // Booking row never landed - release the space we just locked so the failure is
@@ -145,11 +175,11 @@ export async function createBooking(driverId: string, dto: CreateBookingDto, req
 
   await AuditLogger.record({
     actor,
-    action: 'booking.create',
+    action: auditAction,
     entityType: 'Booking',
     entityId: booking.id,
     companyId: facility.companyId,
-    afterState: { bookingNumber, status: booking.status, total: quote.subtotal },
+    afterState: { bookingNumber: booking.bookingNumber, status: booking.status, total: quote.subtotal, driverId },
     req,
   });
 
@@ -157,7 +187,6 @@ export async function createBooking(driverId: string, dto: CreateBookingDto, req
 }
 
 interface CreateBookingRowInput {
-  bookingNumber: string;
   driverId: string;
   vehicleId: string;
   facilityId: string;
@@ -169,17 +198,17 @@ interface CreateBookingRowInput {
   total: number;
   gracePeriodMinutes: number;
   holdExpiresAt: Date;
+  createdById?: string;
 }
 
-/** bookingNumber/qrCode/numericCode are all randomly generated and DB-unique - retries with fresh codes on a (rare) collision instead of failing the whole booking. */
+/** bookingNumber is randomly generated and DB-unique - retries with a fresh one on a (rare) collision instead of failing the whole booking. qrCode/numericCode are deliberately left unset here - see confirmBooking, which is where the spec says they get generated. */
 async function createBookingRowWithRetry(input: CreateBookingRowInput) {
   for (let attempt = 1; attempt <= CREATE_RETRY_ATTEMPTS; attempt++) {
-    const numericCode = generateNumericCode();
-    const qrCode = generateQrCode(input.bookingNumber, input.driverId);
+    const bookingNumber = generateBookingNumber();
     try {
       return await prisma.booking.create({
         data: {
-          bookingNumber: input.bookingNumber,
+          bookingNumber,
           driverId: input.driverId,
           vehicleId: input.vehicleId,
           facilityId: input.facilityId,
@@ -193,10 +222,9 @@ async function createBookingRowWithRetry(input: CreateBookingRowInput) {
           deposit: new Prisma.Decimal(0),
           total: new Prisma.Decimal(input.total),
           status: BookingStatus.PENDING_PAYMENT,
-          qrCode,
-          numericCode,
           gracePeriodMinutes: input.gracePeriodMinutes,
           holdExpiresAt: input.holdExpiresAt,
+          createdById: input.createdById,
         },
         include: {
           facility: { select: { id: true, name: true, address: true, city: true } },
@@ -208,7 +236,7 @@ async function createBookingRowWithRetry(input: CreateBookingRowInput) {
       throw error;
     }
   }
-  throw new AppError('Failed to generate a unique booking code, please retry', 500);
+  throw new AppError('Failed to generate a unique booking number, please retry', 500);
 }
 
 /**
@@ -236,14 +264,10 @@ export async function confirmBooking(bookingId: string, actor: Actor, req?: Requ
     throw new AppError('Payment was not successful', 402);
   }
 
-  const updated = await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null },
-    include: {
-      facility: { select: { id: true, name: true, address: true } },
-      vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
-    },
-  });
+  // "Generate QR code + numeric fallback code on confirmation" - this is that moment,
+  // not booking creation. Both columns are DB-unique, so retry with fresh codes on a
+  // (rare) collision rather than failing an already-paid confirmation.
+  const updated = await confirmBookingRowWithRetry(bookingId, booking.bookingNumber, booking.driverId);
 
   await scheduleNoShowExpiry(booking.id, booking.facilityId, booking.startTime, booking.gracePeriodMinutes);
 
@@ -260,6 +284,27 @@ export async function confirmBooking(bookingId: string, actor: Actor, req?: Requ
   });
 
   return updated;
+}
+
+async function confirmBookingRowWithRetry(bookingId: string, bookingNumber: string, driverId: string) {
+  for (let attempt = 1; attempt <= CREATE_RETRY_ATTEMPTS; attempt++) {
+    const numericCode = generateNumericCode();
+    const qrCode = generateQrCode(bookingNumber, driverId);
+    try {
+      return await prisma.booking.update({
+        where: { id: bookingId },
+        data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null, qrCode, numericCode },
+        include: {
+          facility: { select: { id: true, name: true, address: true } },
+          vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error) && attempt < CREATE_RETRY_ATTEMPTS) continue;
+      throw error;
+    }
+  }
+  throw new AppError('Failed to generate a unique booking code, please retry', 500);
 }
 
 async function scheduleNoShowExpiry(bookingId: string, facilityId: string, startTime: Date, gracePeriodMinutes: number) {

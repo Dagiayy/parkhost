@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { BookingStatus } from '@prisma/client';
 import {
   createBooking,
+  createBookingOnBehalf,
   confirmBooking,
   checkInBooking,
   checkOutBooking,
@@ -15,6 +16,7 @@ import {
 } from './bookings.service';
 import {
   createBookingSchema,
+  createBookingOnBehalfSchema,
   cancelBookingSchema,
   adminOverrideBookingSchema,
   lookupBookingQuerySchema,
@@ -29,6 +31,16 @@ export async function createBookingHandler(req: Request, res: Response, next: Ne
     const validated = createBookingSchema.parse(req.body);
     const booking = await createBooking(req.user!.id, validated, req);
     res.status(201).json({ message: 'Booking created successfully', booking });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createBookingOnBehalfHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = createBookingOnBehalfSchema.parse(req.body);
+    const booking = await createBookingOnBehalf(actorFromReq(req), validated, req);
+    res.status(201).json({ message: 'Booking created on behalf of driver successfully', booking });
   } catch (error) {
     next(error);
   }
