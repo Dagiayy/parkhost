@@ -1,13 +1,13 @@
 import { Request } from 'express';
 import { PrismaClient, Role, BookingStatus, BookingType, Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import { AppError } from '../../middleware/error';
-import { capacityService } from '../capacity/capacity.service';
+import { AppError } from '../../lib/errors';
+import { reserveSpace, releaseSpace } from '../capacity/capacity.service';
 import { getFacilityPriceQuote } from '../pricing/pricing.service';
 import { validateBookingStatusTransition } from './bookingStateMachine';
 import { CreateBookingDto, AdminOverrideBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
-import { queueJob } from '../../lib/queue';
+import { enqueue } from '../../lib/queue';
 
 const prisma = new PrismaClient();
 
@@ -56,7 +56,7 @@ export async function createBooking(
   const quote = await getFacilityPriceQuote(dto.facilityId, startTime, endTime);
 
   // 4. Lock reservable capacity atomically (Rule #1)
-  await capacityService.reserveSpace(dto.facilityId);
+  await reserveSpace(dto.facilityId);
 
   // 5. Generate codes & hold expiration (15 minutes)
   const bookingNumber = generateBookingNumber();
@@ -94,10 +94,10 @@ export async function createBooking(
     });
 
     // Enqueue 15-minute hold expiry delayed job (Rule #1, #6)
-    await queueJob('booking-expiry', {
+    await enqueue('booking-expiry', 'booking-expiry-job', {
       bookingId: booking.id,
       facilityId: booking.facilityId,
-    }, 15 * 60 * 1000);
+    }, { delay: 15 * 60 * 1000 });
 
     await AuditLogger.record({
       actor: { id: driverId, role: Role.DRIVER },
@@ -112,7 +112,7 @@ export async function createBooking(
     return booking;
   } catch (error) {
     // If creation fails after capacity was locked, release space to keep counter consistent
-    await capacityService.releaseSpace(dto.facilityId).catch(() => {});
+    await releaseSpace(dto.facilityId).catch(() => {});
     throw error;
   }
 }
@@ -148,10 +148,10 @@ export async function confirmBooking(
   const gracePeriodMs = (booking.gracePeriodMinutes || 30) * 60 * 1000;
   const noShowDelay = Math.max(0, new Date(booking.startTime).getTime() + gracePeriodMs - Date.now());
 
-  await queueJob('booking-expiry', {
+  await enqueue('no-show-expiry', 'no-show-expiry-job', {
     bookingId: booking.id,
     facilityId: booking.facilityId,
-  }, noShowDelay);
+  }, { delay: noShowDelay });
 
   await AuditLogger.record({
     actor,
@@ -200,7 +200,7 @@ export async function cancelBooking(
 
   // Release reservable capacity atomically (Rule #1, #6)
   if (booking.status === BookingStatus.PENDING_PAYMENT || booking.status === BookingStatus.CONFIRMED) {
-    await capacityService.releaseSpace(booking.facilityId);
+    await releaseSpace(booking.facilityId);
   }
 
   const updated = await prisma.booking.update({
@@ -235,7 +235,7 @@ export async function processHoldExpiry(bookingId: string) {
     return;
   }
 
-  await capacityService.releaseSpace(booking.facilityId);
+  await releaseSpace(booking.facilityId);
 
   await prisma.booking.update({
     where: { id: bookingId },
@@ -257,7 +257,7 @@ export async function processNoShowExpiry(bookingId: string) {
     return;
   }
 
-  await capacityService.releaseSpace(booking.facilityId);
+  await releaseSpace(booking.facilityId);
 
   await prisma.booking.update({
     where: { id: bookingId },
@@ -394,7 +394,7 @@ export async function adminOverrideBooking(
   if (dto.action === 'CANCEL') {
     validateBookingStatusTransition(booking.status, BookingStatus.CANCELLED);
     if (booking.status === BookingStatus.PENDING_PAYMENT || booking.status === BookingStatus.CONFIRMED) {
-      await capacityService.releaseSpace(booking.facilityId);
+      await releaseSpace(booking.facilityId);
     }
     updatedStatus = BookingStatus.CANCELLED;
   } else if (dto.action === 'FORCE_CONFIRM') {

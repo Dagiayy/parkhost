@@ -1,5 +1,5 @@
 import { BookingStatus } from '@prisma/client';
-import { AppError } from '../../middleware/error';
+import { AppError } from '../../lib/errors';
 
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   PENDING_PAYMENT: [

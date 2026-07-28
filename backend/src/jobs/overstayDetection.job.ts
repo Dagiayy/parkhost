@@ -5,9 +5,9 @@ import { AuditLogger } from '../lib/audit';
 
 const prisma = new PrismaClient();
 
-export async function processOverstayDetection(job?: Job): Promise<void> {
+export async function processOverstayDetection(_job?: Job): Promise<void> {
   const now = new Date();
-  
+
   // Find active checked-in bookings that have passed their expected departure time (Rule #7)
   const overstayedBookings = await prisma.booking.findMany({
     where: {

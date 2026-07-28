@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { Role } from '@prisma/client';
-import { authenticate } from '../../middleware/auth';
-import { requireRole } from '../../middleware/roles';
+import { requireAuth, requireRole } from '../../middleware/auth';
 import { idempotent } from '../../middleware/idempotent';
 import {
   createBookingHandler,
@@ -19,7 +18,7 @@ export const bookingsRouter = Router();
 // Driver routes
 bookingsRouter.post(
   '/driver/bookings',
-  authenticate,
+  requireAuth,
   requireRole([Role.DRIVER]),
   idempotent(),
   createBookingHandler,
@@ -27,20 +26,20 @@ bookingsRouter.post(
 
 bookingsRouter.get(
   '/driver/bookings',
-  authenticate,
+  requireAuth,
   requireRole([Role.DRIVER]),
   listDriverBookingsHandler,
 );
 
 bookingsRouter.get(
   '/driver/bookings/:id',
-  authenticate,
+  requireAuth,
   getBookingByIdHandler,
 );
 
 bookingsRouter.post(
   '/driver/bookings/:id/cancel',
-  authenticate,
+  requireAuth,
   idempotent(),
   cancelBookingHandler,
 );
@@ -48,7 +47,7 @@ bookingsRouter.post(
 // Mock confirmation endpoint for Phase 6 dev testing (until Phase 8 payment gateway)
 bookingsRouter.post(
   '/bookings/:id/confirm-mock',
-  authenticate,
+  requireAuth,
   idempotent(),
   confirmBookingMockHandler,
 );
@@ -56,7 +55,7 @@ bookingsRouter.post(
 // Facility Manager & Attendant view
 bookingsRouter.get(
   '/facilities/:facilityId/bookings',
-  authenticate,
+  requireAuth,
   requireRole([
     Role.SUPER_ADMIN,
     Role.OPS_ADMIN,
@@ -69,7 +68,7 @@ bookingsRouter.get(
 // Super Admin platform routes
 bookingsRouter.get(
   '/admin/bookings',
-  authenticate,
+  requireAuth,
   requireRole([
     Role.SUPER_ADMIN,
     Role.OPS_ADMIN,
@@ -82,7 +81,7 @@ bookingsRouter.get(
 
 bookingsRouter.patch(
   '/admin/bookings/:id/override',
-  authenticate,
+  requireAuth,
   requireRole([Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.COMPANY_ADMIN]),
   idempotent(),
   adminOverrideBookingHandler,
