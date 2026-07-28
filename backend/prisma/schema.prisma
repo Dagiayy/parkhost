@@ -154,6 +154,15 @@ model Facility {
   acceptedVehicleTypes String[]          @default(["SMALL_CAR", "SEDAN", "SUV"])
   securityInfo         Json?
   rules                String?
+  cancellationPolicy   String?
+  // Phase 4 filterable amenities - real columns (not folded into securityInfo's free-form
+  // Json) because search.service.ts filters/sorts on them directly; a Json blob can't be
+  // indexed or compared cheaply in the raw SQL search query.
+  isCovered            Boolean           @default(false)
+  hasSecurityGuard     Boolean           @default(false)
+  hasCctv              Boolean           @default(false)
+  allowsOvernight      Boolean           @default(false)
+  isAccessible         Boolean           @default(false)
   totalCapacity        Int
   reservableCapacity   Int
   walkinCapacity       Int

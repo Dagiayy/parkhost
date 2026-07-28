@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Permission, Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
-import { validateBody } from '../../middleware/validate';
+import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
@@ -14,15 +14,30 @@ import {
   releaseSpaceHandler,
   releaseWalkinHandler,
   reserveSpaceHandler,
+  searchFacilitiesHandler,
   updateFacilityHandler,
   updateFacilityStatusHandler,
 } from './facilities.controller';
-import { createFacilitySchema, updateFacilitySchema, updateFacilityStatusSchema } from './facilities.schemas';
+import {
+  createFacilitySchema,
+  searchFacilitiesQuerySchema,
+  updateFacilitySchema,
+  updateFacilityStatusSchema,
+} from './facilities.schemas';
 
 export const facilitiesRouter = Router();
 
 // Public / Driver / Auth: Search & List facilities
 facilitiesRouter.get('/facilities', asyncHandler(listFacilitiesHandler));
+
+// Public: Phase 4 driver-facing discovery (radius / neighborhood / landmark text
+// match) - registered before GET /facilities/:id so "search" is never swallowed as an
+// :id path param.
+facilitiesRouter.get(
+  '/facilities/search',
+  validateQuery(searchFacilitiesQuerySchema),
+  asyncHandler(searchFacilitiesHandler),
+);
 
 // Get single facility details
 facilitiesRouter.get('/facilities/:id', asyncHandler(getFacilityHandler));

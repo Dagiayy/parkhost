@@ -5,6 +5,7 @@ import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
+import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
   companyId?: string;
@@ -21,6 +22,12 @@ export interface CreateFacilityDto {
   acceptedVehicleTypes?: string[];
   securityInfo?: Record<string, unknown>;
   rules?: string;
+  cancellationPolicy?: string;
+  isCovered?: boolean;
+  hasSecurityGuard?: boolean;
+  hasCctv?: boolean;
+  allowsOvernight?: boolean;
+  isAccessible?: boolean;
   totalCapacity: number;
   reservableCapacity: number;
   walkinCapacity: number;
@@ -70,6 +77,12 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? ['SMALL_CAR', 'SEDAN', 'SUV'],
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
       rules: data.rules,
+      cancellationPolicy: data.cancellationPolicy,
+      isCovered: data.isCovered ?? false,
+      hasSecurityGuard: data.hasSecurityGuard ?? false,
+      hasCctv: data.hasCctv ?? false,
+      allowsOvernight: data.allowsOvernight ?? false,
+      isAccessible: data.isAccessible ?? false,
       totalCapacity: data.totalCapacity,
       reservableCapacity: data.reservableCapacity,
       walkinCapacity: data.walkinCapacity,
@@ -131,6 +144,227 @@ export async function listFacilities(
     },
     include: { company: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'desc' },
+  });
+}
+
+interface SearchFacilityRow {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  landmarks: string | null;
+  operatingHours: Prisma.JsonValue | null;
+  pricePerHour: number;
+  reservableCapacity: number;
+  reservableOccupied: number;
+  isCovered: boolean;
+  hasSecurityGuard: boolean;
+  hasCctv: boolean;
+  allowsOvernight: boolean;
+  isAccessible: boolean;
+  companyId: string | null;
+  companyName: string | null;
+  distanceKm: number | null;
+}
+
+const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+const ADDIS_ABABA_UTC_OFFSET_MS = 3 * 60 * 60 * 1000; // Africa/Addis_Ababa is a fixed UTC+3, no DST
+
+/**
+ * "Open now" evaluated against the operatingHoursSchema convention (facilities.schemas.ts):
+ * a day key holding '24h', 'closed', or {open,close} in HH:mm. Computed here in JS (wall-
+ * clock day/time in Addis Ababa) rather than via Postgres's own timezone database, so the
+ * query only ever needs two bound string parameters instead of repeating `now() AT TIME
+ * ZONE ...` several times per row.
+ */
+function buildOpenNowCondition(): Prisma.Sql {
+  const nowAddis = new Date(Date.now() + ADDIS_ABABA_UTC_OFFSET_MS);
+  const localDay = WEEKDAY_NAMES[nowAddis.getUTCDay()];
+  const localTime = `${String(nowAddis.getUTCHours()).padStart(2, '0')}:${String(nowAddis.getUTCMinutes()).padStart(2, '0')}`;
+
+  return Prisma.sql`(
+    (f."operatingHours" -> ${localDay}) IS NOT NULL
+    AND (f."operatingHours" -> ${localDay}) != '"closed"'::jsonb
+    AND (
+      (f."operatingHours" -> ${localDay}) = '"24h"'::jsonb
+      OR (
+        (f."operatingHours" -> ${localDay}) ->> 'open' IS NOT NULL
+        AND (f."operatingHours" -> ${localDay}) ->> 'close' IS NOT NULL
+        AND (
+          CASE
+            WHEN ((f."operatingHours" -> ${localDay}) ->> 'close')::time > ((f."operatingHours" -> ${localDay}) ->> 'open')::time
+              THEN ${localTime}::time BETWEEN ((f."operatingHours" -> ${localDay}) ->> 'open')::time
+                                            AND ((f."operatingHours" -> ${localDay}) ->> 'close')::time
+            -- close <= open means the window spans midnight (e.g. open 20:00, close 02:00)
+            ELSE ${localTime}::time >= ((f."operatingHours" -> ${localDay}) ->> 'open')::time
+              OR ${localTime}::time <= ((f."operatingHours" -> ${localDay}) ->> 'close')::time
+          END
+        )
+      )
+    )
+  )`;
+}
+
+/**
+ * Phase 4 driver-facing discovery: search by radius (PostGIS ST_DWithin/ST_Distance on
+ * the fly over the plain lat/lng floats already on Facility - no persisted geography
+ * column needed), free-text landmark/neighborhood match (pg_trgm, installed specifically
+ * for this - see migration 20260723130000_extensions_and_timestamptz), or plain city.
+ * Every result is scoped to APPROVED + ACTIVE facilities only, same as listFacilities'
+ * driver branch - a pending/suspended facility must never surface in search.
+ *
+ * The response deliberately exposes only the reservable pool's availability (CLAUDE.md
+ * Rule #2: walk-in inventory is a separate pool and must never be presented as
+ * reservable/bookable capacity) - walkinCapacity/walkinOccupied never leave this
+ * function.
+ */
+export async function searchFacilities(params: SearchFacilitiesQuery) {
+  const hasLocation = params.lat !== undefined && params.lng !== undefined;
+
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`f."status" = 'APPROVED'::"FacilityStatus"`,
+    Prisma.sql`f."operationalStatus" = 'ACTIVE'::"OperationalStatus"`,
+  ];
+
+  if (params.city) {
+    conditions.push(Prisma.sql`f."city" ILIKE '%' || ${params.city} || '%'`);
+  }
+
+  if (params.q) {
+    // Substring ILIKE for exact partial matches, pg_trgm `%` similarity (GUC default
+    // threshold 0.3) for typo/word-order tolerance across address, landmarks, and city -
+    // CLAUDE.md §7: "Landmark-based addressing ... GPS alone is often insufficient in
+    // Addis Ababa," so landmarks must be a first-class match target, not an afterthought.
+    // Both postgis and pg_trgm were installed `WITH SCHEMA public` (migration
+    // 20260723130000), while this connection's search_path is just `auth` (the DATABASE_URL
+    // schema param) - every extension function/operator below must be public-qualified or
+    // Postgres can't resolve it (see the 42883 "does not exist" failure this comment
+    // replaced). OPERATOR(public.%) is the qualified-operator syntax; plain `public.%`
+    // would parse as a different, invalid expression.
+    conditions.push(Prisma.sql`(
+      f."address" ILIKE '%' || ${params.q} || '%'
+      OR f."landmarks" ILIKE '%' || ${params.q} || '%'
+      OR f."city" ILIKE '%' || ${params.q} || '%'
+      OR f."address" OPERATOR(public.%) ${params.q}
+      OR f."landmarks" OPERATOR(public.%) ${params.q}
+      OR f."city" OPERATOR(public.%) ${params.q}
+    )`);
+  }
+
+  if (hasLocation) {
+    conditions.push(Prisma.sql`
+      public.ST_DWithin(
+        public.geography(public.ST_MakePoint(f."longitude", f."latitude")),
+        public.geography(public.ST_MakePoint(${params.lng}, ${params.lat})),
+        ${params.radiusKm * 1000}
+      )
+    `);
+  }
+
+  if (params.minPrice !== undefined) {
+    conditions.push(Prisma.sql`f."pricePerHour" >= ${params.minPrice}`);
+  }
+  if (params.maxPrice !== undefined) {
+    conditions.push(Prisma.sql`f."pricePerHour" <= ${params.maxPrice}`);
+  }
+  if (params.availableOnly) {
+    conditions.push(Prisma.sql`(f."reservableCapacity" - f."reservableOccupied") > 0`);
+  }
+  if (params.vehicleType) {
+    conditions.push(Prisma.sql`${params.vehicleType} = ANY(f."acceptedVehicleTypes")`);
+  }
+  if (params.isCovered !== undefined) {
+    conditions.push(Prisma.sql`f."isCovered" = ${params.isCovered}`);
+  }
+  if (params.hasSecurityGuard !== undefined) {
+    conditions.push(Prisma.sql`f."hasSecurityGuard" = ${params.hasSecurityGuard}`);
+  }
+  if (params.hasCctv !== undefined) {
+    conditions.push(Prisma.sql`f."hasCctv" = ${params.hasCctv}`);
+  }
+  if (params.allowsOvernight !== undefined) {
+    conditions.push(Prisma.sql`f."allowsOvernight" = ${params.allowsOvernight}`);
+  }
+  if (params.isAccessible !== undefined) {
+    conditions.push(Prisma.sql`f."isAccessible" = ${params.isAccessible}`);
+  }
+  if (params.openNow) {
+    conditions.push(buildOpenNowCondition());
+  }
+
+  const distanceSelect = hasLocation
+    ? Prisma.sql`(
+        public.ST_Distance(
+          public.geography(public.ST_MakePoint(f."longitude", f."latitude")),
+          public.geography(public.ST_MakePoint(${params.lng}, ${params.lat}))
+        ) / 1000.0
+      )::float8`
+    : Prisma.sql`NULL::float8`;
+
+  // Explicit `sort` wins when given; otherwise fall back to the old implicit defaults -
+  // nearest-first when searching by location, best-text-match-first when searching by q
+  // alone, newest-first for a filterless "browse everything bookable" call. 'rating' is a
+  // stub (no Rating model until a later phase, per CLAUDE.md's Phase 2 scope) - it's
+  // deliberately neutral, i.e. it doesn't reorder anything beyond the newest-first
+  // fallback, rather than fabricating a ranking signal that doesn't exist yet.
+  const effectiveSort = params.sort ?? (hasLocation ? 'nearest' : params.q ? 'relevance' : 'newest');
+  const orderBy =
+    effectiveSort === 'nearest'
+      ? Prisma.sql`"distanceKm" ASC`
+      : effectiveSort === 'price_asc'
+        ? Prisma.sql`f."pricePerHour" ASC`
+        : effectiveSort === 'availability_desc'
+          ? Prisma.sql`(f."reservableCapacity" - f."reservableOccupied") DESC`
+          : effectiveSort === 'relevance'
+            ? Prisma.sql`GREATEST(
+                public.similarity(f."address", ${params.q}),
+                public.similarity(COALESCE(f."landmarks", ''), ${params.q}),
+                public.similarity(f."city", ${params.q})
+              ) DESC`
+            : Prisma.sql`f."createdAt" DESC`;
+
+  const offset = (params.page - 1) * params.pageSize;
+
+  const rows = await prisma.$queryRaw<SearchFacilityRow[]>(Prisma.sql`
+    SELECT
+      f."id", f."name", f."address", f."city", f."landmarks", f."operatingHours",
+      f."pricePerHour"::float8 AS "pricePerHour",
+      f."reservableCapacity", f."reservableOccupied",
+      f."isCovered", f."hasSecurityGuard", f."hasCctv", f."allowsOvernight", f."isAccessible",
+      c."id" AS "companyId", c."name" AS "companyName",
+      ${distanceSelect} AS "distanceKm"
+    FROM "Facility" f
+    LEFT JOIN "Company" c ON c."id" = f."companyId"
+    WHERE ${Prisma.join(conditions, ' AND ')}
+    ORDER BY ${orderBy}
+    LIMIT ${params.pageSize} OFFSET ${offset}
+  `);
+
+  return rows.map((row) => {
+    const availableReservableSpaces = Math.max(0, row.reservableCapacity - row.reservableOccupied);
+    return {
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      city: row.city,
+      landmarks: row.landmarks,
+      company: row.companyId ? { id: row.companyId, name: row.companyName } : null,
+      distanceKm: row.distanceKm !== null ? Math.round(row.distanceKm * 100) / 100 : null,
+      estimatedPricePerHour: row.pricePerHour,
+      operatingHours: row.operatingHours,
+      availableReservableSpaces,
+      // MVP proxy for "instant booking available" (CLAUDE.md's Booking model doesn't
+      // exist yet - no approval-required booking flow to distinguish from) - true
+      // whenever there's an open reservable slot on an operationally active facility.
+      instantBookingAvailable: availableReservableSpaces > 0,
+      amenities: {
+        isCovered: row.isCovered,
+        hasSecurityGuard: row.hasSecurityGuard,
+        hasCctv: row.hasCctv,
+        allowsOvernight: row.allowsOvernight,
+        isAccessible: row.isAccessible,
+      },
+    };
   });
 }
 
@@ -211,6 +445,12 @@ export async function updateFacility(
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? undefined,
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
       rules: data.rules ?? undefined,
+      cancellationPolicy: data.cancellationPolicy ?? undefined,
+      isCovered: data.isCovered ?? undefined,
+      hasSecurityGuard: data.hasSecurityGuard ?? undefined,
+      hasCctv: data.hasCctv ?? undefined,
+      allowsOvernight: data.allowsOvernight ?? undefined,
+      isAccessible: data.isAccessible ?? undefined,
       totalCapacity: newTotal,
       reservableCapacity: newReservable,
       walkinCapacity: newWalkin,

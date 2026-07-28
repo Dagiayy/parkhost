@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { FacilityStatus } from '@prisma/client';
 import * as facilitiesService from './facilities.service';
 import * as capacityService from '../capacity/capacity.service';
+import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export async function createFacilityHandler(req: Request, res: Response) {
   const facility = await facilitiesService.createFacility(req.user!, req.body, req);
@@ -12,6 +13,11 @@ export async function listFacilitiesHandler(req: Request, res: Response) {
   const { status, city } = req.query as { status?: FacilityStatus; city?: string };
   const user = req.user ? { id: req.user.id, role: req.user.role, companyId: req.user.companyId } : undefined;
   const facilities = await facilitiesService.listFacilities(user, { status, city });
+  res.json({ facilities });
+}
+
+export async function searchFacilitiesHandler(req: Request, res: Response) {
+  const facilities = await facilitiesService.searchFacilities(req.query as unknown as SearchFacilitiesQuery);
   res.json({ facilities });
 }
 
