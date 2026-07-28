@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
-import { idempotent } from '../../middleware/idempotent';
+import { idempotent } from '../../middleware/idempotency';
 import {
   createBookingHandler,
   confirmBookingMockHandler,
@@ -19,7 +19,7 @@ export const bookingsRouter = Router();
 bookingsRouter.post(
   '/driver/bookings',
   requireAuth,
-  requireRole([Role.DRIVER]),
+  requireRole(Role.DRIVER),
   idempotent(),
   createBookingHandler,
 );
@@ -27,7 +27,7 @@ bookingsRouter.post(
 bookingsRouter.get(
   '/driver/bookings',
   requireAuth,
-  requireRole([Role.DRIVER]),
+  requireRole(Role.DRIVER),
   listDriverBookingsHandler,
 );
 
@@ -56,12 +56,12 @@ bookingsRouter.post(
 bookingsRouter.get(
   '/facilities/:facilityId/bookings',
   requireAuth,
-  requireRole([
+  requireRole(
     Role.SUPER_ADMIN,
     Role.OPS_ADMIN,
     Role.COMPANY_ADMIN,
     Role.ONFIELD_ATTENDANT,
-  ]),
+  ),
   listFacilityBookingsHandler,
 );
 
@@ -69,20 +69,20 @@ bookingsRouter.get(
 bookingsRouter.get(
   '/admin/bookings',
   requireAuth,
-  requireRole([
+  requireRole(
     Role.SUPER_ADMIN,
     Role.OPS_ADMIN,
     Role.FINANCE_ADMIN,
     Role.SUPPORT_AGENT,
     Role.REPORTING_ONLY,
-  ]),
+  ),
   listAdminBookingsHandler,
 );
 
 bookingsRouter.patch(
   '/admin/bookings/:id/override',
   requireAuth,
-  requireRole([Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.COMPANY_ADMIN]),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.COMPANY_ADMIN),
   idempotent(),
   adminOverrideBookingHandler,
 );
