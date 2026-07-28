@@ -1,10 +1,18 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import path from 'path';
 import dotenv from 'dotenv';
-import { setDefaultPermissions } from '../src/lib/permissions';
 
 dotenv.config();
+
+const permissionsPath = fs.existsSync(path.join(__dirname, '../dist/lib/permissions.js'))
+  ? '../dist/lib/permissions'
+  : '../src/lib/permissions';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { setDefaultPermissions } = require(permissionsPath);
 
 const prisma = new PrismaClient();
 

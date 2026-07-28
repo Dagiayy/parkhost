@@ -1,0 +1,55 @@
+import { z } from 'zod';
+import { BookingType } from '@prisma/client';
+
+export const createBookingSchema = z
+  .object({
+    vehicleId: z.string().uuid({ message: 'vehicleId must be a valid UUID' }),
+    facilityId: z.string().uuid({ message: 'facilityId must be a valid UUID' }),
+    startTime: z.string().datetime({ message: 'startTime must be a valid ISO datetime string' }),
+    endTime: z.string().datetime({ message: 'endTime must be a valid ISO datetime string' }),
+    bookingType: z.nativeEnum(BookingType).optional().default(BookingType.INSTANT),
+  })
+  .refine(
+    (data) => new Date(data.endTime).getTime() > new Date(data.startTime).getTime(),
+    {
+      message: 'endTime must be strictly after startTime',
+      path: ['endTime'],
+    },
+  )
+  .refine(
+    (data) => new Date(data.startTime).getTime() >= Date.now() - 5 * 60 * 1000,
+    {
+      message: 'startTime cannot be in the past',
+      path: ['startTime'],
+    },
+  );
+
+export type CreateBookingDto = z.infer<typeof createBookingSchema>;
+
+export const cancelBookingSchema = z.object({
+  cancellationReason: z.string().max(500).optional(),
+});
+
+export type CancelBookingDto = z.infer<typeof cancelBookingSchema>;
+
+export const adminOverrideBookingSchema = z
+  .object({
+    action: z.enum(['CANCEL', 'MODIFY_TIMES', 'FORCE_CONFIRM']),
+    newStartTime: z.string().datetime().optional(),
+    newEndTime: z.string().datetime().optional(),
+    reason: z.string().min(5, { message: 'Override reason must be at least 5 characters long' }),
+  })
+  .refine(
+    (data) => {
+      if (data.action === 'MODIFY_TIMES') {
+        return !!data.newStartTime && !!data.newEndTime;
+      }
+      return true;
+    },
+    {
+      message: 'newStartTime and newEndTime are required when action is MODIFY_TIMES',
+      path: ['action'],
+    },
+  );
+
+export type AdminOverrideBookingDto = z.infer<typeof adminOverrideBookingSchema>;
