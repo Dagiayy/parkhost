@@ -6,35 +6,21 @@ generator client {
 datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
-  // pg_trgm: fuzzy/partial text search, needed for Phase 4 landmark & neighbourhood
-  // search. postgis: true radius search (ST_DWithin) instead of lat/lng bounding-box
-  // math - enabled now since the base image already ships it; the ParkingSpot model
-  // itself stays on plain lat/lng columns until search is actually built, to avoid
-  // taking on a geography-column migration before there's a query that needs it.
   extensions = [pgTrgm, postgis]
 }
 
-// Formalized role taxonomy (CLAUDE.md §5) - see lib/roles.ts for the grouped constants
-// (ADMIN_DASHBOARD_ROLES, COMPANY_SCOPED_ROLES) built on top of this. OPS_ADMIN through
-// REPORTING_ONLY are stubbed now - they exist so Phase 13's Admin Dashboard work doesn't
-// also need a schema migration, but nothing assigns or checks them yet.
-//
-// Declaration order below matches the enum's actual physical order in Postgres (DRIVER
-// before ONFIELD_ATTENDANT looks odd otherwise) - a pre-existing drift from before this
-// migration: an earlier migration added ATTENDANT with a bare ADD VALUE (appends to the
-// end) rather than positioning it declaratively. Harmless - Role equality/CHECK
-// constraints don't depend on enum order, only a raw `ORDER BY role` would, and nothing
-// does that today.
 enum Role {
-  SUPER_ADMIN // Platform company - no companyId, ever.
+  SUPER_ADMIN
   OPS_ADMIN
   FINANCE_ADMIN
   SUPPORT_AGENT
   ONBOARDING_OFFICER
   REPORTING_ONLY
-  COMPANY_ADMIN // a.k.a. Parking Manager - owns exactly one Company (Company.ownerId is unique).
+  COMPANY_ADMIN
+  PROVIDER
+  ATTENDANT
   DRIVER
-  ONFIELD_ATTENDANT // Belongs to exactly one Company, created by that company's COMPANY_ADMIN.
+  ONFIELD_ATTENDANT
 }
 
 enum SpotStatus {
@@ -44,13 +30,25 @@ enum SpotStatus {
 }
 
 enum CompanyStatus {
-  PENDING // Default for every newly created company - matches CLAUDE.md §8's "operator approval" MVP requirement.
+  PENDING
   ACTIVE
   SUSPENDED
 }
 
-// Independently controllable permission flags (CLAUDE.md §5). Granted per-user, never
-// derived from role at check time - see lib/permissions.ts and middleware/permission.ts.
+enum FacilityStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum OperationalStatus {
+  ACTIVE
+  FULL
+  CLOSED
+  MAINTENANCE
+}
+
 enum Permission {
   CAN_VIEW_FINANCIAL_REPORTS
   CAN_APPROVE_OPERATORS
@@ -62,31 +60,10 @@ enum Permission {
   CAN_EDIT_FACILITY
 }
 
-// DB-enforced, not just app logic: a CHECK constraint (User_role_companyId_check, added
-// in migration 20260726090000_formalize_roles - not modeled declaratively here, this
-// Prisma version has no stable multi-column @@check DSL) requires companyId IS NOT NULL
-// for COMPANY_ADMIN/ONFIELD_ATTENDANT and IS NULL for every other role. "Belongs to
-// exactly one company" is therefore guaranteed by the schema, not just by the code paths
-// that currently create these rows. A user can never simultaneously hold company_admin
-// and onfield_attendant on two different companies - not because of a special guard for
-// that specific case, but because companyId/role are single scalar columns: one row can
-// only ever reference one company with one role at a time, structurally.
-//
-// A second, narrower guarantee - at most one COMPANY_ADMIN per company - is a partial
-// unique index (User_one_company_admin_per_company, same migration, also not modeled
-// declaratively - Prisma has no filtered/partial @@unique DSL). Company.ownerId being
-// @unique already implies this for the *owning* admin; the index closes the gap for any
-// future code path that might otherwise let a second user hold COMPANY_ADMIN against the
-// same companyId without being its owner.
 model User {
   id              String    @id @default(uuid())
   email           String    @unique
   passwordHash    String
-  // Shift-start confirmation for ONFIELD_ATTENDANT only - a post-auth gate ("you're
-  // physically at the terminal"), not a second way to log in. DB-enforced via a CHECK
-  // constraint (User_pin_role_check, same migration) that only ONFIELD_ATTENDANT may
-  // have a non-null pinHash - mirrors User_role_companyId_check's pattern. See
-  // lib/credentials.ts's generatePin() and modules/auth/pin.service.ts.
   pinHash         String?
   name            String
   phone           String?   @unique
@@ -98,24 +75,21 @@ model User {
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
-  company        Company?         @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
-  ownedCompany   Company?         @relation("CompanyOwner")
-  refreshTokens  RefreshToken[]
-  deviceSessions DeviceSession[]
-  auditLogs      AuditLog[]
-  parkingSpots   ParkingSpot[]    @relation("ProviderSpots")
-  reviewedSpots  ParkingSpot[]    @relation("ReviewedSpots")
-  permissions    UserPermission[]
+  company            Company?         @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
+  ownedCompany       Company?         @relation("CompanyOwner")
+  refreshTokens      RefreshToken[]
+  deviceSessions     DeviceSession[]
+  auditLogs          AuditLog[]
+  parkingSpots       ParkingSpot[]    @relation("ProviderSpots")
+  reviewedSpots      ParkingSpot[]    @relation("ReviewedSpots")
+  facilities         Facility[]       @relation("ProviderFacilities")
+  reviewedFacilities Facility[]       @relation("ReviewedFacilities")
+  permissions        UserPermission[]
 
   @@index([role])
   @@index([companyId])
 }
 
-// Sparse grants table: a row means "this user has this permission," absence means false.
-// Never store a row because of what the user's role implies - see lib/permissions.ts's
-// ROLE_DEFAULT_PERMISSIONS, which only ever runs at user-creation time to seed the
-// initial set, and middleware/permission.ts's requirePermission(), which only ever reads
-// this table, never req.user.role.
 model UserPermission {
   id         String     @id @default(uuid())
   userId     String
@@ -127,20 +101,63 @@ model UserPermission {
   @@index([userId])
 }
 
-// Minimum viable "Operator" record (CLAUDE.md §8 MVP: "operator approval"). Deliberately
-// bare - reviewedBy/reviewedAt/suspension-reason and any richer operator profile fields
-// are the named Phase 2 extension, not built now.
 model Company {
-  id        String        @id @default(uuid())
-  name      String
-  status    CompanyStatus @default(PENDING)
-  ownerId   String        @unique
-  owner     User          @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members   User[]        @relation("CompanyMembers")
-  createdAt DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime      @updatedAt @db.Timestamptz(3)
+  id                    String        @id @default(uuid())
+  name                  String
+  ownerId               String        @unique
+  owner                 User          @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  status                CompanyStatus @default(PENDING)
+  licenseDocs           String[]      @default([])
+  contractDocs          String[]      @default([])
+  commissionRate        Decimal       @default(0.10) @db.Decimal(5, 4)
+  settlementBankDetails Json?
+  settlementMobileMoney Json?
+  members               User[]        @relation("CompanyMembers")
+  facilities            Facility[]
+  createdAt             DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([status])
+}
+
+model Facility {
+  id                   String            @id @default(uuid())
+  companyId            String?
+  company              Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  providerId           String
+  provider             User              @relation("ProviderFacilities", fields: [providerId], references: [id], onDelete: Cascade)
+  name                 String
+  description          String?
+  address              String
+  city                 String
+  latitude             Float
+  longitude            Float
+  landmarks            String?
+  entranceLocations    Json?
+  entrancePhotos       String[]          @default([])
+  operatingHours       Json?
+  acceptedVehicleTypes String[]          @default(["SMALL_CAR", "SEDAN", "SUV"])
+  securityInfo         Json?
+  rules                String?
+  totalCapacity        Int
+  reservableCapacity   Int
+  walkinCapacity       Int
+  reservableOccupied   Int               @default(0)
+  walkinOccupied       Int               @default(0)
+  pricePerHour         Decimal           @db.Decimal(10, 2)
+  status               FacilityStatus    @default(PENDING)
+  operationalStatus    OperationalStatus @default(ACTIVE)
+  rejectionReason      String?
+  reviewedById         String?
+  reviewedBy           User?             @relation("ReviewedFacilities", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt           DateTime?         @db.Timestamptz(3)
+  createdAt            DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([companyId])
+  @@index([providerId])
+  @@index([status])
+  @@index([city])
 }
 
 model ParkingSpot {
@@ -155,10 +172,6 @@ model ParkingSpot {
   longitude          Float
   pricePerHour       Decimal    @db.Decimal(10, 2)
   totalSlots         Int
-  // Reserved and walk-in capacity are tracked as separate pools, always (never a
-  // single shared count) - a walk-in can never consume capacity held for an upcoming
-  // reservation. *Occupied are running counts mutated only under a row lock (see
-  // capacity.service.ts); Redis mirrors these for fast reads but never owns them.
   reservableCapacity Int        @default(0)
   walkInCapacity     Int        @default(0)
   reservedOccupied   Int        @default(0)
@@ -176,10 +189,6 @@ model ParkingSpot {
   @@index([status])
 }
 
-// Backs the "local" StorageProvider only (backend/src/lib/storage) - object bytes
-// live directly in Postgres so local dev/test needs no external service. Never used
-// when STORAGE_PROVIDER is cloud/s3 (env.ts refuses to boot with local storage in
-// production).
 model StoredObject {
   key         String   @id
   contentType String
@@ -193,11 +202,6 @@ enum IdempotencyStatus {
   COMPLETED
 }
 
-// Backs middleware/idempotency.ts - see CLAUDE.md "Idempotency convention" and
-// planidempotency.md. userId is always populated (never SQL NULL) even for pre-auth
-// routes like signup, using the literal string "anonymous" - Postgres treats NULL as
-// distinct-from-itself in a unique index, which would silently defeat the
-// (key, endpoint, userId) uniqueness constraint below for any unauthenticated route.
 model IdempotencyKey {
   id              String            @id @default(uuid())
   key             String
@@ -207,10 +211,6 @@ model IdempotencyKey {
   status          IdempotencyStatus @default(PENDING)
   responseStatus  Int?
   responseBody    Json?
-  // Only ever holds { "set-cookie": string[] } today - captured so a replay can re-set
-  // the refresh-token cookie a web-client signup/login sets, not a general header
-  // replay (most headers - Content-Length, rate-limit counters, Date - shouldn't be
-  // replayed verbatim). See middleware/idempotency.ts.
   responseHeaders Json?
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
@@ -220,12 +220,6 @@ model IdempotencyKey {
   @@index([expiresAt])
 }
 
-// Unchanged mechanism: every rotation still creates a new row chained via replacedBy, so
-// "reusing an already-rotated token is a strong signal of theft" (auth.service.ts) still
-// works exactly as before. deviceSessionId just carries a link forward across rotations -
-// it's how DeviceSession.tokenIssuedAt/tokenExpiresAt stay current without needing the
-// client to resend an X-Device-Id header on every refresh, only at initial login.
-// Nullable/optional because tokens issued before this migration have no session to link to.
 model RefreshToken {
   id              String         @id @default(uuid())
   userId          String
@@ -250,12 +244,6 @@ enum DeviceType {
   WEB
 }
 
-// One row per (user, device) - not one row per token like RefreshToken. Upserted on
-// login (lastLoginAt only updates here, on a real credentialed login), updated in place
-// on every silent token refresh (tokenIssuedAt/tokenExpiresAt only). isRevoked is the
-// target for both self-service "log out this device" and admin/manager-initiated
-// revocation (attendant PIN reset, Phase 13 suspicious-login handling) - see
-// deviceSession.service.ts.
 model DeviceSession {
   id             String         @id @default(uuid())
   userId         String
@@ -276,15 +264,6 @@ model DeviceSession {
   @@index([userId])
 }
 
-// The one, only shape an audit row can have - written exclusively by lib/audit.ts's
-// AuditLogger.record(), never a raw prisma.auditLog.create() elsewhere (CLAUDE.md
-// business-rules preamble: "every manual change must be audit logged," platform-wide,
-// not just bookings). `action` is a plain string, not a DB enum, deliberately - see
-// AUDIT_ACTIONS in lib/audit.ts for the app-layer-constrained "entity.verb" vocabulary
-// (e.g. user.suspend, facility.approve) - a DB enum would need a migration for every
-// action any future phase adds. `metadata` is the one field beyond the original spec:
-// an escape hatch for context that isn't a before/after state change (a failed login's
-// attempted email, for example).
 model AuditLog {
   id          String   @id @default(uuid())
   actorId     String?

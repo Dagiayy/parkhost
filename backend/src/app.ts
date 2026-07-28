@@ -9,7 +9,9 @@ import { logger } from './lib/logger';
 import { getLogContext } from './lib/logContext';
 import { requestContext } from './middleware/requestContext';
 import { authRouter } from './modules/auth/auth.routes';
+import { companiesRouter } from './modules/companies/companies.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import { facilitiesRouter } from './modules/facilities/facilities.routes';
 import { parkingSpotRouter } from './modules/parkingSpots/parkingSpot.routes';
 import { usersRouter } from './modules/users/users.routes';
 import { storageRouter } from './modules/storage/storage.routes';
@@ -57,7 +59,9 @@ export function createApp() {
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
   app.use('/api/auth', authRouter);
+  app.use('/api', companiesRouter);
   app.use('/api', dashboardRouter);
+  app.use('/api', facilitiesRouter);
   app.use('/api', parkingSpotRouter);
   app.use('/api', usersRouter);
   app.use('/api', storageRouter);

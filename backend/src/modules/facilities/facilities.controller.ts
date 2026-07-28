@@ -1,0 +1,72 @@
+import { Request, Response } from 'express';
+import { FacilityStatus } from '@prisma/client';
+import * as facilitiesService from './facilities.service';
+import * as capacityService from '../capacity/capacity.service';
+
+export async function createFacilityHandler(req: Request, res: Response) {
+  const facility = await facilitiesService.createFacility(req.user!.id, req.body, req);
+  res.status(201).json({ facility });
+}
+
+export async function listFacilitiesHandler(req: Request, res: Response) {
+  const { status, city } = req.query as { status?: FacilityStatus; city?: string };
+  const user = req.user ? { id: req.user.id, role: req.user.role, companyId: req.user.companyId } : undefined;
+  const facilities = await facilitiesService.listFacilities(user, { status, city });
+  res.json({ facilities });
+}
+
+export async function getFacilityHandler(req: Request, res: Response) {
+  const facility = await facilitiesService.getFacilityById(req.params.id);
+  res.json({ facility });
+}
+
+export async function updateFacilityHandler(req: Request, res: Response) {
+  const facility = await facilitiesService.updateFacility(
+    req.params.id,
+    req.user!.id,
+    req.user!.role,
+    req.body,
+    req,
+  );
+  res.json({ facility });
+}
+
+export async function updateFacilityStatusHandler(req: Request, res: Response) {
+  const facility = await facilitiesService.updateFacilityStatus(
+    req.params.id,
+    req.user!.id,
+    req.user!.role,
+    req.body,
+    req,
+  );
+  res.json({ facility });
+}
+
+export async function getFacilityCapacityHandler(req: Request, res: Response) {
+  const capacity = await capacityService.getFacilityCapacity(req.params.id);
+  res.json({ capacity });
+}
+
+export async function occupyWalkinHandler(req: Request, res: Response) {
+  await capacityService.occupyWalkin(req.params.id);
+  const capacity = await capacityService.getFacilityCapacity(req.params.id);
+  res.json({ message: 'Walk-in space occupied successfully', capacity });
+}
+
+export async function releaseWalkinHandler(req: Request, res: Response) {
+  await capacityService.releaseWalkin(req.params.id);
+  const capacity = await capacityService.getFacilityCapacity(req.params.id);
+  res.json({ message: 'Walk-in space released successfully', capacity });
+}
+
+export async function reserveSpaceHandler(req: Request, res: Response) {
+  await capacityService.reserveSpace(req.params.id);
+  const capacity = await capacityService.getFacilityCapacity(req.params.id);
+  res.json({ message: 'Reservable space reserved successfully', capacity });
+}
+
+export async function releaseSpaceHandler(req: Request, res: Response) {
+  await capacityService.releaseSpace(req.params.id);
+  const capacity = await capacityService.getFacilityCapacity(req.params.id);
+  res.json({ message: 'Reservable space released successfully', capacity });
+}
