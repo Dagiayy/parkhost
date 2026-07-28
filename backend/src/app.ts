@@ -15,6 +15,8 @@ import { facilitiesRouter } from './modules/facilities/facilities.routes';
 import { usersRouter } from './modules/users/users.routes';
 import { storageRouter } from './modules/storage/storage.routes';
 import { auditRouter } from './modules/audit/audit.routes';
+import { driversRouter } from './modules/drivers/drivers.routes';
+import { vehiclesRouter } from './modules/vehicles/vehicles.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -63,6 +65,8 @@ export function createApp() {
   app.use('/api', usersRouter);
   app.use('/api', storageRouter);
   app.use('/api', auditRouter);
+  app.use('/api', driversRouter);
+  app.use('/api', vehiclesRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

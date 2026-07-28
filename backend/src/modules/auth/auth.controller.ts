@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import * as authService from './auth.service';
 import { listMyDeviceSessions, revokeMyDeviceSession } from './deviceSession.service';
 import { verifyShiftPin } from './pin.service';
+import { requestPhoneOtp, verifyPhoneOtp } from './otp.service';
 import {
   clearRefreshCookie,
   clearRoleHintCookie,
@@ -94,7 +95,19 @@ export async function meHandler(req: Request, res: Response) {
 
   const user = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { id: true, name: true, email: true, phone: true, role: true, companyId: true, createdAt: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      phoneVerifiedAt: true,
+      role: true,
+      companyId: true,
+      preferredLanguage: true,
+      emergencyContactName: true,
+      emergencyContactPhone: true,
+      createdAt: true,
+    },
   });
   if (!user) {
     return res.status(404).json({ error: 'NotFound' });
@@ -117,5 +130,15 @@ export async function revokeSessionHandler(req: Request, res: Response) {
 
 export async function verifyPinHandler(req: Request, res: Response) {
   await verifyShiftPin(req.user!, req.body.pin, req);
+  res.status(204).send();
+}
+
+export async function requestPhoneOtpHandler(req: Request, res: Response) {
+  await requestPhoneOtp(req.user!, req);
+  res.status(204).send();
+}
+
+export async function verifyPhoneOtpHandler(req: Request, res: Response) {
+  await verifyPhoneOtp(req.user!, req.body.code, req);
   res.status(204).send();
 }

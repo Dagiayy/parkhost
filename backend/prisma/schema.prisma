@@ -6,7 +6,7 @@ generator client {
 datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
-  extensions = [pgTrgm, postgis]
+  extensions = [pg_trgm, postgis]
 }
 
 enum Role {
@@ -52,20 +52,43 @@ enum Permission {
   CAN_EDIT_FACILITY
 }
 
+// Mirrors Facility.acceptedVehicleTypes' string values (facilities.schemas.ts) exactly,
+// but as a real DB enum here - a driver's own vehicle is a single required value, not a
+// free-form multi-select list, so the stronger constraint is warranted.
+enum VehicleType {
+  MOTORCYCLE
+  SMALL_CAR
+  SEDAN
+  SUV
+  MINIBUS
+  DELIVERY
+}
+
+enum Language {
+  AM
+  EN
+}
+
 model User {
-  id              String    @id @default(uuid())
-  email           String    @unique
-  passwordHash    String
-  pinHash         String?
-  name            String
-  phone           String?   @unique
-  role            Role
-  companyId       String?
-  isActive        Boolean   @default(true)
-  emailVerifiedAt DateTime? @db.Timestamptz(3)
-  phoneVerifiedAt DateTime? @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  passwordHash          String
+  pinHash               String?
+  name                  String
+  phone                 String?   @unique
+  role                  Role
+  companyId             String?
+  isActive              Boolean   @default(true)
+  emailVerifiedAt       DateTime? @db.Timestamptz(3)
+  phoneVerifiedAt       DateTime? @db.Timestamptz(3)
+  // Driver profile fields (CLAUDE.md §7 localization + Phase 3) - not role-restricted at
+  // the DB layer (mirrors phone/email above), but only the Driver App's own profile
+  // screen writes to them today; see modules/drivers.
+  preferredLanguage     Language  @default(EN)
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
   company            Company?         @relation("CompanyMembers", fields: [companyId], references: [id], onDelete: SetNull)
   ownedCompany       Company?         @relation("CompanyOwner")
@@ -75,6 +98,8 @@ model User {
   facilities         Facility[]       @relation("ProviderFacilities")
   reviewedFacilities Facility[]       @relation("ReviewedFacilities")
   permissions        UserPermission[]
+  vehicles           Vehicle[]
+  phoneOtps          PhoneOtp[]
 
   @@index([role])
   @@index([companyId])
@@ -148,6 +173,44 @@ model Facility {
   @@index([providerId])
   @@index([status])
   @@index([city])
+}
+
+// Phase 3: a driver's own vehicles (CLAUDE.md §6's vehicle categories), needed before
+// Bookings can reference one. driverId always comes from the authenticated caller
+// (never client-supplied - see vehicles.service.ts), same pattern as
+// createAttendant's companyId.
+model Vehicle {
+  id          String      @id @default(uuid())
+  driverId    String
+  driver      User        @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  plateNumber String
+  vehicleType VehicleType
+  // Exactly one vehicle per driver may be true at a time - enforced in
+  // vehicles.service.ts via a transaction (unset-others-then-set), not a DB constraint,
+  // same tradeoff as Company.status transitions being app-enforced rather than DB-level.
+  isDefault   Boolean     @default(false)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@unique([driverId, plateNumber])
+  @@index([driverId])
+}
+
+// Phase 3's phone OTP verification. One row per issued code - a fresh request deletes
+// any earlier unconsumed row for the same user (otp.service.ts) so at most one is ever
+// valid at a time. Not tied to a specific phone number string: verification always
+// checks against whatever phone is on the User row right now.
+model PhoneOtp {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int       @default(0)
+  consumedAt DateTime? @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
 }
 
 model StoredObject {

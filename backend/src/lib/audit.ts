@@ -47,6 +47,18 @@ export const AUDIT_ACTIONS = [
   // produce is Rule #1-critical the moment they're wired up, so the vocabulary is fixed now.
   'capacity.reserve',
   'capacity.release',
+  // Phase 3: driver's own vehicles.
+  'vehicle.create',
+  'vehicle.update',
+  'vehicle.delete',
+  'vehicle.set_default',
+  // Phase 3: driver profile extension (preferred language, emergency contact).
+  'driver.profile_update',
+  // Phase 3: phone OTP verification - distinct from the auth.* login/signup events,
+  // same reasoning as attendant.shift_start being separate from auth.login.
+  'auth.phone_otp_requested',
+  'auth.phone_otp_verified',
+  'auth.phone_otp_failed',
   'company.approve',
   'company.suspend',
   'company.details_update',
@@ -61,7 +73,7 @@ export const AUDIT_ACTIONS = [
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession'] as const;
+export const AUDIT_ENTITY_TYPES = ['User', 'Company', 'Facility', 'DeviceSession', 'Vehicle'] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export interface AuditRecordParams {

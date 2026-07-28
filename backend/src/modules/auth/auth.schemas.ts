@@ -31,3 +31,9 @@ export const verifyPinSchema = z.object({
 });
 
 export type VerifyPinInput = z.infer<typeof verifyPinSchema>;
+
+export const verifyPhoneOtpSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
+});
+
+export type VerifyPhoneOtpInput = z.infer<typeof verifyPhoneOtpSchema>;

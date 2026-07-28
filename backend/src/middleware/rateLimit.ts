@@ -54,6 +54,20 @@ export const pinRateLimiter = rateLimit({
   message: { error: 'TooManyRequests', message: 'Too many PIN attempts. Try again later.' },
 });
 
+// Phone OTP is a 6-digit code (1,000,000 possible values, unlike the 4-digit shift PIN)
+// but still gated tightly - this covers both the request and verify endpoints, keyed by
+// user id since both run after requireAuth, so it also caps how many SMS "sends" one
+// account can trigger in a window, not just brute-force attempts on the code itself.
+export const otpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('otp'),
+  message: { error: 'TooManyRequests', message: 'Too many OTP attempts. Try again later.' },
+});
+
 export const globalRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 120,
