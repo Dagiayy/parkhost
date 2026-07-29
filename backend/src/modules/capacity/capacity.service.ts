@@ -7,6 +7,7 @@ import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { setLogContext } from '../../lib/logContext';
 import { alertCapacityCounterNegative } from '../../lib/alerts';
+import { NotificationService } from '../notifications/notifications.service';
 
 export class CapacityExhaustedError extends AppError {
   constructor(message = 'Capacity exhausted for requested space pool') {
@@ -30,11 +31,16 @@ const MIRROR_TTL_SECONDS = 60 * 60;
 
 interface FacilityCapacityRow {
   id: string;
+  name: string;
+  companyId: string | null;
+  totalCapacity: number;
   reservableCapacity: number;
   walkinCapacity: number;
   reservableOccupied: number;
   walkinOccupied: number;
 }
+
+const NEARLY_FULL_THRESHOLD = 0.9;
 
 export interface CapacitySnapshot {
   reservableAvailable: number;
@@ -64,12 +70,45 @@ async function mirrorToRedis(facility: FacilityCapacityRow): Promise<void> {
 async function getFacilityRowOrThrow(id: string): Promise<FacilityCapacityRow> {
   const facility = await prisma.facility.findUnique({
     where: { id },
-    select: { id: true, reservableCapacity: true, walkinCapacity: true, reservableOccupied: true, walkinOccupied: true },
+    select: { id: true, name: true, companyId: true, totalCapacity: true, reservableCapacity: true, walkinCapacity: true, reservableOccupied: true, walkinOccupied: true },
   });
   if (!facility) {
     throw new FacilityNotFoundError(`Facility with ID ${id} not found`);
   }
   return facility;
+}
+
+/**
+ * "Facility nearly-full/full" (Phase 9) - fired only on the tick that *crosses* a
+ * threshold (before < threshold <= after), not on every reserve while already above it,
+ * so a busy facility doesn't spam its managers on every single occupancy tick. Reaches
+ * COMPANY_ADMINs only, same reasoning as bookings.service.ts's "new reservation" notice -
+ * there's no facility-to-attendant assignment model to target a narrower audience.
+ */
+async function notifyIfCrossingCapacityThreshold(facility: FacilityCapacityRow, beforeOccupied: number): Promise<void> {
+  if (facility.totalCapacity <= 0) return;
+  const afterOccupied = facility.reservableOccupied + facility.walkinOccupied;
+  const beforeRatio = beforeOccupied / facility.totalCapacity;
+  const afterRatio = afterOccupied / facility.totalCapacity;
+
+  let type: 'FACILITY_NEARLY_FULL' | 'FACILITY_FULL' | null = null;
+  if (afterRatio >= 1 && beforeRatio < 1) {
+    type = 'FACILITY_FULL';
+  } else if (afterRatio >= NEARLY_FULL_THRESHOLD && beforeRatio < NEARLY_FULL_THRESHOLD) {
+    type = 'FACILITY_NEARLY_FULL';
+  }
+  if (!type) return;
+
+  const admins = await prisma.user.findMany({ where: { companyId: facility.companyId, role: Role.COMPANY_ADMIN }, select: { id: true } });
+  for (const admin of admins) {
+    await NotificationService.sendSafe({
+      userId: admin.id,
+      type,
+      title: type === 'FACILITY_FULL' ? `${facility.name} is now full` : `${facility.name} is nearly full`,
+      body: `${facility.name} is at ${afterOccupied}/${facility.totalCapacity} capacity.`,
+      payload: { facilityId: facility.id, occupied: afterOccupied, totalCapacity: facility.totalCapacity },
+    });
+  }
 }
 
 /** Forces the Redis mirror back in sync with Postgres - the nightly-reconciliation safety net. */
@@ -158,6 +197,11 @@ async function mutateCapacity(
     req,
   });
   await mirrorToRedis(updated);
+
+  if (delta === 1) {
+    const beforeOccupied = updated.reservableOccupied + updated.walkinOccupied - 1;
+    await notifyIfCrossingCapacityThreshold(updated, beforeOccupied);
+  }
 }
 
 /** A confirmed reservation claiming one unit of reservable capacity - reduces reservable capacity immediately, per business rule #1. */

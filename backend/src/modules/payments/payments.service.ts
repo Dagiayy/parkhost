@@ -1,11 +1,39 @@
 import { Request } from 'express';
-import { PaymentMethod, PaymentStatus, Prisma, Role } from '@prisma/client';
+import { PaymentMethod, PaymentStatus, BookingStatus, Prisma, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
 import { getPaymentProvider } from '../../lib/payments';
 import { assertCompanyScope } from '../facilities/facilities.service';
+import { NotificationService } from '../notifications/notifications.service';
+import { validateBookingStatusTransition } from '../bookings/bookingStateMachine';
+import { env } from '../../config/env';
 import { PaymentWebhookInput, ListPaymentsQuery } from './payments.schemas';
+
+/** Payment success/fail notifications only apply to a driver-owned booking - a walk-in session has no driver account to notify, and cash recorded by an attendant is the attendant confirming what they just physically collected, not something the payer needs told about again. */
+async function notifyPaymentOutcome(bookingId: string | undefined, outcome: 'success' | 'failed', amount: number) {
+  if (!bookingId) return;
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, select: { driverId: true, bookingNumber: true } });
+  if (!booking) return;
+
+  await NotificationService.sendSafe(
+    outcome === 'success'
+      ? {
+          userId: booking.driverId,
+          type: 'PAYMENT_SUCCESS',
+          title: 'Payment successful',
+          body: `Your payment of ${amount} ETB for booking ${booking.bookingNumber} was successful.`,
+          payload: { bookingId, bookingNumber: booking.bookingNumber, amount },
+        }
+      : {
+          userId: booking.driverId,
+          type: 'PAYMENT_FAILED',
+          title: 'Payment failed',
+          body: `Your payment of ${amount} ETB for booking ${booking.bookingNumber} failed. Please try again.`,
+          payload: { bookingId, bookingNumber: booking.bookingNumber, amount },
+        },
+  );
+}
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 
@@ -16,6 +44,8 @@ export interface ProcessPaymentInput {
   amount: number;
   actor: Actor;
   description?: string;
+  /** Set only when this call originated from the offline sync batch endpoint (Phase 10's "sync status field on every offline-originated record"). */
+  deviceId?: string;
 }
 
 /**
@@ -49,6 +79,8 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
         amount: new Prisma.Decimal(input.amount),
         status: PaymentStatus.SUCCESSFUL,
         recordedById: input.actor.id,
+        deviceId: input.deviceId,
+        syncedAt: input.deviceId ? new Date() : undefined,
       },
     });
 
@@ -60,6 +92,8 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
       afterState: { bookingId: input.bookingId ?? null, sessionId: input.sessionId ?? null, amount: input.amount },
       req,
     });
+
+    await notifyPaymentOutcome(input.bookingId, 'success', input.amount);
 
     return payment;
   }
@@ -73,6 +107,8 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
       method: input.method,
       amount: new Prisma.Decimal(input.amount),
       status: PaymentStatus.PENDING,
+      deviceId: input.deviceId,
+      syncedAt: input.deviceId ? new Date() : undefined,
     },
   });
 
@@ -106,6 +142,7 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
         afterState: { providerReference: charge.providerReference },
         req,
       });
+      await notifyPaymentOutcome(input.bookingId, 'success', input.amount);
       return updated;
     }
 
@@ -114,6 +151,7 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
         where: { id: pending.id },
         data: { status: PaymentStatus.FAILED, providerReference: charge.providerReference },
       });
+      await notifyPaymentOutcome(input.bookingId, 'failed', input.amount);
       await AuditLogger.record({
         actor: input.actor,
         action: 'payment.fail',
@@ -134,6 +172,7 @@ export async function processPayment(input: ProcessPaymentInput, req?: Request) 
       where: { id: pending.id },
       data: { status: PaymentStatus.FAILED, failureReason },
     });
+    await notifyPaymentOutcome(input.bookingId, 'failed', input.amount);
     await AuditLogger.record({
       actor: input.actor,
       action: 'payment.fail',
@@ -180,7 +219,63 @@ export async function handlePaymentWebhook(data: PaymentWebhookInput, req?: Requ
     req,
   });
 
+  await notifyPaymentOutcome(payment.bookingId ?? undefined, newStatus === PaymentStatus.SUCCESSFUL ? 'success' : 'failed', Number(payment.amount));
+
   return updated;
+}
+
+export interface RecordCashPaymentServiceInput {
+  bookingId?: string;
+  sessionId?: string;
+  amount: number;
+  description?: string;
+  deviceId?: string;
+  actor: Actor;
+}
+
+/**
+ * Standalone cash-payment recording, independent of checkout - e.g. an attendant
+ * collecting cash on entry, or a top-up mid-stay. Unlike checkOutBooking/checkOutSession
+ * (whose callers already scope-check the booking/session before ever reaching
+ * processPayment), this is a directly-callable entry point, so it has to do that
+ * company-scope check itself - processPayment intentionally has no opinion on who's
+ * allowed to attach a payment to a given booking/session, that's the caller's job.
+ */
+export async function recordCashPayment(input: RecordCashPaymentServiceInput, req?: Request) {
+  let facility: { companyId: string | null; providerId: string } | null = null;
+
+  if (input.bookingId) {
+    const booking = await prisma.booking.findUnique({
+      where: { id: input.bookingId },
+      include: { facility: { select: { companyId: true, providerId: true } } },
+    });
+    if (!booking) throw new AppError('Booking not found', 404);
+    facility = booking.facility;
+  } else if (input.sessionId) {
+    const session = await prisma.parkingSession.findUnique({
+      where: { id: input.sessionId },
+      include: { facility: { select: { companyId: true, providerId: true } } },
+    });
+    if (!session) throw new AppError('Session not found', 404);
+    facility = session.facility;
+  }
+
+  if (facility && input.actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(facility, input.actor);
+  }
+
+  return processPayment(
+    {
+      bookingId: input.bookingId,
+      sessionId: input.sessionId,
+      method: PaymentMethod.CASH,
+      amount: input.amount,
+      actor: input.actor,
+      description: input.description,
+      deviceId: input.deviceId,
+    },
+    req,
+  );
 }
 
 export async function listFacilityPayments(facilityId: string, actor: Actor, query: ListPaymentsQuery) {
@@ -217,8 +312,6 @@ export async function listFacilityPayments(facilityId: string, actor: Actor, que
   return { payments, total, page: query.page, pageSize: query.pageSize };
 }
 
-export const REFUND_AUTO_APPROVE_LIMIT = 500; // 500 ETB
-
 export interface CreateRefundInput {
   paymentId: string;
   amount: number;
@@ -227,14 +320,82 @@ export interface CreateRefundInput {
 }
 
 /**
+ * A refund's money movement only ever happens here, never inline in
+ * createRefundRequest/approveRefundRequest - CASH has no gateway to reverse (the
+ * attendant physically hands the cash back), and a payment with no providerReference
+ * never actually settled through a gateway in the first place. A real
+ * MOBILE_MONEY/BANK refund call failing throws and aborts the approval - marking a
+ * RefundRequest APPROVED when the money never actually moved back would be worse than
+ * rejecting the request.
+ */
+async function executeProviderRefund(payment: { method: PaymentMethod; providerReference: string | null }, amount: number): Promise<void> {
+  if (payment.method === PaymentMethod.CASH || !payment.providerReference) {
+    return;
+  }
+  const result = await getPaymentProvider().refund({ providerReference: payment.providerReference, amount });
+  if (result.status === 'failed') {
+    throw new AppError('The payment provider rejected the refund', 502);
+  }
+}
+
+/**
+ * Mirrors the Booking.status -> REFUNDED side effect through the same state machine
+ * every other booking mutation uses (CLAUDE.md: "reject any transition not explicitly
+ * allowed"). REFUNDED is only reachable from COMPLETED/DISPUTED - if the linked booking
+ * is in some other status (still CONFIRMED, never got past PENDING_PAYMENT, ...), the
+ * booking is intentionally left untouched rather than forcing an invalid transition; the
+ * RefundRequest row is the source of truth that the money moved, not this display field.
+ */
+async function applyRefundedBookingStatusIfEligible(bookingId: string, actor: Actor, req?: Request): Promise<void> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { facility: { select: { companyId: true } } },
+  });
+  if (!booking) return;
+
+  try {
+    validateBookingStatusTransition(booking.status, BookingStatus.REFUNDED);
+  } catch {
+    return;
+  }
+
+  const updated = await prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.REFUNDED } });
+
+  await AuditLogger.record({
+    actor,
+    action: 'booking.refund',
+    entityType: 'Booking',
+    entityId: bookingId,
+    companyId: booking.facility.companyId,
+    beforeState: { status: booking.status },
+    afterState: { status: updated.status },
+    req,
+  });
+}
+
+async function notifyRefundProcessed(bookingId: string | null, amount: Prisma.Decimal) {
+  if (!bookingId) return;
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, select: { driverId: true, bookingNumber: true } });
+  if (!booking) return;
+
+  await NotificationService.sendSafe({
+    userId: booking.driverId,
+    type: 'REFUND_PROCESSED',
+    title: 'Refund processed',
+    body: `Your refund of ${amount} ETB for booking ${booking.bookingNumber} has been processed.`,
+    payload: { bookingId, bookingNumber: booking.bookingNumber, amount: amount.toNumber() },
+  });
+}
+
+/**
  * Refund endpoint enforcing CLAUDE.md Rule #9:
- * Below threshold (500 ETB), direct approval; at/above threshold, creates a RefundRequest
- * in PENDING_APPROVAL requiring separate admin approval (two distinct actors/actions).
+ * Below threshold, direct approval; at/above threshold, creates a RefundRequest in
+ * PENDING_APPROVAL requiring separate admin approval (two distinct actors/actions).
  */
 export async function createRefundRequest(input: CreateRefundInput, req?: Request) {
   const payment = await prisma.payment.findUnique({
     where: { id: input.paymentId },
-    include: { booking: true },
+    include: { booking: { include: { facility: { select: { companyId: true, providerId: true } } } } },
   });
   if (!payment) {
     throw new AppError('Payment not found', 404);
@@ -242,14 +403,19 @@ export async function createRefundRequest(input: CreateRefundInput, req?: Reques
   if (payment.status !== PaymentStatus.SUCCESSFUL) {
     throw new AppError('Only successful payments can be refunded', 400);
   }
+  if (payment.booking && input.actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(payment.booking.facility, input.actor);
+  }
 
   const refundAmount = new Prisma.Decimal(input.amount);
   if (refundAmount.greaterThan(payment.amount)) {
     throw new AppError('Refund amount cannot exceed original payment amount', 400);
   }
 
-  if (input.amount < REFUND_AUTO_APPROVE_LIMIT) {
+  if (input.amount < env.REFUND_AUTO_APPROVE_LIMIT_ETB) {
     // Auto-approve refund directly below threshold
+    await executeProviderRefund(payment, input.amount);
+
     const refundRequest = await prisma.refundRequest.create({
       data: {
         paymentId: payment.id,
@@ -263,10 +429,7 @@ export async function createRefundRequest(input: CreateRefundInput, req?: Reques
     });
 
     if (payment.bookingId) {
-      await prisma.booking.update({
-        where: { id: payment.bookingId },
-        data: { status: 'REFUNDED' },
-      });
+      await applyRefundedBookingStatusIfEligible(payment.bookingId, input.actor, req);
     }
 
     await AuditLogger.record({
@@ -277,6 +440,8 @@ export async function createRefundRequest(input: CreateRefundInput, req?: Reques
       afterState: { paymentId: payment.id, amount: input.amount },
       req,
     });
+
+    await notifyRefundProcessed(payment.bookingId, refundAmount);
 
     return { refundRequest, status: 'APPROVED', autoApproved: true };
   }
@@ -307,7 +472,7 @@ export async function createRefundRequest(input: CreateRefundInput, req?: Reques
 export async function approveRefundRequest(requestId: string, actor: Actor, req?: Request) {
   const refundRequest = await prisma.refundRequest.findUnique({
     where: { id: requestId },
-    include: { payment: true },
+    include: { payment: { include: { booking: { include: { facility: { select: { companyId: true, providerId: true } } } } } } },
   });
   if (!refundRequest) {
     throw new AppError('Refund request not found', 404);
@@ -315,11 +480,16 @@ export async function approveRefundRequest(requestId: string, actor: Actor, req?
   if (refundRequest.status !== 'PENDING') {
     throw new AppError(`Refund request is already ${refundRequest.status}`, 400);
   }
+  if (refundRequest.payment.booking && actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(refundRequest.payment.booking.facility, actor);
+  }
 
   // Enforce Rule #9: Creator cannot approve their own high-value refund request!
   if (refundRequest.requestedById === actor.id) {
     throw new AppError('Rule #9 Violation: You cannot approve a refund request created by yourself. Separate admin approval required.', 403);
   }
+
+  await executeProviderRefund(refundRequest.payment, refundRequest.amount.toNumber());
 
   const updated = await prisma.refundRequest.update({
     where: { id: requestId },
@@ -331,10 +501,7 @@ export async function approveRefundRequest(requestId: string, actor: Actor, req?
   });
 
   if (refundRequest.payment.bookingId) {
-    await prisma.booking.update({
-      where: { id: refundRequest.payment.bookingId },
-      data: { status: 'REFUNDED' },
-    });
+    await applyRefundedBookingStatusIfEligible(refundRequest.payment.bookingId, actor, req);
   }
 
   await AuditLogger.record({
@@ -345,6 +512,8 @@ export async function approveRefundRequest(requestId: string, actor: Actor, req?
     afterState: { status: 'APPROVED', reviewedById: actor.id },
     req,
   });
+
+  await notifyRefundProcessed(refundRequest.payment.bookingId, refundRequest.amount);
 
   return updated;
 }
@@ -380,8 +549,17 @@ export async function rejectRefundRequest(requestId: string, reason: string, act
   return updated;
 }
 
-export async function listRefundRequests(_actor: Actor) {
+export async function listRefundRequests(actor: Actor) {
+  // Same scoping convention as listSettlements: a platform role (no companyId) sees
+  // everything, a COMPANY_ADMIN sees only refund requests against their own company's
+  // bookings/sessions - a payment with neither (shouldn't happen, DB-enforced) is
+  // excluded rather than leaked to every company.
+  const where: Prisma.RefundRequestWhereInput = actor.companyId
+    ? { payment: { OR: [{ booking: { facility: { companyId: actor.companyId } } }, { session: { facility: { companyId: actor.companyId } } }] } }
+    : {};
+
   return await prisma.refundRequest.findMany({
+    where,
     include: {
       payment: { select: { id: true, amount: true, method: true, bookingId: true, sessionId: true } },
       requestedBy: { select: { id: true, name: true, role: true } },
@@ -432,7 +610,38 @@ export async function generateReceipt(paymentId: string) {
   });
 }
 
-export async function getReceiptByPaymentId(paymentId: string) {
+/** A receipt carries amount/plate/facility name - not something any authenticated user should be able to pull by guessing a paymentId. A driver may only fetch their own booking's receipt; staff must be company-scoped to the facility the payment/session belongs to. */
+async function assertReceiptAccess(paymentId: string, actor: Actor): Promise<void> {
+  if (actor.role === Role.SUPER_ADMIN) return;
+
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    include: {
+      booking: { select: { driverId: true, facility: { select: { companyId: true, providerId: true } } } },
+      session: { select: { facility: { select: { companyId: true, providerId: true } } } },
+    },
+  });
+  if (!payment) {
+    throw new AppError('Payment not found', 404);
+  }
+
+  if (actor.role === Role.DRIVER) {
+    if (payment.booking?.driverId !== actor.id) {
+      throw new AppError('Unauthorized to access this receipt', 403);
+    }
+    return;
+  }
+
+  const facility = payment.booking?.facility ?? payment.session?.facility;
+  if (!facility) {
+    throw new AppError('Unauthorized to access this receipt', 403);
+  }
+  assertCompanyScope(facility, actor);
+}
+
+export async function getReceiptByPaymentId(paymentId: string, actor: Actor) {
+  await assertReceiptAccess(paymentId, actor);
+
   const receipt = await prisma.receipt.findUnique({
     where: { paymentId },
     include: { payment: true },
@@ -448,7 +657,7 @@ export async function getReceiptByPaymentId(paymentId: string) {
  * Settlement Calculation Service: Nightly/on-demand job computing per company per period:
  * gross bookings + walk-in revenue, minus platform commission, equals net operator payout.
  */
-export async function calculateCompanySettlements(params: { periodStart: Date; periodEnd: Date; actor: Actor }) {
+export async function calculateCompanySettlements(params: { periodStart: Date; periodEnd: Date; actor: Actor }, req?: Request) {
   const companies = await prisma.company.findMany({
     include: { facilities: { select: { id: true } } },
   });
@@ -486,6 +695,15 @@ export async function calculateCompanySettlements(params: { periodStart: Date; p
       },
     });
     settlements.push(settlement);
+
+    await AuditLogger.record({
+      actor: params.actor,
+      action: 'settlement.calculate',
+      entityType: 'Settlement',
+      entityId: settlement.id,
+      afterState: { companyId: company.id, periodStart: params.periodStart, periodEnd: params.periodEnd, grossAmount, netPayable },
+      req,
+    });
   }
 
   return settlements;

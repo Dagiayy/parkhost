@@ -555,6 +555,11 @@ model ParkingSession {
   damageNotes String?
   status      ParkingSessionStatus @default(ACTIVE)
 
+  // Phase 10: same convention as Payment - null means this session was opened/closed
+  // while the attendant device was online.
+  syncedAt DateTime? @db.Timestamptz(3)
+  deviceId String?
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
@@ -609,6 +614,14 @@ model Payment {
   // "recorder."
   recordedById String?
   recordedBy   User?   @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  // Phase 10: set only when this row was created/settled via the offline sync batch
+  // endpoint (sync.service.ts) rather than a direct online request - null for a payment
+  // recorded while connected. deviceId identifies which attendant device queued it,
+  // syncedAt is when the batch actually landed server-side (never the offline
+  // clientTimestamp, which is untrusted).
+  syncedAt DateTime? @db.Timestamptz(3)
+  deviceId String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)

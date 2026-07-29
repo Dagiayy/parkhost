@@ -11,12 +11,19 @@ import { validateBookingStatusTransition } from './bookingStateMachine';
 import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto, MoveBookingDto } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
 import { enqueue } from '../../lib/queue';
+import { NotificationService } from '../notifications/notifications.service';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 
 // Payment hold window (Rule #1/#6): how long a PENDING_PAYMENT booking keeps its
 // atomically-reserved space before booking-expiry releases it back to the pool.
 const PAYMENT_HOLD_MS = 15 * 60 * 1000;
+
+// Phase 9 "expiration reminder" / "arrival reminder" lead times - fixed constants rather
+// than per-facility config, matching the spec's own wording (it never calls these
+// "configurable" the way grace period or the refund threshold are).
+const HOLD_EXPIRY_REMINDER_LEAD_MS = 5 * 60 * 1000;
+const ARRIVAL_REMINDER_LEAD_MS = 30 * 60 * 1000;
 
 const CREATE_RETRY_ATTEMPTS = 5;
 
@@ -173,6 +180,18 @@ async function createBookingCore({ driverId, dto, actor, createdById, auditActio
     throw error;
   }
 
+  if (PAYMENT_HOLD_MS > HOLD_EXPIRY_REMINDER_LEAD_MS) {
+    // Best-effort UX nicety, not a capacity-safety job like booking-expiry above - a
+    // failure to schedule the reminder must never roll back an otherwise-successful
+    // booking creation.
+    await enqueue(
+      'hold-expiry-reminder',
+      'hold-expiry-reminder-job',
+      { bookingId: booking.id },
+      { delay: PAYMENT_HOLD_MS - HOLD_EXPIRY_REMINDER_LEAD_MS },
+    ).catch(() => {});
+  }
+
   await AuditLogger.record({
     actor,
     action: auditAction,
@@ -294,6 +313,40 @@ export async function finalizeBookingConfirmationIfPending(bookingId: string, ac
 
   await scheduleNoShowExpiry(booking.id, booking.facilityId, booking.startTime, booking.gracePeriodMinutes);
 
+  const arrivalReminderDelay = booking.startTime.getTime() - ARRIVAL_REMINDER_LEAD_MS - Date.now();
+  if (arrivalReminderDelay > 0) {
+    await enqueue('arrival-reminder', 'arrival-reminder-job', { bookingId: booking.id }, { delay: arrivalReminderDelay }).catch(() => {});
+  }
+
+  // "Booking confirmed" (Phase 9) - SMS fallback carries the numeric check-in code
+  // directly in the message body (NotificationService's low-connectivity fallback), not
+  // only in-app/push, since a driver relying on SMS may never open the app before arriving.
+  await NotificationService.sendSafe({
+    userId: booking.driverId,
+    type: 'BOOKING_CONFIRMED',
+    title: 'Booking confirmed',
+    body: `Your reservation ${booking.bookingNumber} at ${booking.facility.name} is confirmed.`,
+    payload: { bookingId: booking.id, bookingNumber: booking.bookingNumber, numericCode: updated.numericCode },
+  });
+
+  // "New reservation" notification to the facility's manager(s) - there is no
+  // facility-to-attendant assignment model yet (attendants only belong to a Company, not
+  // a specific Facility - see CLAUDE.md §5), so this reaches the company's admin(s) only,
+  // not a facility-scoped attendant roster that doesn't exist.
+  const companyAdmins = await prisma.user.findMany({
+    where: { companyId: booking.facility.companyId, role: Role.COMPANY_ADMIN },
+    select: { id: true },
+  });
+  for (const admin of companyAdmins) {
+    await NotificationService.sendSafe({
+      userId: admin.id,
+      type: 'NEW_RESERVATION',
+      title: 'New reservation',
+      body: `A new reservation (${booking.bookingNumber}) was confirmed at ${booking.facility.name}.`,
+      payload: { bookingId: booking.id, facilityId: booking.facilityId },
+    });
+  }
+
   await AuditLogger.record({
     actor,
     action: 'booking.confirm',
@@ -371,7 +424,7 @@ export async function checkInBooking(bookingId: string, actor: Actor, req?: Requ
   return updated;
 }
 
-export async function checkOutBooking(bookingId: string, actor: Actor, paymentMethod: PaymentMethod | undefined, req?: Request) {
+export async function checkOutBooking(bookingId: string, actor: Actor, paymentMethod: PaymentMethod | undefined, req?: Request, deviceId?: string) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { ...facilityScopeInclude, facility: { include: { pricing: true } } },
@@ -403,7 +456,7 @@ export async function checkOutBooking(bookingId: string, actor: Actor, paymentMe
       throw new AppError('paymentMethod is required to check out - there is an outstanding overstay charge', 400);
     }
     const payment = await processPayment(
-      { bookingId: booking.id, method: paymentMethod, amount: overstayCharge, actor, description: `Overstay charge - booking ${booking.bookingNumber}` },
+      { bookingId: booking.id, method: paymentMethod, amount: overstayCharge, actor, description: `Overstay charge - booking ${booking.bookingNumber}`, deviceId },
       req,
     );
     if (payment.status !== PaymentStatus.SUCCESSFUL) {
@@ -482,6 +535,14 @@ export async function cancelBooking(bookingId: string, actor: Actor, reason: str
     req,
   });
 
+  await NotificationService.sendSafe({
+    userId: booking.driverId,
+    type: 'CANCELLATION',
+    title: 'Booking cancelled',
+    body: `Your reservation ${booking.bookingNumber} was cancelled.${cancellationFee.greaterThan(0) ? ` A cancellation fee of ${cancellationFee} ETB applies.` : ''}`,
+    payload: { bookingId: booking.id, bookingNumber: booking.bookingNumber, cancellationFee: cancellationFee.toNumber() },
+  });
+
   return updated;
 }
 
@@ -533,6 +594,41 @@ export async function processNoShowExpiry(bookingId: string): Promise<void> {
     entityType: 'Booking',
     entityId: booking.id,
     afterState: { status: BookingStatus.NO_SHOW },
+  });
+}
+
+/** Phase 9 "expiration reminder" - fires only if the hold is still live; a no-op if the driver already paid, cancelled, or the hold already expired. */
+export async function processHoldExpiryReminder(bookingId: string): Promise<void> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { driver: { select: { id: true } } },
+  });
+  if (!booking || booking.status !== BookingStatus.PENDING_PAYMENT) {
+    return;
+  }
+
+  await NotificationService.sendSafe({
+    userId: booking.driverId,
+    type: 'EXPIRATION_REMINDER',
+    title: 'Your reservation hold is about to expire',
+    body: `Complete payment for booking ${booking.bookingNumber} soon - your held space will be released shortly.`,
+    payload: { bookingId: booking.id, bookingNumber: booking.bookingNumber },
+  });
+}
+
+/** Phase 9 "arrival reminder" - fires only if the booking is still CONFIRMED (not yet checked in, not cancelled/no-show). */
+export async function processArrivalReminder(bookingId: string): Promise<void> {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  if (!booking || booking.status !== BookingStatus.CONFIRMED) {
+    return;
+  }
+
+  await NotificationService.sendSafe({
+    userId: booking.driverId,
+    type: 'ARRIVAL_REMINDER',
+    title: 'Your parking reservation starts soon',
+    body: `Booking ${booking.bookingNumber} starts soon. Check-in code: ${booking.numericCode ?? 'see app'}.`,
+    payload: { bookingId: booking.id, bookingNumber: booking.bookingNumber, numericCode: booking.numericCode },
   });
 }
 

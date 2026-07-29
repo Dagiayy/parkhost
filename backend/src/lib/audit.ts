@@ -102,6 +102,8 @@ export const AUDIT_ACTIONS = [
   // "space" has in the current flat-capacity-pool data model (Phase 2's zone/floor/
   // individual-space breakdown is still deferred) - see bookings.service.ts::moveBookingFacility.
   'booking.space_move',
+  'booking.refund',
+  'booking.dispute',
   // Phase 8: the payment ledger. 'payment.initiate' fires when a MOBILE_MONEY/BANK
   // charge is first created (status PENDING, before the gateway call) - a row exists
   // even if the gateway call itself throws, so a failed attempt is never silently lost.
@@ -117,6 +119,7 @@ export const AUDIT_ACTIONS = [
   'payment.refund_request_create',
   'payment.refund_approve',
   'payment.refund_reject',
+  'settlement.calculate',
   'settlement.payout',
   'sync.offline_check_in',
   'sync.offline_check_out',

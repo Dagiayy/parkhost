@@ -68,6 +68,10 @@ const envSchema = z.object({
   PAYMENT_API_KEY: z.string().optional(),
   PAYMENT_API_SECRET: z.string().optional(),
   PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+  // Rule #9: "refunds above a configurable threshold require administrative approval" -
+  // this is that configuration knob (ETB). Below it, createRefundRequest auto-approves;
+  // at/above it, a RefundRequest sits PENDING until a separate admin approves it.
+  REFUND_AUTO_APPROVE_LIMIT_ETB: z.coerce.number().positive().default(500),
 
   // Error tracking (see lib/errorTracking.ts). Unset is a valid, safe choice - the
   // Sentry SDK no-ops without a DSN, so local dev needs nothing extra; errors still get

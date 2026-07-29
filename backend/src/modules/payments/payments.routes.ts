@@ -13,12 +13,24 @@ import {
   calculateSettlementsHandler,
   listSettlementsHandler,
   settlePayoutHandler,
+  recordCashPaymentHandler,
 } from './payments.controller';
 
 export const paymentsRouter = Router();
 
 // Public webhook
 paymentsRouter.post('/webhooks/payments', paymentWebhookHandler);
+
+// Standalone cash payment recording (Phase 10: independently offline-queueable, not
+// only reachable via checkout) - idempotent for the same offline-retry reason every
+// other attendant-facing mutating route is.
+paymentsRouter.post(
+  '/payments/cash',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
+  idempotent(),
+  recordCashPaymentHandler,
+);
 
 // Reconciliation view
 paymentsRouter.get(

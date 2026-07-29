@@ -2,6 +2,8 @@ import { Job } from 'bullmq';
 import { QueueName } from '../lib/queue/definitions';
 import { processBookingExpiry } from './bookingExpiry.job';
 import { processNoShowExpiry } from './noShowExpiry.job';
+import { processHoldExpiryReminderJob } from './holdExpiryReminder.job';
+import { processArrivalReminderJob } from './arrivalReminder.job';
 import { processOverstayDetection } from './overstayDetection.job';
 import { processNotificationDelivery } from './notificationDelivery.job';
 import { processOfflineSyncReconciliation } from './offlineSyncReconciliation.job';
@@ -16,6 +18,8 @@ export type JobProcessor = (job: Job<any>) => Promise<void>;
 export const jobProcessors: Record<QueueName, JobProcessor> = {
   'booking-expiry': processBookingExpiry,
   'no-show-expiry': processNoShowExpiry,
+  'hold-expiry-reminder': processHoldExpiryReminderJob,
+  'arrival-reminder': processArrivalReminderJob,
   'overstay-detection': processOverstayDetection,
   'notification-delivery': processNotificationDelivery,
   'offline-sync-reconciliation': processOfflineSyncReconciliation,

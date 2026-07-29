@@ -5,6 +5,7 @@ import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
+import { NotificationService } from '../notifications/notifications.service';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
@@ -523,6 +524,24 @@ export async function updateFacilityStatus(
     afterState: { status: updated.status, operationalStatus: updated.operationalStatus, rejectionReason: statusData.rejectionReason },
     req,
   });
+
+  // "Facility closed/changed" (Phase 9) - only affected drivers, i.e. those with a
+  // still-live CONFIRMED reservation there, not every driver who's ever booked the place.
+  if (statusData.operationalStatus && statusData.operationalStatus !== facility.operationalStatus) {
+    const affectedBookings = await prisma.booking.findMany({
+      where: { facilityId, status: 'CONFIRMED', startTime: { gte: new Date() } },
+      select: { driverId: true, bookingNumber: true },
+    });
+    for (const booking of affectedBookings) {
+      await NotificationService.sendSafe({
+        userId: booking.driverId,
+        type: 'FACILITY_CLOSED',
+        title: `Facility status changed: ${updated.name}`,
+        body: `${updated.name} is now ${updated.operationalStatus}. Your reservation ${booking.bookingNumber} may be affected - please check the app.`,
+        payload: { facilityId, bookingNumber: booking.bookingNumber, operationalStatus: updated.operationalStatus },
+      });
+    }
+  }
 
   return updated;
 }

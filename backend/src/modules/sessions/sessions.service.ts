@@ -28,6 +28,8 @@ interface CreateSessionInput {
   attendantId: string;
   entryPhoto?: string;
   damageNotes?: string;
+  /** Set only when this session was opened via the offline sync batch endpoint. */
+  deviceId?: string;
 }
 
 /**
@@ -48,6 +50,8 @@ async function createParkingSessionRow(input: CreateSessionInput, actor: Actor, 
       entryTime: new Date(),
       entryPhoto: input.entryPhoto,
       damageNotes: input.damageNotes,
+      deviceId: input.deviceId,
+      syncedAt: input.deviceId ? new Date() : undefined,
     },
     include: sessionInclude,
   });
@@ -87,6 +91,7 @@ async function openSessionForBooking(
   actor: Actor,
   extra: SessionExtra,
   req?: Request,
+  deviceId?: string,
 ) {
   const updated = await checkInBooking(resolvedBooking.id, actor, req);
   return createParkingSessionRow(
@@ -98,6 +103,7 @@ async function openSessionForBooking(
       attendantId: actor.id,
       entryPhoto: extra.entryPhoto,
       damageNotes: extra.damageNotes,
+      deviceId,
     },
     actor,
     resolvedBooking.facility.companyId,
@@ -112,16 +118,16 @@ async function openSessionForBooking(
  * one in the same company) must never be accepted just because the attendant's device
  * happened to submit it - the whole point of this check is "this code is for THIS facility."
  */
-export async function checkInByCode(actor: Actor, data: CheckInByCodeInput, req?: Request) {
+export async function checkInByCode(actor: Actor, data: CheckInByCodeInput, req?: Request, deviceId?: string) {
   const booking = await lookupBookingByCode(data.code, actor);
   if (booking.facilityId !== data.facilityId) {
     throw new AppError('This code is not valid for this facility', 404);
   }
-  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req);
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
 }
 
 /** Check-in by plate lookup: finds the soonest CONFIRMED reservation for this plate at this facility. No match -> the attendant should use walk-in registration instead, not an automatic fallback (Rule #2: the two capacity pools must never be conflated silently). */
-export async function checkInByPlate(actor: Actor, data: CheckInByPlateInput, req?: Request) {
+export async function checkInByPlate(actor: Actor, data: CheckInByPlateInput, req?: Request, deviceId?: string) {
   const facility = await prisma.facility.findUnique({ where: { id: data.facilityId } });
   if (!facility) {
     throw new AppError('Facility not found', 404);
@@ -146,11 +152,11 @@ export async function checkInByPlate(actor: Actor, data: CheckInByPlateInput, re
     throw new AppError('No confirmed reservation found for this plate at this facility - use walk-in registration instead', 404);
   }
 
-  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req);
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
 }
 
 /** Walk-in registration: no reservation, no Booking row at all - draws from the facility's walk-in pool, never the reservable one (Rule #2). */
-export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput, req?: Request) {
+export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput, req?: Request, deviceId?: string) {
   const facility = await prisma.facility.findUnique({ where: { id: data.facilityId } });
   if (!facility) {
     throw new AppError('Facility not found', 404);
@@ -171,6 +177,7 @@ export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput
         attendantId: actor.id,
         entryPhoto: data.entryPhoto,
         damageNotes: data.damageNotes,
+        deviceId,
       },
       actor,
       facility.companyId,
@@ -198,7 +205,7 @@ export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput
  * walk-in, and overstay calculations will all call it," charges that amount via the same
  * processPayment used everywhere else, and releases walk-in (not reservable) capacity.
  */
-export async function checkOutSession(sessionId: string, actor: Actor, data: CheckOutSessionInput, req?: Request) {
+export async function checkOutSession(sessionId: string, actor: Actor, data: CheckOutSessionInput, req?: Request, deviceId?: string) {
   const session = await prisma.parkingSession.findUnique({
     where: { id: sessionId },
     include: { facility: { select: { id: true, companyId: true, providerId: true } } },
@@ -217,7 +224,7 @@ export async function checkOutSession(sessionId: string, actor: Actor, data: Che
   let charge: number;
 
   if (session.bookingId) {
-    const result = await checkOutBooking(session.bookingId, actor, data.paymentMethod, req);
+    const result = await checkOutBooking(session.bookingId, actor, data.paymentMethod, req, deviceId);
     durationMinutes = Math.round((Date.now() - session.entryTime.getTime()) / 60000);
     charge = result.overstayCharge;
   } else {
@@ -228,7 +235,7 @@ export async function checkOutSession(sessionId: string, actor: Actor, data: Che
         throw new AppError('paymentMethod is required to check out - there is an outstanding charge', 400);
       }
       const payment = await processPayment(
-        { sessionId: session.id, method: data.paymentMethod, amount: quote.subtotal, actor, description: `Walk-in parking charge - session ${sessionId}` },
+        { sessionId: session.id, method: data.paymentMethod, amount: quote.subtotal, actor, description: `Walk-in parking charge - session ${sessionId}`, deviceId },
         req,
       );
       if (payment.status !== 'SUCCESSFUL') {
@@ -246,6 +253,8 @@ export async function checkOutSession(sessionId: string, actor: Actor, data: Che
       exitTime: new Date(),
       status: ParkingSessionStatus.CLOSED,
       damageNotes: data.damageNotes ?? session.damageNotes,
+      deviceId: deviceId ?? session.deviceId,
+      syncedAt: deviceId ? new Date() : session.syncedAt,
     },
     include: sessionInclude,
   });

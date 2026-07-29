@@ -8,6 +8,10 @@ export const QUEUE_NAMES = [
   // Time-triggered booking-state transitions (Business Rules #1, #5, #6 in CLAUDE.md).
   'booking-expiry',
   'no-show-expiry',
+  // Phase 9: one-shot reminders scheduled alongside booking-expiry/no-show-expiry -
+  // fires a notification, never mutates booking state itself.
+  'hold-expiry-reminder',
+  'arrival-reminder',
   // Periodic scan for sessions running past their expected checkout (Rule #7 - must
   // alert before the next reservation on that space is affected).
   'overstay-detection',
@@ -51,6 +55,14 @@ export const QUEUE_DEFINITIONS: Record<QueueName, QueueDefinition> = {
   'no-show-expiry': {
     // Same shape as booking-expiry: delayed at (reservation start + grace period).
     defaultJobOptions: { attempts: 5, backoff: { type: 'exponential', delay: 5_000 }, ...keepHistory },
+    concurrency: 5,
+  },
+  'hold-expiry-reminder': {
+    defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 5_000 }, ...keepHistory },
+    concurrency: 5,
+  },
+  'arrival-reminder': {
+    defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 5_000 }, ...keepHistory },
     concurrency: 5,
   },
   'overstay-detection': {

@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
+import { logger } from '../../lib/logger';
 import { ListNotificationsQuery } from './notifications.schemas';
 
 export type NotificationChannel = 'PUSH' | 'SMS' | 'IN_APP';
@@ -27,6 +28,7 @@ const DEFAULT_CHANNEL_REGISTRY: Record<string, NotificationChannel[]> = {
   NEW_RESERVATION: ['PUSH', 'IN_APP'],
   DRIVER_APPROACHING: ['PUSH', 'IN_APP'],
   FACILITY_NEARLY_FULL: ['PUSH', 'IN_APP'],
+  FACILITY_FULL: ['PUSH', 'IN_APP'],
   CASH_MISMATCH: ['PUSH', 'IN_APP'],
   SHIFT_NOT_CLOSED: ['PUSH', 'IN_APP'],
 };
@@ -74,6 +76,20 @@ export class NotificationService {
     }
 
     return notification;
+  }
+
+  /**
+   * Every lifecycle event below (booking confirmed, payment settled, overstay, ...) calls
+   * this instead of send() directly - a notification failing must never fail or roll back
+   * the underlying booking/payment/session operation it's reporting on, so the error is
+   * swallowed and logged rather than propagated.
+   */
+  static async sendSafe(input: SendNotificationInput): Promise<void> {
+    try {
+      await NotificationService.send(input);
+    } catch (err) {
+      logger.error({ err, type: input.type, userId: input.userId }, 'Failed to send notification');
+    }
   }
 
   static async getUserNotifications(userId: string, query: ListNotificationsQuery) {

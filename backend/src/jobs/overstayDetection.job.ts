@@ -3,6 +3,7 @@ import { BookingStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import { AuditLogger } from '../lib/audit';
+import { NotificationService } from '../modules/notifications/notifications.service';
 
 /**
  * Repeatable sweep (registered in lib/queue/scheduler.ts) - finds CHECKED_IN bookings
@@ -45,6 +46,14 @@ export async function processOverstayDetection(_job?: Job): Promise<void> {
     );
 
     await prisma.booking.update({ where: { id: booking.id }, data: { overstayAlertedAt: now } });
+
+    await NotificationService.sendSafe({
+      userId: booking.driverId,
+      type: 'OVERSTAY_WARNING',
+      title: 'Overstay warning',
+      body: `Your vehicle is still parked at ${booking.facility.name}, ${overstayMinutes} minutes past your reserved time. Additional charges may apply.`,
+      payload: { bookingId: booking.id, bookingNumber: booking.bookingNumber, overstayMinutes },
+    });
 
     await AuditLogger.record({
       actor: null,

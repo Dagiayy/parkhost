@@ -66,6 +66,7 @@ incidentsRouter.post(
 incidentsRouter.post(
   '/incidents/:id/escalate',
   requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
   idempotent(),
   escalateIncidentHandler,
 );

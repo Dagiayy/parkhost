@@ -12,6 +12,7 @@ import {
   calculateCompanySettlements,
   listSettlements,
   settleCompanyPayout,
+  recordCashPayment,
 } from './payments.service';
 import { finalizeBookingConfirmationIfPending } from '../bookings/bookings.service';
 import {
@@ -20,6 +21,7 @@ import {
   createRefundSchema,
   rejectRefundSchema,
   calculateSettlementSchema,
+  recordCashPaymentSchema,
 } from './payments.schemas';
 
 function actorFromReq(req: Request) {
@@ -41,6 +43,16 @@ export async function paymentWebhookHandler(req: Request, res: Response, next: N
     }
 
     res.json({ received: true, paymentId: payment.id, status: payment.status });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function recordCashPaymentHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = recordCashPaymentSchema.parse(req.body);
+    const payment = await recordCashPayment({ ...validated, actor: actorFromReq(req) }, req);
+    res.status(201).json(payment);
   } catch (error) {
     next(error);
   }
@@ -96,7 +108,7 @@ export async function listRefundRequestsHandler(req: Request, res: Response, nex
 
 export async function getReceiptHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const result = await getReceiptByPaymentId(req.params.paymentId);
+    const result = await getReceiptByPaymentId(req.params.paymentId, actorFromReq(req));
     res.json(result);
   } catch (error) {
     next(error);
@@ -106,7 +118,7 @@ export async function getReceiptHandler(req: Request, res: Response, next: NextF
 export async function calculateSettlementsHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const validated = calculateSettlementSchema.parse(req.body);
-    const result = await calculateCompanySettlements({ ...validated, actor: actorFromReq(req) });
+    const result = await calculateCompanySettlements({ ...validated, actor: actorFromReq(req) }, req);
     res.json(result);
   } catch (error) {
     next(error);

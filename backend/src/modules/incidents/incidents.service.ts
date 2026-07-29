@@ -4,6 +4,8 @@ import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
 import { NotificationService } from '../notifications/notifications.service';
+import { assertCompanyScope } from '../facilities/facilities.service';
+import { validateBookingStatusTransition } from '../bookings/bookingStateMachine';
 import { FileIncidentInput, ListIncidentsQuery } from './incidents.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
@@ -13,6 +15,19 @@ const DISPUTE_HOOK_TYPES: IncidentType[] = [
   IncidentType.OVERSTAY_DISAGREEMENT,
   IncidentType.PAYMENT_COMPLETED_BOOKING_NOT_CONFIRMED,
 ];
+
+/** Fetches the incident's facility for a company-scope check - every triage mutation below (assign/note/escalate/resolve/reopen) needs "does this actor's company own the facility this incident was filed at," not just "does their role allow this action type." */
+async function getIncidentOrThrow(incidentId: string, actor: Actor) {
+  const incident = await prisma.incident.findUnique({
+    where: { id: incidentId },
+    include: { facility: { select: { companyId: true, providerId: true } } },
+  });
+  if (!incident) throw new AppError('Incident not found', 404);
+  if (actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(incident.facility, actor);
+  }
+  return incident;
+}
 
 export async function fileIncident(input: FileIncidentInput, actor: Actor, req?: Request) {
   const facility = await prisma.facility.findUnique({ where: { id: input.facilityId } });
@@ -38,12 +53,37 @@ export async function fileIncident(input: FileIncidentInput, actor: Actor, req?:
     },
   });
 
-  // Automated Disputed Booking hook
+  // Automated Disputed Booking hook - only actually applied if DISPUTED is a valid
+  // transition from the booking's current status (CLAUDE.md: "reject any transition not
+  // explicitly allowed"). A booking still PENDING_PAYMENT, already EXPIRED, or already
+  // REFUNDED can't meaningfully become DISPUTED - the incident itself still gets filed
+  // either way, this only skips the booking-side status flip.
   if (input.linkedBookingId && DISPUTE_HOOK_TYPES.includes(input.type)) {
-    await prisma.booking.update({
+    const linkedBooking = await prisma.booking.findUnique({
       where: { id: input.linkedBookingId },
-      data: { status: BookingStatus.DISPUTED },
+      include: { facility: { select: { companyId: true } } },
     });
+    if (linkedBooking) {
+      try {
+        validateBookingStatusTransition(linkedBooking.status, BookingStatus.DISPUTED);
+        const updatedBooking = await prisma.booking.update({
+          where: { id: input.linkedBookingId },
+          data: { status: BookingStatus.DISPUTED },
+        });
+        await AuditLogger.record({
+          actor,
+          action: 'booking.dispute',
+          entityType: 'Booking',
+          entityId: input.linkedBookingId,
+          companyId: linkedBooking.facility.companyId,
+          beforeState: { status: linkedBooking.status },
+          afterState: { status: updatedBooking.status, incidentId: incident.id },
+          req,
+        });
+      } catch (err) {
+        if (!(err instanceof AppError)) throw err;
+      }
+    }
   }
 
   await AuditLogger.record({
@@ -88,8 +128,7 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
 }
 
 export async function assignIncident(incidentId: string, assignedToUserId: string, actor: Actor, req?: Request) {
-  const incident = await prisma.incident.findUnique({ where: { id: incidentId } });
-  if (!incident) throw new AppError('Incident not found', 404);
+  await getIncidentOrThrow(incidentId, actor);
 
   const updated = await prisma.incident.update({
     where: { id: incidentId },
@@ -112,8 +151,7 @@ export async function assignIncident(incidentId: string, assignedToUserId: strin
 }
 
 export async function appendIncidentNote(incidentId: string, note: string, actor: Actor, req?: Request) {
-  const incident = await prisma.incident.findUnique({ where: { id: incidentId } });
-  if (!incident) throw new AppError('Incident not found', 404);
+  const incident = await getIncidentOrThrow(incidentId, actor);
 
   const updatedNotes = `${incident.notes}\n\n[Note by ${actor.role} at ${new Date().toISOString()}]: ${note}`;
 
@@ -138,8 +176,7 @@ export async function appendIncidentNote(incidentId: string, note: string, actor
 }
 
 export async function escalateIncident(incidentId: string, actor: Actor, req?: Request) {
-  const incident = await prisma.incident.findUnique({ where: { id: incidentId } });
-  if (!incident) throw new AppError('Incident not found', 404);
+  await getIncidentOrThrow(incidentId, actor);
 
   const updated = await prisma.incident.update({
     where: { id: incidentId },
@@ -149,7 +186,7 @@ export async function escalateIncident(incidentId: string, actor: Actor, req?: R
   // Notify Super Admins
   const superAdmins = await prisma.user.findMany({ where: { role: Role.SUPER_ADMIN }, select: { id: true } });
   for (const admin of superAdmins) {
-    await NotificationService.send({
+    await NotificationService.sendSafe({
       userId: admin.id,
       type: 'INCIDENT_ESCALATED',
       title: 'Incident Escalated',
@@ -171,8 +208,7 @@ export async function escalateIncident(incidentId: string, actor: Actor, req?: R
 }
 
 export async function resolveIncident(incidentId: string, resolutionNotes: string, actor: Actor, req?: Request) {
-  const incident = await prisma.incident.findUnique({ where: { id: incidentId } });
-  if (!incident) throw new AppError('Incident not found', 404);
+  await getIncidentOrThrow(incidentId, actor);
 
   const updated = await prisma.incident.update({
     where: { id: incidentId },
@@ -196,8 +232,7 @@ export async function resolveIncident(incidentId: string, resolutionNotes: strin
 }
 
 export async function reopenIncident(incidentId: string, actor: Actor, req?: Request) {
-  const incident = await prisma.incident.findUnique({ where: { id: incidentId } });
-  if (!incident) throw new AppError('Incident not found', 404);
+  await getIncidentOrThrow(incidentId, actor);
 
   const updated = await prisma.incident.update({
     where: { id: incidentId },
