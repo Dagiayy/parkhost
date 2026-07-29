@@ -26,12 +26,19 @@ export interface Facility {
   acceptedVehicleTypes: string[];
   securityInfo: Record<string, unknown> | null;
   rules: string | null;
+  cancellationPolicy: string | null;
+  isCovered: boolean;
+  hasSecurityGuard: boolean;
+  hasCctv: boolean;
+  allowsOvernight: boolean;
+  isAccessible: boolean;
+  gracePeriodMinutes: number;
   totalCapacity: number;
   reservableCapacity: number;
   walkinCapacity: number;
   reservableOccupied: number;
   walkinOccupied: number;
-  pricePerHour: string; // Prisma Decimal is serialized as a string
+  pricePerHour: string;
   status: FacilityStatus;
   operationalStatus: OperationalStatus;
   rejectionReason: string | null;
@@ -53,6 +60,13 @@ export interface CreateFacilityInput {
   totalCapacity: number;
   reservableCapacity: number;
   walkinCapacity: number;
+  landmarks?: string;
+  rules?: string;
+  isCovered?: boolean;
+  hasSecurityGuard?: boolean;
+  hasCctv?: boolean;
+  allowsOvernight?: boolean;
+  isAccessible?: boolean;
 }
 
 export function createFacility(input: CreateFacilityInput) {
@@ -71,6 +85,30 @@ export function listAdminFacilities(status?: FacilityStatus) {
   return apiFetch<{ facilities: Facility[] }>(`/facilities${qs}`);
 }
 
+export function getFacility(id: string) {
+  return apiFetch<{ facility: Facility }>(`/facilities/${id}`);
+}
+
+export function getFacilityCapacity(id: string) {
+  return apiFetch<{
+    facilityId: string;
+    totalCapacity: number;
+    reservableCapacity: number;
+    walkinCapacity: number;
+    reservableOccupied: number;
+    walkinOccupied: number;
+    reservableAvailable: number;
+    walkinAvailable: number;
+  }>(`/facilities/${id}/capacity`);
+}
+
+export function updateFacility(id: string, input: Partial<CreateFacilityInput>) {
+  return apiFetch<{ facility: Facility }>(`/facilities/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
 export function approveFacility(id: string) {
   return apiFetch<{ facility: Facility }>(`/facilities/${id}/status`, {
     method: 'PATCH',
@@ -82,5 +120,24 @@ export function rejectFacility(id: string, rejectionReason: string) {
   return apiFetch<{ facility: Facility }>(`/facilities/${id}/status`, {
     method: 'PATCH',
     body: JSON.stringify({ status: 'REJECTED', rejectionReason }),
+  });
+}
+
+export function updateOperationalStatus(id: string, operationalStatus: OperationalStatus) {
+  return apiFetch<{ facility: Facility }>(`/facilities/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ operationalStatus }),
+  });
+}
+
+export function occupyWalkin(facilityId: string) {
+  return apiFetch<{ success: boolean }>(`/facilities/${facilityId}/capacity/occupy-walkin`, {
+    method: 'POST',
+  });
+}
+
+export function releaseWalkin(facilityId: string) {
+  return apiFetch<{ success: boolean }>(`/facilities/${facilityId}/capacity/release-walkin`, {
+    method: 'POST',
   });
 }
