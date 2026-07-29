@@ -64,7 +64,7 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
 
         case 'CHECK_OUT': {
           if (action.payload.sessionId) {
-            actionData = await checkOutSession(action.payload.sessionId, actor, req, action.payload as any);
+            actionData = await checkOutSession(action.payload.sessionId, actor, action.payload as any, req);
           } else {
             throw new AppError('Check-out requires sessionId', 400);
           }
