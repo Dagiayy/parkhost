@@ -1,170 +1,201 @@
 "use client";
 
-import { useState } from 'react';
-import { Search, Filter, Car, MapPin, Layers, Navigation, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, Filter, Car, MapPin, Layers, Navigation, Users, RefreshCw, Shield, Zap } from 'lucide-react';
+import { searchFacilities, Facility, SearchFacilitiesResult } from '@/lib/facilities';
 
 export default function LiveMap() {
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [openNow, setOpenNow] = useState(false);
+  const [isCovered, setIsCovered] = useState(false);
+  const [results, setResults] = useState<Facility[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+
+  const handleSearch = async () => {
+    setLoading(true);
+    try {
+      const res: SearchFacilitiesResult = await searchFacilities({
+        q: searchQuery.trim() || undefined,
+        radiusKm,
+        availableOnly: availableOnly ? true : undefined,
+        openNow: openNow ? true : undefined,
+        isCovered: isCovered ? true : undefined,
+        lat: 9.03, // Default Addis Ababa coordinates
+        lng: 38.74,
+      });
+      setResults(res.facilities);
+      setTotalCount(res.total);
+    } catch (err) {
+      console.error('Search failed', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    handleSearch();
+  }, [availableOnly, openNow, isCovered, radiusKm]);
 
   return (
     <div className="h-[calc(100vh-8rem)] flex flex-col md:flex-row gap-6 animate-in fade-in duration-500">
       {/* Map Area */}
       <div className="flex-1 bg-slate-900 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group">
-        {/* Mock Map Background */}
         <div 
-          className="absolute inset-0 bg-cover bg-center opacity-60 transition-transform duration-1000 group-hover:scale-105"
+          className="absolute inset-0 bg-cover bg-center opacity-40 transition-transform duration-1000 group-hover:scale-105"
           style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1524661135-423995f22d0b?q=80&w=2000&auto=format&fit=crop)' }}
         />
-        <div className="absolute inset-0 bg-slate-900/40 mix-blend-multiply" />
+        <div className="absolute inset-0 bg-slate-900/50 mix-blend-multiply" />
 
-        {/* Map Controls */}
-        <div className="absolute top-4 left-4 right-4 flex justify-between items-start pointer-events-none">
-          <div className="bg-white/90 backdrop-blur-md p-2 rounded-xl shadow-lg flex items-center space-x-2 pointer-events-auto border border-white/20">
+        {/* Map Controls & Search Bar */}
+        <div className="absolute top-4 left-4 right-4 flex justify-between items-start pointer-events-none z-10">
+          <div className="bg-white/95 backdrop-blur-md p-2 rounded-xl shadow-lg flex items-center space-x-2 pointer-events-auto border border-white/20">
             <Search className="w-5 h-5 text-slate-500 ml-2" />
             <input 
               type="text" 
-              placeholder="Search city or location..."
-              className="bg-transparent border-none outline-none text-sm w-48 px-2 font-medium"
+              placeholder="Search by landmark, city, or address..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              className="bg-transparent border-none outline-none text-sm w-64 px-2 font-medium text-slate-800"
             />
+            <button
+              onClick={handleSearch}
+              className="bg-emerald-600 text-white font-semibold text-xs px-3 py-1.5 rounded-lg hover:bg-emerald-700 transition-colors"
+            >
+              Search
+            </button>
           </div>
           
           <div className="flex flex-col space-y-2 pointer-events-auto">
-            <button className="w-10 h-10 bg-white/90 backdrop-blur-md rounded-xl shadow-lg flex items-center justify-center border border-white/20 hover:bg-white transition-colors text-slate-700">
-              <Layers className="w-5 h-5" />
-            </button>
-            <button className="w-10 h-10 bg-white/90 backdrop-blur-md rounded-xl shadow-lg flex items-center justify-center border border-white/20 hover:bg-white transition-colors text-slate-700">
-              <Navigation className="w-5 h-5" />
+            <button
+              onClick={handleSearch}
+              className="w-10 h-10 bg-white/90 backdrop-blur-md rounded-xl shadow-lg flex items-center justify-center border border-white/20 hover:bg-white transition-colors text-slate-700"
+            >
+              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
-        {/* Mock Map Markers (Pulsing Dots) */}
-        <div className="absolute top-[30%] left-[40%]">
-          <span className="relative flex h-4 w-4">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-blue-500 border-2 border-white shadow-md"></span>
-          </span>
-        </div>
-        <div className="absolute top-[50%] left-[60%]">
-          <span className="relative flex h-4 w-4">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-blue-500 border-2 border-white shadow-md"></span>
-          </span>
-        </div>
-        <div className="absolute top-[45%] left-[35%]">
-          <span className="relative flex h-4 w-4">
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white shadow-md"></span>
-          </span>
-        </div>
-        <div className="absolute top-[20%] left-[55%]">
-          <span className="relative flex h-4 w-4">
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-white shadow-md"></span>
-          </span>
-        </div>
-        <div className="absolute top-[70%] left-[45%]">
-          <span className="relative flex h-4 w-4">
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-amber-500 border-2 border-white shadow-md"></span>
-          </span>
+        {/* Live Facility Map Pin Markers */}
+        <div className="absolute inset-0 p-12 overflow-hidden pointer-events-none">
+          {results.slice(0, 8).map((fac, idx) => {
+            const topPct = 25 + (idx * 15) % 60;
+            const leftPct = 20 + (idx * 22) % 65;
+            const totalOcc = fac.reservableOccupied + fac.walkinOccupied;
+            const isFull = totalOcc >= fac.totalCapacity;
+            return (
+              <div
+                key={fac.id}
+                className="absolute pointer-events-auto cursor-pointer group/pin"
+                style={{ top: `${topPct}%`, left: `${leftPct}%` }}
+              >
+                <span className="relative flex h-6 w-6">
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isFull ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                  <span className={`relative inline-flex rounded-full h-6 w-6 border-2 border-white shadow-md items-center justify-center ${isFull ? 'bg-rose-500' : 'bg-emerald-500'}`}>
+                    <MapPin className="w-3.5 h-3.5 text-white" />
+                  </span>
+                </span>
+                <div className="hidden group-hover/pin:block absolute bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-xl z-20">
+                  {fac.name} ({fac.reservableCapacity - fac.reservableOccupied} available)
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* Legend */}
-        <div className="absolute bottom-4 left-4 bg-white/90 backdrop-blur-md p-3 rounded-xl shadow-lg border border-white/20 text-xs font-medium space-y-2 pointer-events-auto">
+        <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-md p-3 rounded-xl shadow-lg border border-white/20 text-xs font-medium space-y-2 pointer-events-auto z-10">
           <div className="flex items-center text-slate-700">
-            <span className="w-3 h-3 rounded-full bg-blue-500 mr-2 border border-white shadow-sm"></span> Active Drivers
+            <span className="w-3 h-3 rounded-full bg-emerald-500 mr-2 border border-white shadow-sm" /> Available Parking ({results.length} found)
           </div>
           <div className="flex items-center text-slate-700">
-            <span className="w-3 h-3 rounded-full bg-emerald-500 mr-2 border border-white shadow-sm"></span> Available Spots
-          </div>
-          <div className="flex items-center text-slate-700">
-            <span className="w-3 h-3 rounded-full bg-amber-500 mr-2 border border-white shadow-sm"></span> Occupied Spots
+            <span className="w-3 h-3 rounded-full bg-rose-500 mr-2 border border-white shadow-sm" /> Full / Closed Locations
           </div>
         </div>
       </div>
 
-      {/* Sidebar Filters */}
-      <div className="w-full md:w-80 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full overflow-y-auto">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="font-bold text-slate-900 text-lg">Map Filters</h2>
+      {/* Sidebar Search Filters & Results List */}
+      <div className="w-full md:w-96 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-bold text-slate-900 text-lg">Discovery Filters</h2>
           <Filter className="w-5 h-5 text-slate-400" />
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-4 text-xs font-medium border-b border-slate-100 pb-4 mb-4">
           <div>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">View Layer</h3>
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <button 
-                onClick={() => setActiveFilter('all')}
-                className={`py-2 px-3 rounded-lg font-medium transition-colors border ${
-                  activeFilter === 'all' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                All Entities
-              </button>
-              <button 
-                onClick={() => setActiveFilter('heatmap')}
-                className={`py-2 px-3 rounded-lg font-medium transition-colors border flex items-center justify-center ${
-                  activeFilter === 'heatmap' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Heatmap
-              </button>
-            </div>
+            <label className="block text-slate-500 uppercase tracking-wider font-bold mb-1">Search Radius ({radiusKm} km)</label>
+            <input
+              type="range"
+              min="1"
+              max="50"
+              value={radiusKm}
+              onChange={(e) => setRadiusKm(Number(e.target.value))}
+              className="w-full accent-emerald-600"
+            />
           </div>
 
-          <div>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Toggles</h3>
-            <div className="space-y-3">
-              <label className="flex items-center justify-between cursor-pointer group">
-                <div className="flex items-center text-sm font-medium text-slate-700 group-hover:text-slate-900 transition-colors">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mr-3">
-                    <Car className="w-4 h-4" />
-                  </div>
-                  Active Drivers
-                </div>
-                <div className="relative inline-flex h-5 w-9 items-center rounded-full bg-blue-500">
-                  <span className="inline-block h-4 w-4 translate-x-4 rounded-full bg-white transition shadow-sm"></span>
-                </div>
-              </label>
-
-              <label className="flex items-center justify-between cursor-pointer group">
-                <div className="flex items-center text-sm font-medium text-slate-700 group-hover:text-slate-900 transition-colors">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mr-3">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                  Available Spots
-                </div>
-                <div className="relative inline-flex h-5 w-9 items-center rounded-full bg-emerald-500">
-                  <span className="inline-block h-4 w-4 translate-x-4 rounded-full bg-white transition shadow-sm"></span>
-                </div>
-              </label>
-
-              <label className="flex items-center justify-between cursor-pointer group">
-                <div className="flex items-center text-sm font-medium text-slate-700 group-hover:text-slate-900 transition-colors">
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center mr-3">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  Occupied Spots
-                </div>
-                <div className="relative inline-flex h-5 w-9 items-center rounded-full bg-amber-500">
-                  <span className="inline-block h-4 w-4 translate-x-4 rounded-full bg-white transition shadow-sm"></span>
-                </div>
-              </label>
-            </div>
+          <div className="space-y-2">
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-slate-700">Available Spaces Only</span>
+              <input
+                type="checkbox"
+                checked={availableOnly}
+                onChange={(e) => setAvailableOnly(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-slate-700">Open Now</span>
+              <input
+                type="checkbox"
+                checked={openNow}
+                onChange={(e) => setOpenNow(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-slate-700">Covered Parking</span>
+              <input
+                type="checkbox"
+                checked={isCovered}
+                onChange={(e) => setIsCovered(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
           </div>
+        </div>
 
-          <div className="pt-6 border-t border-slate-100">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Live Statistics</h3>
-            <div className="space-y-4">
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <p className="text-sm text-slate-500 font-medium">High Demand Zones</p>
-                <p className="font-bold text-slate-900 mt-1">Downtown, Financial District</p>
+        {/* Results List */}
+        <div className="flex-1 space-y-3">
+          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            Results ({results.length})
+          </h3>
+          {loading ? (
+            <div className="text-center py-8 text-slate-400 text-xs">Searching facilities...</div>
+          ) : results.length === 0 ? (
+            <div className="text-center py-8 text-slate-400 text-xs">No facilities match your search criteria.</div>
+          ) : (
+            results.map((fac) => (
+              <div key={fac.id} className="p-3 bg-slate-50 hover:bg-emerald-50/50 border border-slate-100 rounded-xl transition-colors">
+                <div className="flex justify-between items-start">
+                  <h4 className="font-bold text-slate-900 text-sm">{fac.name}</h4>
+                  <span className="font-bold text-emerald-700 text-xs">{fac.pricePerHour} ETB/hr</span>
+                </div>
+                <p className="text-slate-500 text-xs mt-0.5">{fac.address}, {fac.city}</p>
+                <div className="flex gap-2 mt-2 text-[11px] text-slate-600">
+                  <span className="bg-white px-2 py-0.5 rounded border border-slate-200">
+                    {fac.reservableCapacity - fac.reservableOccupied} spots open
+                  </span>
+                  {fac.isCovered && (
+                    <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">Covered</span>
+                  )}
+                </div>
               </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <p className="text-sm text-slate-500 font-medium">Low Availability</p>
-                <p className="font-bold text-slate-900 mt-1 text-red-600">Mission Bay (8% left)</p>
-              </div>
-            </div>
-          </div>
+            ))
+          )}
         </div>
       </div>
     </div>

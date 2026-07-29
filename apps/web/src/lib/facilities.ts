@@ -49,6 +49,46 @@ export interface Facility {
   provider?: FacilityProvider;
 }
 
+export interface SearchFacilitiesParams {
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  q?: string;
+  city?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  availableOnly?: boolean;
+  openNow?: boolean;
+  vehicleType?: string;
+  isCovered?: boolean;
+  hasSecurityGuard?: boolean;
+  hasCctv?: boolean;
+  allowsOvernight?: boolean;
+  isAccessible?: boolean;
+  sort?: 'nearest' | 'price_asc' | 'availability_desc' | 'rating';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SearchFacilitiesResult {
+  facilities: Facility[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export function searchFacilities(params: SearchFacilitiesParams) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null) {
+      query.append(key, String(val));
+    }
+  });
+  const qs = query.toString();
+  return apiFetch<SearchFacilitiesResult>(`/facilities/search${qs ? `?${qs}` : ''}`);
+}
+
 export interface CreateFacilityInput {
   name: string;
   description?: string;
