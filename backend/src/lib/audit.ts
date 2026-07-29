@@ -113,6 +113,21 @@ export const AUDIT_ACTIONS = [
   'payment.succeed',
   'payment.fail',
   'payment.cash_record',
+  'payment.refund_auto_approve',
+  'payment.refund_request_create',
+  'payment.refund_approve',
+  'payment.refund_reject',
+  'settlement.payout',
+  'sync.offline_check_in',
+  'sync.offline_check_out',
+  'sync.offline_walk_in',
+  'sync.offline_cash_payment',
+  'incident.file',
+  'incident.assign',
+  'incident.note_append',
+  'incident.escalate',
+  'incident.resolve',
+  'incident.reopen',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -127,6 +142,11 @@ export const AUDIT_ENTITY_TYPES = [
   'Booking',
   'ParkingSession',
   'Payment',
+  'RefundRequest',
+  'Settlement',
+  'OfflineSync',
+  'Notification',
+  'Incident',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

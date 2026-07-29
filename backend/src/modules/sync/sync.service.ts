@@ -2,10 +2,10 @@ import { Request } from 'express';
 import { Role, BookingStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
-import { AuditLogger } from '../../lib/audit';
+import { AuditLogger, AuditAction } from '../../lib/audit';
 import { checkInByCode, checkInByPlate, registerWalkIn, checkOutSession } from '../sessions/sessions.service';
 import { processPayment } from '../payments/payments.service';
-import { BatchSyncInput, OfflineActionInput } from './sync.schemas';
+import { BatchSyncInput } from './sync.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 
@@ -19,16 +19,21 @@ export interface ActionResult {
 }
 
 export async function processBatchOfflineSync(input: BatchSyncInput, actor: Actor, req?: Request) {
-  // Sort actions in strict clientTimestamp order (ascending: earlier timestamp first)
   const sortedActions = [...input.actions].sort(
     (a, b) => new Date(a.clientTimestamp).getTime() - new Date(b.clientTimestamp).getTime(),
   );
 
   const results: ActionResult[] = [];
 
+  const auditActionMap: Record<string, AuditAction> = {
+    CHECK_IN: 'sync.offline_check_in',
+    CHECK_OUT: 'sync.offline_check_out',
+    WALK_IN: 'sync.offline_walk_in',
+    CASH_PAYMENT: 'sync.offline_cash_payment',
+  };
+
   for (const action of sortedActions) {
     try {
-      // 1. Idempotency Check: check if idempotencyKey already has an audit record or session
       const existingAudit = await prisma.auditLog.findFirst({
         where: { entityId: action.idempotencyKey },
       });
@@ -45,13 +50,12 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
 
       let actionData: any = null;
 
-      // 2. Dispatch action based on actionType
       switch (action.actionType) {
         case 'CHECK_IN': {
           if (action.payload.code) {
-            actionData = await checkInByCode(actor, action.payload, req);
+            actionData = await checkInByCode(actor, action.payload as any, req);
           } else if (action.payload.plateNumber && action.payload.facilityId) {
-            actionData = await checkInByPlate(actor, action.payload, req);
+            actionData = await checkInByPlate(actor, action.payload as any, req);
           } else {
             throw new AppError('Check-in requires code or plateNumber + facilityId', 400);
           }
@@ -60,7 +64,7 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
 
         case 'CHECK_OUT': {
           if (action.payload.sessionId) {
-            actionData = await checkOutSession(action.payload.sessionId, actor, req);
+            actionData = await checkOutSession(action.payload.sessionId, actor, req, action.payload as any);
           } else {
             throw new AppError('Check-out requires sessionId', 400);
           }
@@ -68,7 +72,7 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
         }
 
         case 'WALK_IN': {
-          actionData = await registerWalkIn(actor, action.payload, req);
+          actionData = await registerWalkIn(actor, action.payload as any, req);
           break;
         }
 
@@ -90,10 +94,9 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
           throw new AppError(`Unknown offline actionType: ${action.actionType}`, 400);
       }
 
-      // 3. Audit Logging for offline sync (Rule #8: employee, device, facility, timestamp, action)
       await AuditLogger.record({
         actor,
-        action: `sync.offline_${action.actionType.toLowerCase()}`,
+        action: auditActionMap[action.actionType],
         entityType: 'OfflineSync',
         entityId: action.idempotencyKey,
         afterState: {
@@ -128,12 +131,7 @@ export async function processBatchOfflineSync(input: BatchSyncInput, actor: Acto
   return { syncedCount: results.filter((r) => r.success).length, total: results.length, results };
 }
 
-/**
- * Downloadable cache endpoint GET /attendant/facilities/:id/offline-cache:
- * Returns today's confirmed bookings + numeric codes + QR tokens for the assigned facility
- * so attendant app can verify codes offline without a live server call.
- */
-export async function getOfflineCache(facilityId: string, actor: Actor) {
+export async function getOfflineCache(facilityId: string, _actor: Actor) {
   const facility = await prisma.facility.findUnique({ where: { id: facilityId } });
   if (!facility) {
     throw new AppError('Facility not found', 404);

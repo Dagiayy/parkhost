@@ -380,7 +380,7 @@ export async function rejectRefundRequest(requestId: string, reason: string, act
   return updated;
 }
 
-export async function listRefundRequests(actor: Actor) {
+export async function listRefundRequests(_actor: Actor) {
   return await prisma.refundRequest.findMany({
     include: {
       payment: { select: { id: true, amount: true, method: true, bookingId: true, sessionId: true } },
