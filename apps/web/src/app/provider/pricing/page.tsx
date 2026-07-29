@@ -1,8 +1,88 @@
 "use client";
 
-import { DollarSign, Tag, TrendingUp, AlertTriangle, CheckCircle, Send, Plus, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { DollarSign, Tag, AlertTriangle, CheckCircle, Send, Lock, Clock } from 'lucide-react';
+import { listMyFacilities, Facility } from '@/lib/facilities';
+import {
+  getFacilityPricing,
+  createPriceChangeRequest,
+  listFacilityPriceChangeRequests,
+  FacilityPricing,
+  PriceChangeRequest,
+} from '@/lib/pricing';
 
 export default function PricingPage() {
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
+  const [pricing, setPricing] = useState<FacilityPricing | null>(null);
+  const [history, setHistory] = useState<PriceChangeRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Form state
+  const [proposedRate, setProposedRate] = useState('');
+  const [reason, setReason] = useState('Market Adjustment');
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await listMyFacilities();
+        setFacilities(res.facilities);
+        if (res.facilities.length > 0) {
+          setSelectedFacilityId(res.facilities[0].id);
+        }
+      } catch (err) {
+        console.error('Failed to load facilities', err);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const loadFacilityData = async (facilityId: string) => {
+    if (!facilityId) return;
+    try {
+      const [pricingRes, historyRes] = await Promise.all([
+        getFacilityPricing(facilityId).catch(() => ({ pricing: null })),
+        listFacilityPriceChangeRequests(facilityId).catch(() => ({ requests: [] })),
+      ]);
+      setPricing(pricingRes.pricing);
+      setHistory(historyRes.requests);
+    } catch (err) {
+      console.error('Failed loading facility pricing data', err);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedFacilityId) {
+      loadFacilityData(selectedFacilityId);
+    }
+  }, [selectedFacilityId]);
+
+  const handleSubmitRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+    const rateNum = parseFloat(proposedRate);
+    if (isNaN(rateNum) || rateNum <= 0) {
+      setMessage({ type: 'error', text: 'Please enter a valid positive proposed hourly rate.' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await createPriceChangeRequest(selectedFacilityId, { hourlyRate: rateNum }, reason);
+      setMessage({ type: 'success', text: 'Price change request submitted to Super Admin (Rule #4).' });
+      setProposedRate('');
+      await loadFacilityData(selectedFacilityId);
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message ?? 'Submission failed' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const selectedFacility = facilities.find((f) => f.id === selectedFacilityId);
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
@@ -12,17 +92,44 @@ export default function PricingPage() {
         <div className="relative z-10 max-w-2xl">
           <h1 className="text-3xl font-bold mb-2">Pricing Management</h1>
           <p className="text-emerald-100/80 text-lg leading-relaxed">
-            View your approved rates, manage local discounts, and request base price changes.
+            View approved rates and submit price-change requests to Super Admin under Rule #4.
           </p>
         </div>
       </div>
 
+      {/* Facility Selector */}
+      {facilities.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+          <label className="text-sm font-bold text-slate-700">Select Facility:</label>
+          <select
+            value={selectedFacilityId}
+            onChange={(e) => setSelectedFacilityId(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            {facilities.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.city})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {message && (
+        <div
+          className={`p-4 rounded-xl text-sm font-medium ${
+            message.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'
+          }`}
+        >
+          {message.text}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Approved Rates Panel */}
+        {/* Approved Rates & Request Form */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
-            <div className="flex justify-between items-center mb-6">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 space-y-6">
+            <div className="flex justify-between items-center">
               <h2 className="text-xl font-bold text-slate-900 flex items-center">
                 <Lock className="w-5 h-5 mr-2 text-slate-400" />
                 Approved Base Rates
@@ -32,81 +139,110 @@ export default function PricingPage() {
               </span>
             </div>
             
-            <p className="text-sm text-slate-500 mb-6">
-              These are your current platform-approved rates. To alter base pricing, you must submit a request to the platform administrator.
+            <p className="text-sm text-slate-500">
+              Under Rule #4, Facility Managers cannot edit base prices directly. Submitting a change request creates a pending entry for Super Admin review.
             </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                <p className="text-sm font-medium text-slate-500 mb-1">Hourly Rate</p>
-                <p className="text-3xl font-bold text-slate-900">$4.00</p>
+                <p className="text-xs font-medium text-slate-500 mb-1">Hourly Rate</p>
+                <p className="text-3xl font-bold text-slate-900">
+                  {pricing?.hourlyRate ?? selectedFacility?.pricePerHour ?? '20'} ETB
+                </p>
               </div>
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                <p className="text-sm font-medium text-slate-500 mb-1">Daily Maximum</p>
-                <p className="text-3xl font-bold text-slate-900">$24.00</p>
+                <p className="text-xs font-medium text-slate-500 mb-1">Daily Max Rate</p>
+                <p className="text-3xl font-bold text-slate-900">
+                  {pricing?.dailyMaxRate ?? '150'} ETB
+                </p>
               </div>
-              <div className="p-4 bg-red-50 border border-red-100 rounded-xl">
-                <p className="text-sm font-medium text-red-600 mb-1 flex items-center">
+              <div className="p-4 bg-rose-50 border border-rose-100 rounded-xl">
+                <p className="text-xs font-medium text-rose-600 mb-1 flex items-center">
                   <AlertTriangle className="w-3 h-3 mr-1" /> Overstay Penalty
                 </p>
-                <p className="text-3xl font-bold text-red-700">$5.00 <span className="text-base font-medium">/ hr</span></p>
+                <p className="text-3xl font-bold text-rose-700">
+                  {pricing?.overstayChargePerHour ?? '30'} <span className="text-xs font-medium">ETB / hr</span>
+                </p>
               </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-6">
-              <h3 className="font-bold text-slate-900 mb-4">Request Rate Change</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            {/* Request Form */}
+            <form onSubmit={handleSubmitRequest} className="border-t border-slate-100 pt-6 space-y-4">
+              <h3 className="font-bold text-slate-900 text-base">Request Price Change</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Proposed Hourly Rate</label>
-                  <input type="number" placeholder="e.g. 5.00" className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Proposed Hourly Rate (ETB)</label>
+                  <input
+                    required
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 25.00"
+                    value={proposedRate}
+                    onChange={(e) => setProposedRate(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Reason for Change</label>
-                  <select className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                    <option>Market Adjustment</option>
-                    <option>Facility Upgrade</option>
-                    <option>Seasonal Demand</option>
+                  <select
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-medium"
+                  >
+                    <option value="Market Adjustment">Market Adjustment</option>
+                    <option value="Facility Upgrade">Facility Upgrade</option>
+                    <option value="Seasonal Demand">Seasonal Demand</option>
                   </select>
                 </div>
               </div>
-              <button className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center text-sm disabled:opacity-50"
+              >
                 <Send className="w-4 h-4 mr-2" />
-                Submit Request to Admin
+                {submitting ? 'Submitting...' : 'Submit Request to Admin'}
               </button>
-            </div>
+            </form>
           </div>
         </div>
 
-        {/* Discounts Panel */}
+        {/* Request History */}
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <h2 className="text-xl font-bold text-slate-900 flex items-center mb-4">
-              <Tag className="w-5 h-5 mr-2 text-emerald-600" />
-              Active Discounts
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900 flex items-center">
+              <Clock className="w-5 h-5 mr-2 text-indigo-600" />
+              Request History
             </h2>
             
-            <div className="space-y-4 mb-6">
-              <div className="p-4 border border-emerald-100 bg-emerald-50/50 rounded-xl">
-                <div className="flex justify-between items-start mb-2">
-                  <h4 className="font-bold text-emerald-900">Early Bird Special</h4>
-                  <span className="bg-emerald-200 text-emerald-800 text-xs px-2 py-0.5 rounded font-bold">-20%</span>
-                </div>
-                <p className="text-xs text-emerald-700/70">Applied to arrivals before 8:00 AM.</p>
+            {history.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-6">No previous price change requests for this facility.</p>
+            ) : (
+              <div className="space-y-3">
+                {history.map((req) => (
+                  <div key={req.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1 text-xs">
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-800">
+                        Hourly: {String((req.requestedChanges as any)?.hourlyRate ?? '-')} ETB
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] uppercase ${
+                          req.status === 'APPROVED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : req.status === 'PENDING'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                    {req.reason && <p className="text-slate-500 italic">"{req.reason}"</p>}
+                    <p className="text-slate-400 text-[10px]">{new Date(req.createdAt).toLocaleDateString()}</p>
+                  </div>
+                ))}
               </div>
-
-              <div className="p-4 border border-slate-200 bg-slate-50 rounded-xl">
-                <div className="flex justify-between items-start mb-2">
-                  <h4 className="font-bold text-slate-900">Weekend Flat Rate</h4>
-                  <span className="bg-slate-200 text-slate-700 text-xs px-2 py-0.5 rounded font-bold">$10.00</span>
-                </div>
-                <p className="text-xs text-slate-500">Fixed price for Saturday/Sunday.</p>
-              </div>
-            </div>
-
-            <button className="w-full py-2.5 bg-white border-2 border-dashed border-emerald-200 text-emerald-600 font-bold rounded-xl hover:bg-emerald-50 transition-colors flex items-center justify-center">
-              <Plus className="w-5 h-5 mr-1" />
-              Create Local Discount
-            </button>
+            )}
           </div>
         </div>
       </div>
