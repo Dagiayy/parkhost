@@ -1,0 +1,34 @@
+import { z } from 'zod';
+import { IncidentType, IncidentStatus } from '@prisma/client';
+
+export const fileIncidentSchema = z.object({
+  facilityId: z.string().uuid(),
+  type: z.nativeEnum(IncidentType),
+  photoUrls: z.array(z.string().url()).optional().default([]),
+  notes: z.string().min(5).max(2000),
+  linkedBookingId: z.string().uuid().optional(),
+  linkedSessionId: z.string().uuid().optional(),
+});
+
+export const assignIncidentSchema = z.object({
+  assignedToUserId: z.string().uuid(),
+});
+
+export const appendNoteSchema = z.object({
+  note: z.string().min(2).max(1000),
+});
+
+export const resolveIncidentSchema = z.object({
+  resolutionNotes: z.string().min(5).max(2000),
+});
+
+export const listIncidentsQuerySchema = z.object({
+  status: z.nativeEnum(IncidentStatus).optional(),
+  type: z.nativeEnum(IncidentType).optional(),
+  facilityId: z.string().uuid().optional(),
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(50),
+});
+
+export type FileIncidentInput = z.infer<typeof fileIncidentSchema>;
+export type ListIncidentsQuery = z.infer<typeof listIncidentsQuerySchema>;

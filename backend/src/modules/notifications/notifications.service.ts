@@ -1,0 +1,120 @@
+import { prisma } from '../../lib/prisma';
+import { AppError } from '../../lib/errors';
+import { ListNotificationsQuery } from './notifications.schemas';
+
+export type NotificationChannel = 'PUSH' | 'SMS' | 'IN_APP';
+
+export interface SendNotificationInput {
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  payload?: Record<string, any>;
+  channels?: NotificationChannel[];
+}
+
+// Registry mapping event types to default channels
+const DEFAULT_CHANNEL_REGISTRY: Record<string, NotificationChannel[]> = {
+  BOOKING_CONFIRMED: ['PUSH', 'SMS', 'IN_APP'],
+  PAYMENT_SUCCESS: ['PUSH', 'IN_APP'],
+  PAYMENT_FAILED: ['PUSH', 'SMS', 'IN_APP'],
+  CANCELLATION: ['PUSH', 'IN_APP'],
+  ARRIVAL_REMINDER: ['PUSH', 'IN_APP'],
+  EXPIRATION_REMINDER: ['PUSH', 'IN_APP'],
+  OVERSTAY_WARNING: ['PUSH', 'SMS', 'IN_APP'],
+  REFUND_PROCESSED: ['PUSH', 'IN_APP'],
+  FACILITY_CLOSED: ['PUSH', 'SMS', 'IN_APP'],
+  NEW_RESERVATION: ['PUSH', 'IN_APP'],
+  DRIVER_APPROACHING: ['PUSH', 'IN_APP'],
+  FACILITY_NEARLY_FULL: ['PUSH', 'IN_APP'],
+  CASH_MISMATCH: ['PUSH', 'IN_APP'],
+  SHIFT_NOT_CLOSED: ['PUSH', 'IN_APP'],
+};
+
+export class NotificationService {
+  /**
+   * Central event-driven notification delivery mechanism.
+   * Dispatches across Push, SMS (with plain-text numeric code fallback), and In-App persistence.
+   */
+  static async send(input: SendNotificationInput) {
+    const channels = input.channels ?? DEFAULT_CHANNEL_REGISTRY[input.type] ?? ['IN_APP'];
+    const payload = input.payload ?? {};
+
+    // 1. In-App Persistence
+    let notification = null;
+    if (channels.includes('IN_APP')) {
+      notification = await prisma.notification.create({
+        data: {
+          userId: input.userId,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          payload,
+          channels,
+        },
+      });
+    }
+
+    // 2. Push Notification Dispatch (FCM mock / logger)
+    if (channels.includes('PUSH')) {
+      // FCM dispatch logger
+      console.log(`[NotificationService] FCM PUSH sent to user ${input.userId}: ${input.title}`);
+    }
+
+    // 3. SMS Dispatch (Local SMS Gateway with plain-text numeric code fallback for low-connectivity)
+    if (channels.includes('SMS')) {
+      const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { phone: true } });
+      if (user?.phone) {
+        // Plain text SMS formatting
+        const plainTextBody = payload.numericCode
+          ? `${input.body} Check-in Code: ${payload.numericCode}`
+          : input.body;
+        console.log(`[NotificationService] SMS sent to ${user.phone}: ${plainTextBody}`);
+      }
+    }
+
+    return notification;
+  }
+
+  static async getUserNotifications(userId: string, query: ListNotificationsQuery) {
+    const where: any = { userId };
+    if (query.unreadOnly) {
+      where.readAt = null;
+    }
+
+    const [notifications, total, unreadCount] = await prisma.$transaction([
+      prisma.notification.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      prisma.notification.count({ where }),
+      prisma.notification.count({ where: { userId, readAt: null } }),
+    ]);
+
+    return { notifications, total, unreadCount, page: query.page, pageSize: query.pageSize };
+  }
+
+  static async markAsRead(notificationId: string, userId: string) {
+    const notification = await prisma.notification.findUnique({ where: { id: notificationId } });
+    if (!notification) {
+      throw new AppError('Notification not found', 404);
+    }
+    if (notification.userId !== userId) {
+      throw new AppError('Forbidden: Cannot modify another user\'s notification', 403);
+    }
+
+    return await prisma.notification.update({
+      where: { id: notificationId },
+      data: { readAt: new Date() },
+    });
+  }
+
+  static async markAllAsRead(userId: string) {
+    return await prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt: new Date() },
+    });
+  }
+}

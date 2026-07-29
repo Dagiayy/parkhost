@@ -1,20 +1,92 @@
 import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
-import { paymentWebhookHandler, listFacilityPaymentsHandler } from './payments.controller';
+import { idempotent } from '../../middleware/idempotency';
+import {
+  paymentWebhookHandler,
+  listFacilityPaymentsHandler,
+  createRefundHandler,
+  approveRefundHandler,
+  rejectRefundHandler,
+  listRefundRequestsHandler,
+  getReceiptHandler,
+  calculateSettlementsHandler,
+  listSettlementsHandler,
+  settlePayoutHandler,
+} from './payments.controller';
 
 export const paymentsRouter = Router();
 
-// Public (provider-to-server) - authenticated via X-Webhook-Secret inside the handler,
-// not requireAuth. Only ever settles a payment that's already PENDING (see
-// payments.service.ts::handlePaymentWebhook) - it can't create or overwrite a
-// gateway-unconfirmed charge.
+// Public webhook
 paymentsRouter.post('/webhooks/payments', paymentWebhookHandler);
 
-// Reconciliation view - company-scoped like every other facility-scoped list.
+// Reconciliation view
 paymentsRouter.get(
   '/facilities/:facilityId/payments',
   requireAuth,
   requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
   listFacilityPaymentsHandler,
+);
+
+// Refund endpoints (Rule #9 threshold approval queue)
+paymentsRouter.post(
+  '/admin/refunds',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  idempotent(),
+  createRefundHandler,
+);
+
+paymentsRouter.get(
+  '/admin/refunds',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  listRefundRequestsHandler,
+);
+
+paymentsRouter.post(
+  '/admin/refunds/:id/approve',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN),
+  idempotent(),
+  approveRefundHandler,
+);
+
+paymentsRouter.post(
+  '/admin/refunds/:id/reject',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN),
+  idempotent(),
+  rejectRefundHandler,
+);
+
+// Receipt endpoints
+paymentsRouter.get(
+  '/payments/:paymentId/receipt',
+  requireAuth,
+  getReceiptHandler,
+);
+
+// Settlement endpoints
+paymentsRouter.post(
+  '/admin/settlements/calculate',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
+  idempotent(),
+  calculateSettlementsHandler,
+);
+
+paymentsRouter.get(
+  '/admin/settlements',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.FINANCE_ADMIN),
+  listSettlementsHandler,
+);
+
+paymentsRouter.post(
+  '/admin/settlements/:id/payout',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
+  idempotent(),
+  settlePayoutHandler,
 );

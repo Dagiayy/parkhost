@@ -135,6 +135,12 @@ model User {
   bookingsCreatedOnBehalf     Booking[]            @relation("BookingCreatedBy")
   attendantSessions           ParkingSession[]     @relation("AttendantSessions")
   paymentsRecorded            Payment[]            @relation("PaymentRecordedBy")
+  refundRequestsMade          RefundRequest[]      @relation("RefundRequestedBy")
+  refundRequestsReviewed      RefundRequest[]      @relation("RefundReviewedBy")
+  settlementsSettled          Settlement[]         @relation("SettlementSettledBy")
+  notifications               Notification[]
+  incidentsReported           Incident[]           @relation("IncidentReporter")
+  incidentsAssigned           Incident[]           @relation("IncidentAssignedTo")
 
   @@index([role])
   @@index([companyId])
@@ -164,6 +170,7 @@ model Company {
   settlementMobileMoney Json?
   members               User[]        @relation("CompanyMembers")
   facilities            Facility[]
+  settlements           Settlement[]
   createdAt             DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -221,6 +228,7 @@ model Facility {
   priceChangeRequests PriceChangeRequest[]
   bookings            Booking[]
   parkingSessions     ParkingSession[]
+  incidents           Incident[]
 
   @@index([companyId])
   @@index([providerId])
@@ -492,8 +500,9 @@ model Booking {
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 
-  session  ParkingSession?
-  payments Payment[]
+  session   ParkingSession?
+  payments  Payment[]
+  incidents Incident[]
 
   @@index([driverId, status])
   @@index([facilityId, startTime, endTime])
@@ -549,7 +558,8 @@ model ParkingSession {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  payments Payment[]
+  payments  Payment[]
+  incidents Incident[]
 
   @@index([facilityId, status])
   @@index([plateNumber])
@@ -603,9 +613,140 @@ model Payment {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
+  refundRequests RefundRequest[]
+  receipt        Receipt?
+
   @@index([bookingId])
   @@index([sessionId])
   @@index([status])
   @@index([recordedById])
   @@index([providerReference])
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model RefundRequest {
+  id              String       @id @default(uuid())
+  paymentId       String
+  payment         Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amount          Decimal      @db.Decimal(10, 2)
+  reason          String
+  status          RefundStatus @default(PENDING)
+  requestedById   String
+  requestedBy     User         @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+  reviewedById    String?
+  reviewedBy      User?        @relation("RefundReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?    @db.Timestamptz(3)
+  rejectionReason String?
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([paymentId])
+  @@index([status])
+  @@index([requestedById])
+}
+
+model Receipt {
+  id            String   @id @default(uuid())
+  paymentId     String   @unique
+  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  receiptNumber String   @unique
+  pdfUrl        String?
+  metadata      Json
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum SettlementStatus {
+  PENDING
+  SETTLED
+}
+
+model Settlement {
+  id               String           @id @default(uuid())
+  companyId        String
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  periodStart      DateTime         @db.Timestamptz(3)
+  periodEnd        DateTime         @db.Timestamptz(3)
+  grossAmount      Decimal          @db.Decimal(10, 2)
+  commissionAmount Decimal          @db.Decimal(10, 2)
+  netPayable       Decimal          @db.Decimal(10, 2)
+  status           SettlementStatus @default(PENDING)
+  settledAt        DateTime?        @db.Timestamptz(3)
+  settledById      String?
+  settledBy        User?            @relation("SettlementSettledBy", fields: [settledById], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([companyId])
+  @@index([status])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  payload   Json
+  channels  String[]  @default(["IN_APP"])
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+enum IncidentType {
+  RESERVED_SPACE_UNAVAILABLE
+  LOCATION_CLOSED
+  INCORRECT_CHARGE
+  PAYMENT_COMPLETED_BOOKING_NOT_CONFIRMED
+  VEHICLE_DAMAGE
+  OVERSTAY_DISAGREEMENT
+  STAFF_BEHAVIOR
+  WRONG_LOCATION_INFO
+  SECURITY_CONCERN
+  GENERAL_DISPUTE
+}
+
+enum IncidentStatus {
+  OPEN
+  ASSIGNED
+  IN_REVIEW
+  ESCALATED
+  RESOLVED
+  REOPENED
+}
+
+model Incident {
+  id               String         @id @default(uuid())
+  reporterId       String
+  reporter         User           @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterRole     Role
+  type             IncidentType
+  facilityId       String
+  facility         Facility       @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  photoUrls        String[]       @default([])
+  notes            String
+  status           IncidentStatus @default(OPEN)
+  linkedBookingId  String?
+  linkedBooking    Booking?       @relation(fields: [linkedBookingId], references: [id], onDelete: SetNull)
+  linkedSessionId  String?
+  linkedSession    ParkingSession? @relation(fields: [linkedSessionId], references: [id], onDelete: SetNull)
+  assignedToUserId String?
+  assignedToUser   User?          @relation("IncidentAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  resolutionNotes  String?
+  resolvedAt       DateTime?      @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId, status])
+  @@index([reporterId])
+  @@index([assignedToUserId])
+  @@index([linkedBookingId])
+  @@index([linkedSessionId])
 }

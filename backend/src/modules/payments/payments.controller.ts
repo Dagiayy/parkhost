@@ -1,26 +1,31 @@
 import { Request, Response, NextFunction } from 'express';
 import { PaymentStatus } from '@prisma/client';
 import { env } from '../../config/env';
-import { handlePaymentWebhook, listFacilityPayments } from './payments.service';
+import {
+  handlePaymentWebhook,
+  listFacilityPayments,
+  createRefundRequest,
+  approveRefundRequest,
+  rejectRefundRequest,
+  listRefundRequests,
+  getReceiptByPaymentId,
+  calculateCompanySettlements,
+  listSettlements,
+  settleCompanyPayout,
+} from './payments.service';
 import { finalizeBookingConfirmationIfPending } from '../bookings/bookings.service';
-import { paymentWebhookSchema, listPaymentsQuerySchema } from './payments.schemas';
+import {
+  paymentWebhookSchema,
+  listPaymentsQuerySchema,
+  createRefundSchema,
+  rejectRefundSchema,
+  calculateSettlementSchema,
+} from './payments.schemas';
 
 function actorFromReq(req: Request) {
   return { id: req.user!.id, role: req.user!.role, companyId: req.user!.companyId };
 }
 
-/**
- * Provider-to-server, not a logged-in caller - authenticated via a shared secret header
- * instead of requireAuth. PAYMENT_WEBHOOK_SECRET unset means this endpoint can never
- * authenticate anything (rejects every call) rather than accepting requests wide open,
- * same "safe to leave unset" posture as the rest of env.ts's optional secrets.
- *
- * Orchestrates across modules/payments and modules/bookings at this layer, not inside
- * either service - payments.service.ts deliberately never imports bookings.service.ts
- * (which already imports processPayment from payments.service.ts; importing back would
- * be a circular dependency), so "settle the payment, then finish the booking it unblocks"
- * lives here instead.
- */
 export async function paymentWebhookHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const providedSecret = req.get('x-webhook-secret');
@@ -45,6 +50,81 @@ export async function listFacilityPaymentsHandler(req: Request, res: Response, n
   try {
     const validated = listPaymentsQuerySchema.parse(req.query);
     const result = await listFacilityPayments(req.params.facilityId, actorFromReq(req), validated);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createRefundHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = createRefundSchema.parse(req.body);
+    const result = await createRefundRequest({ ...validated, actor: actorFromReq(req) }, req);
+    res.status(result.autoApproved ? 200 : 202).json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function approveRefundHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await approveRefundRequest(req.params.id, actorFromReq(req), req);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function rejectRefundHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = rejectRefundSchema.parse(req.body);
+    const result = await rejectRefundRequest(req.params.id, validated.reason, actorFromReq(req), req);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listRefundRequestsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await listRefundRequests(actorFromReq(req));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getReceiptHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await getReceiptByPaymentId(req.params.paymentId);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function calculateSettlementsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = calculateSettlementSchema.parse(req.body);
+    const result = await calculateCompanySettlements({ ...validated, actor: actorFromReq(req) });
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listSettlementsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await listSettlements(actorFromReq(req));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function settlePayoutHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await settleCompanyPayout(req.params.id, actorFromReq(req), req);
     res.json(result);
   } catch (error) {
     next(error);

@@ -216,3 +216,313 @@ export async function listFacilityPayments(facilityId: string, actor: Actor, que
 
   return { payments, total, page: query.page, pageSize: query.pageSize };
 }
+
+export const REFUND_AUTO_APPROVE_LIMIT = 500; // 500 ETB
+
+export interface CreateRefundInput {
+  paymentId: string;
+  amount: number;
+  reason: string;
+  actor: Actor;
+}
+
+/**
+ * Refund endpoint enforcing CLAUDE.md Rule #9:
+ * Below threshold (500 ETB), direct approval; at/above threshold, creates a RefundRequest
+ * in PENDING_APPROVAL requiring separate admin approval (two distinct actors/actions).
+ */
+export async function createRefundRequest(input: CreateRefundInput, req?: Request) {
+  const payment = await prisma.payment.findUnique({
+    where: { id: input.paymentId },
+    include: { booking: true },
+  });
+  if (!payment) {
+    throw new AppError('Payment not found', 404);
+  }
+  if (payment.status !== PaymentStatus.SUCCESSFUL) {
+    throw new AppError('Only successful payments can be refunded', 400);
+  }
+
+  const refundAmount = new Prisma.Decimal(input.amount);
+  if (refundAmount.greaterThan(payment.amount)) {
+    throw new AppError('Refund amount cannot exceed original payment amount', 400);
+  }
+
+  if (input.amount < REFUND_AUTO_APPROVE_LIMIT) {
+    // Auto-approve refund directly below threshold
+    const refundRequest = await prisma.refundRequest.create({
+      data: {
+        paymentId: payment.id,
+        amount: refundAmount,
+        reason: input.reason,
+        status: 'APPROVED',
+        requestedById: input.actor.id,
+        reviewedById: input.actor.id,
+        reviewedAt: new Date(),
+      },
+    });
+
+    if (payment.bookingId) {
+      await prisma.booking.update({
+        where: { id: payment.bookingId },
+        data: { status: 'REFUNDED' },
+      });
+    }
+
+    await AuditLogger.record({
+      actor: input.actor,
+      action: 'payment.refund_auto_approve',
+      entityType: 'RefundRequest',
+      entityId: refundRequest.id,
+      afterState: { paymentId: payment.id, amount: input.amount },
+      req,
+    });
+
+    return { refundRequest, status: 'APPROVED', autoApproved: true };
+  }
+
+  // At/above threshold: create pending approval request
+  const refundRequest = await prisma.refundRequest.create({
+    data: {
+      paymentId: payment.id,
+      amount: refundAmount,
+      reason: input.reason,
+      status: 'PENDING',
+      requestedById: input.actor.id,
+    },
+  });
+
+  await AuditLogger.record({
+    actor: input.actor,
+    action: 'payment.refund_request_create',
+    entityType: 'RefundRequest',
+    entityId: refundRequest.id,
+    afterState: { paymentId: payment.id, amount: input.amount, status: 'PENDING' },
+    req,
+  });
+
+  return { refundRequest, status: 'PENDING', autoApproved: false };
+}
+
+export async function approveRefundRequest(requestId: string, actor: Actor, req?: Request) {
+  const refundRequest = await prisma.refundRequest.findUnique({
+    where: { id: requestId },
+    include: { payment: true },
+  });
+  if (!refundRequest) {
+    throw new AppError('Refund request not found', 404);
+  }
+  if (refundRequest.status !== 'PENDING') {
+    throw new AppError(`Refund request is already ${refundRequest.status}`, 400);
+  }
+
+  // Enforce Rule #9: Creator cannot approve their own high-value refund request!
+  if (refundRequest.requestedById === actor.id) {
+    throw new AppError('Rule #9 Violation: You cannot approve a refund request created by yourself. Separate admin approval required.', 403);
+  }
+
+  const updated = await prisma.refundRequest.update({
+    where: { id: requestId },
+    data: {
+      status: 'APPROVED',
+      reviewedById: actor.id,
+      reviewedAt: new Date(),
+    },
+  });
+
+  if (refundRequest.payment.bookingId) {
+    await prisma.booking.update({
+      where: { id: refundRequest.payment.bookingId },
+      data: { status: 'REFUNDED' },
+    });
+  }
+
+  await AuditLogger.record({
+    actor,
+    action: 'payment.refund_approve',
+    entityType: 'RefundRequest',
+    entityId: requestId,
+    afterState: { status: 'APPROVED', reviewedById: actor.id },
+    req,
+  });
+
+  return updated;
+}
+
+export async function rejectRefundRequest(requestId: string, reason: string, actor: Actor, req?: Request) {
+  const refundRequest = await prisma.refundRequest.findUnique({ where: { id: requestId } });
+  if (!refundRequest) {
+    throw new AppError('Refund request not found', 404);
+  }
+  if (refundRequest.status !== 'PENDING') {
+    throw new AppError(`Refund request is already ${refundRequest.status}`, 400);
+  }
+
+  const updated = await prisma.refundRequest.update({
+    where: { id: requestId },
+    data: {
+      status: 'REJECTED',
+      reviewedById: actor.id,
+      reviewedAt: new Date(),
+      rejectionReason: reason,
+    },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'payment.refund_reject',
+    entityType: 'RefundRequest',
+    entityId: requestId,
+    afterState: { status: 'REJECTED', rejectionReason: reason },
+    req,
+  });
+
+  return updated;
+}
+
+export async function listRefundRequests(actor: Actor) {
+  return await prisma.refundRequest.findMany({
+    include: {
+      payment: { select: { id: true, amount: true, method: true, bookingId: true, sessionId: true } },
+      requestedBy: { select: { id: true, name: true, role: true } },
+      reviewedBy: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
+ * Receipt generation service on successful payment and session close.
+ */
+export async function generateReceipt(paymentId: string) {
+  const existing = await prisma.receipt.findUnique({ where: { paymentId } });
+  if (existing) return existing;
+
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    include: {
+      booking: { include: { facility: true, driver: true, vehicle: true } },
+      session: { include: { facility: true, vehicle: true } },
+    },
+  });
+  if (!payment || payment.status !== PaymentStatus.SUCCESSFUL) {
+    throw new AppError('Receipt can only be generated for successful payments', 400);
+  }
+
+  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const randNum = Math.floor(1000 + Math.random() * 9000);
+  const receiptNumber = `RCT-${dateStr}-${randNum}`;
+
+  const metadata = {
+    amount: payment.amount.toNumber(),
+    currency: payment.currency,
+    method: payment.method,
+    facilityName: payment.booking?.facility.name ?? payment.session?.facility.name ?? 'Smart Parking Facility',
+    vehiclePlate: payment.booking?.vehicle?.plateNumber ?? payment.session?.plateNumber ?? 'N/A',
+    timestamp: payment.createdAt.toISOString(),
+  };
+
+  return await prisma.receipt.create({
+    data: {
+      paymentId: payment.id,
+      receiptNumber,
+      pdfUrl: `/receipts/${receiptNumber}.pdf`,
+      metadata,
+    },
+  });
+}
+
+export async function getReceiptByPaymentId(paymentId: string) {
+  const receipt = await prisma.receipt.findUnique({
+    where: { paymentId },
+    include: { payment: true },
+  });
+  if (!receipt) {
+    // Generate lazily if payment is successful
+    return await generateReceipt(paymentId);
+  }
+  return receipt;
+}
+
+/**
+ * Settlement Calculation Service: Nightly/on-demand job computing per company per period:
+ * gross bookings + walk-in revenue, minus platform commission, equals net operator payout.
+ */
+export async function calculateCompanySettlements(params: { periodStart: Date; periodEnd: Date; actor: Actor }) {
+  const companies = await prisma.company.findMany({
+    include: { facilities: { select: { id: true } } },
+  });
+
+  const settlements = [];
+  for (const company of companies) {
+    const facilityIds = company.facilities.map((f) => f.id);
+    if (facilityIds.length === 0) continue;
+
+    const payments = await prisma.payment.findMany({
+      where: {
+        status: PaymentStatus.SUCCESSFUL,
+        createdAt: { gte: params.periodStart, lte: params.periodEnd },
+        OR: [
+          { booking: { facilityId: { in: facilityIds } } },
+          { session: { facilityId: { in: facilityIds } } },
+        ],
+      },
+    });
+
+    const grossAmount = payments.reduce((sum, p) => sum + p.amount.toNumber(), 0);
+    const commissionRate = company.commissionRate.toNumber(); // e.g. 0.10
+    const commissionAmount = grossAmount * commissionRate;
+    const netPayable = grossAmount - commissionAmount;
+
+    const settlement = await prisma.settlement.create({
+      data: {
+        companyId: company.id,
+        periodStart: params.periodStart,
+        periodEnd: params.periodEnd,
+        grossAmount: new Prisma.Decimal(grossAmount),
+        commissionAmount: new Prisma.Decimal(commissionAmount),
+        netPayable: new Prisma.Decimal(netPayable),
+        status: 'PENDING',
+      },
+    });
+    settlements.push(settlement);
+  }
+
+  return settlements;
+}
+
+export async function listSettlements(actor: Actor) {
+  const where = actor.companyId ? { companyId: actor.companyId } : {};
+  return await prisma.settlement.findMany({
+    where,
+    include: { company: { select: { id: true, name: true } }, settledBy: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function settleCompanyPayout(settlementId: string, actor: Actor, req?: Request) {
+  const settlement = await prisma.settlement.findUnique({ where: { id: settlementId } });
+  if (!settlement) throw new AppError('Settlement not found', 404);
+  if (settlement.status === 'SETTLED') throw new AppError('Settlement is already settled', 400);
+
+  const updated = await prisma.settlement.update({
+    where: { id: settlementId },
+    data: {
+      status: 'SETTLED',
+      settledAt: new Date(),
+      settledById: actor.id,
+    },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'settlement.payout',
+    entityType: 'Settlement',
+    entityId: settlementId,
+    afterState: { status: 'SETTLED', netPayable: settlement.netPayable.toNumber() },
+    req,
+  });
+
+  return updated;
+}
+

@@ -20,17 +20,15 @@ import { vehiclesRouter } from './modules/vehicles/vehicles.routes';
 import { bookingsRouter } from './modules/bookings/bookings.routes';
 import { sessionsRouter } from './modules/sessions/sessions.routes';
 import { paymentsRouter } from './modules/payments/payments.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
+import { syncRouter } from './modules/sync/sync.routes';
+import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
-// Dev tooling (Flutter's `flutter run -d chrome`, Next's dev server, etc.) binds to a
-// fresh random localhost port on every run, so a fixed allowlist entry can't keep up.
-// In production there's no such churn, so we fall back to the explicit CORS_ORIGINS list.
 const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 function corsOriginCheck(origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) {
-  // No Origin header means a non-browser caller (native mobile app, curl, server-to-server) -
-  // CORS is a browser-enforced restriction and doesn't apply to those.
   if (!origin) return callback(null, true);
   if (env.corsOrigins.includes(origin)) return callback(null, true);
   if (!env.isProduction && localDevOrigin.test(origin)) return callback(null, true);
@@ -53,8 +51,6 @@ export function createApp() {
   );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  // Before pinoHttp: establishes the request_id that both pinoHttp's own access logs
-  // and every business-logic log line (via logger.ts's mixin) share.
   app.use(requestContext);
   app.use(pinoHttp({ logger, genReqId: () => getLogContext().requestId ?? randomUUID() }));
   app.use(globalRateLimiter);
@@ -73,6 +69,9 @@ export function createApp() {
   app.use('/api', bookingsRouter);
   app.use('/api', sessionsRouter);
   app.use('/api', paymentsRouter);
+  app.use('/api', notificationsRouter);
+  app.use('/api', syncRouter);
+  app.use('/api', incidentsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
