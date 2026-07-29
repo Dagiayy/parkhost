@@ -23,6 +23,7 @@ import { paymentsRouter } from './modules/payments/payments.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { syncRouter } from './modules/sync/sync.routes';
 import { incidentsRouter } from './modules/incidents/incidents.routes';
+import { reportsRouter } from './modules/reports/reports.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -72,6 +73,7 @@ export function createApp() {
   app.use('/api', notificationsRouter);
   app.use('/api', syncRouter);
   app.use('/api', incidentsRouter);
+  app.use('/api', reportsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

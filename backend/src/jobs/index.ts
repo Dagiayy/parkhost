@@ -10,6 +10,7 @@ import { processOfflineSyncReconciliation } from './offlineSyncReconciliation.jo
 import { processSettlementCalculation } from './settlementCalculation.job';
 import { processRefundProcessing } from './refundProcessing.job';
 import { processCapacityReconciliation } from './capacityReconciliation.job';
+import { processDailyStatsAggregation } from './dailyStatsAggregation.job';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type JobProcessor = (job: Job<any>) => Promise<void>;
@@ -26,4 +27,5 @@ export const jobProcessors: Record<QueueName, JobProcessor> = {
   'settlement-calculation': processSettlementCalculation,
   'refund-processing': processRefundProcessing,
   'capacity-reconciliation': processCapacityReconciliation,
+  'daily-stats-aggregation': processDailyStatsAggregation,
 };

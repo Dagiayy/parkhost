@@ -229,6 +229,7 @@ model Facility {
   bookings            Booking[]
   parkingSessions     ParkingSession[]
   incidents           Incident[]
+  dailyStats          DailyFacilityStats[]
 
   @@index([companyId])
   @@index([providerId])
@@ -481,6 +482,11 @@ model Booking {
   numericCode        String?
   gracePeriodMinutes Int           @default(30)
   holdExpiresAt      DateTime?     @db.Timestamptz(3)
+  // Phase 12: when this booking actually transitioned to CONFIRMED/NO_SHOW - neither
+  // existed before reporting needed to bucket "confirmed today" / "went no-show today"
+  // by real event date rather than approximating from createdAt or the current status.
+  confirmedAt        DateTime?     @db.Timestamptz(3)
+  noShowAt           DateTime?     @db.Timestamptz(3)
   cancelledAt        DateTime?     @db.Timestamptz(3)
   cancelledByRole    Role?
   cancelledById      String?
@@ -762,4 +768,46 @@ model Incident {
   @@index([assignedToUserId])
   @@index([linkedBookingId])
   @@index([linkedSessionId])
+}
+
+// Phase 12: one row per (facility, calendar date), written once nightly by
+// dailyStatsAggregation.job.ts - every admin/manager report reads from here, never from
+// Booking/Payment/ParkingSession directly, per the spec's own instruction ("don't run
+// heavy aggregate queries against live transactional tables"). totalCapacitySnapshot is
+// captured because Facility.totalCapacity can change later - a historical occupancy rate
+// must stay computed against the capacity that was actually in effect that day, not
+// today's.
+model DailyFacilityStats {
+  id         String   @id @default(uuid())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+
+  bookingsCreated   Int @default(0)
+  bookingsConfirmed Int @default(0)
+  bookingsCancelled Int @default(0)
+  bookingsNoShow    Int @default(0)
+  bookingsCompleted Int @default(0)
+  walkIns           Int @default(0)
+
+  revenueGross   Decimal @default(0) @db.Decimal(12, 2)
+  revenueCash    Decimal @default(0) @db.Decimal(12, 2)
+  revenueDigital Decimal @default(0) @db.Decimal(12, 2)
+  refundsAmount  Decimal @default(0) @db.Decimal(12, 2)
+  refundsCount   Int     @default(0)
+
+  // Sum of minutes each ParkingSession at this facility was occupied *during this date*
+  // (clipped to the day's boundaries), against the facility's capacity at the time -
+  // occupancyRate = occupancyMinutes / (totalCapacitySnapshot * 1440) is computed at
+  // report-query time, not stored, so the formula can evolve without a backfill.
+  occupancyMinutes        Int @default(0)
+  totalCapacitySnapshot   Int @default(0)
+
+  incidentsCount Int @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([facilityId, date])
+  @@index([date])
 }

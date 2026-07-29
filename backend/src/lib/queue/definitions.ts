@@ -28,6 +28,9 @@ export const QUEUE_NAMES = [
   // lib/redis.ts and modules/capacity/capacity.service.ts) - the safety net behind
   // Rule #1's "no eventual consistency" guarantee, not a substitute for it.
   'capacity-reconciliation',
+  // Phase 12: nightly per-facility report aggregation - every admin/manager report reads
+  // DailyFacilityStats, never Booking/Payment/ParkingSession directly.
+  'daily-stats-aggregation',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
@@ -100,5 +103,11 @@ export const QUEUE_DEFINITIONS: Record<QueueName, QueueDefinition> = {
     // Cheap, idempotent recompute-and-set - low attempts, short fixed backoff.
     defaultJobOptions: { attempts: 2, backoff: { type: 'fixed', delay: 15_000 }, ...keepHistory },
     concurrency: 5,
+  },
+  'daily-stats-aggregation': {
+    // One run per night, idempotent (upserts by facilityId+date so a retry never
+    // double-counts) - low attempts, a stuck run should surface rather than retry silently.
+    defaultJobOptions: { attempts: 2, backoff: { type: 'fixed', delay: 60_000 }, ...keepHistory },
+    concurrency: 1,
   },
 };

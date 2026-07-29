@@ -368,7 +368,7 @@ async function confirmBookingRowWithRetry(bookingId: string, bookingNumber: stri
     try {
       return await prisma.booking.update({
         where: { id: bookingId },
-        data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null, qrCode, numericCode },
+        data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null, qrCode, numericCode, confirmedAt: new Date() },
         include: {
           facility: { select: { id: true, name: true, address: true } },
           vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
@@ -586,7 +586,7 @@ export async function processNoShowExpiry(bookingId: string): Promise<void> {
 
   await releaseSpace(booking.facilityId, null);
 
-  await prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.NO_SHOW } });
+  await prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.NO_SHOW, noShowAt: new Date() } });
 
   await AuditLogger.record({
     actor: null,
@@ -774,6 +774,7 @@ export async function adminOverrideBooking(bookingId: string, actor: Actor, dto:
       cancelledByRole: dto.action === 'CANCEL' ? actor.role : booking.cancelledByRole,
       cancelledById: dto.action === 'CANCEL' ? actor.id : booking.cancelledById,
       cancellationReason: dto.action === 'CANCEL' ? dto.reason : booking.cancellationReason,
+      confirmedAt: dto.action === 'FORCE_CONFIRM' ? new Date() : booking.confirmedAt,
     },
   });
 

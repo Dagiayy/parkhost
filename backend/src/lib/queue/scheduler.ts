@@ -26,5 +26,14 @@ export async function registerRepeatableJobs(): Promise<void> {
     { name: 'sweep-checked-in-bookings', data: {} },
   );
 
+  // Phase 12: nightly at 02:00 server time - aggregates *yesterday* (the job always
+  // computes for "the day before this run", never "today", so it only ever summarizes a
+  // day that's fully closed out).
+  await getQueue('daily-stats-aggregation').upsertJobScheduler(
+    'daily-stats-aggregation:nightly',
+    { pattern: '0 2 * * *' },
+    { name: 'aggregate-yesterday', data: {} },
+  );
+
   logger.info('Repeatable job schedulers registered');
 }
