@@ -8,12 +8,14 @@ import { listAuditLogsQuerySchema } from './audit.schemas';
 
 export const auditRouter = Router();
 
-// SUPER_ADMIN only, matching every other admin.* route today - the ONBOARDING/Ops/etc.
-// Admin Dashboard roles stay stubbed until Phase 13 (see planroles.md).
+// Phase 13: widened to OPS_ADMIN, the closest analog to a compliance/operations
+// reviewer role - not the other four, since the full audit log spans every entity type
+// platform-wide (including other admins' own actions), broader than any single Finance/
+// Support/Onboarding/Reporting job needs.
 auditRouter.get(
   '/admin/audit-logs',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN),
   validateQuery(listAuditLogsQuerySchema),
   asyncHandler(listAuditLogsHandler),
 );

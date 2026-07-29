@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { assertCompanyScope } from '../facilities/facilities.service';
+import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
 import { ReportQuery } from './reports.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
@@ -205,17 +206,15 @@ function resolveDateRange(query: { startDate?: Date; endDate?: Date }): { start:
   return { start, end };
 }
 
-/** SUPER_ADMIN gets every facility (or just one, if facilityId narrows it); COMPANY_ADMIN is always confined to their own company's facilities, whether or not they passed a facilityId - passing someone else's facilityId throws rather than silently widening scope. */
+/** Every Admin Dashboard role (SUPER_ADMIN and the five Phase 13 roles admitted to /reports/*) gets every facility, or just one if facilityId narrows it; COMPANY_ADMIN is always confined to their own company's facilities, whether or not they passed a facilityId - passing someone else's facilityId throws rather than silently widening scope. */
 async function resolveScopedFacilityIds(actor: Actor, facilityId?: string): Promise<string[] | undefined> {
   if (facilityId) {
     const facility = await prisma.facility.findUnique({ where: { id: facilityId }, select: { companyId: true, providerId: true } });
     if (!facility) throw new AppError('Facility not found', 404);
-    if (actor.role !== Role.SUPER_ADMIN) {
-      assertCompanyScope(facility, actor);
-    }
+    assertCompanyScope(facility, actor);
     return [facilityId];
   }
-  if (actor.role === Role.SUPER_ADMIN) return undefined;
+  if ((ADMIN_DASHBOARD_ROLES as readonly Role[]).includes(actor.role)) return undefined;
   if (!actor.companyId) return [];
   const facilities = await prisma.facility.findMany({ where: { companyId: actor.companyId }, select: { id: true } });
   return facilities.map((f) => f.id);
@@ -494,7 +493,7 @@ export async function getDailyReconciliationReport(facilityId: string, date: Dat
 
 async function assertCanViewAttendantReport(targetAttendantId: string, actor: Actor): Promise<void> {
   if (actor.id === targetAttendantId) return;
-  if (actor.role === Role.SUPER_ADMIN) return;
+  if (actor.role === Role.SUPER_ADMIN || actor.role === Role.OPS_ADMIN) return;
   if (actor.role === Role.COMPANY_ADMIN) {
     const target = await prisma.user.findUnique({ where: { id: targetAttendantId }, select: { companyId: true, role: true } });
     if (target?.role === Role.ONFIELD_ATTENDANT && target.companyId === actor.companyId) return;

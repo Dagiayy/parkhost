@@ -39,18 +39,22 @@ incidentsRouter.post(
   fileIncidentHandler,
 );
 
-// Triage & Management endpoints
+// Triage & Management endpoints - Phase 13: widened to OPS_ADMIN/SUPPORT_AGENT,
+// "complaint management" being squarely their job per CLAUDE.md's MVP bullet list.
+// getIncidentOrThrow's company-scope check (assertCompanyScope) already bypasses
+// correctly for every Admin Dashboard role, not just SUPER_ADMIN, so these are safe to
+// widen without any service-layer change.
 incidentsRouter.get(
   '/incidents',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   listIncidentsHandler,
 );
 
 incidentsRouter.post(
   '/incidents/:id/assign',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN),
   idempotent(),
   assignIncidentHandler,
 );
@@ -58,7 +62,7 @@ incidentsRouter.post(
 incidentsRouter.post(
   '/incidents/:id/note',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   idempotent(),
   appendNoteHandler,
 );
@@ -66,7 +70,7 @@ incidentsRouter.post(
 incidentsRouter.post(
   '/incidents/:id/escalate',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   idempotent(),
   escalateIncidentHandler,
 );
@@ -74,7 +78,7 @@ incidentsRouter.post(
 incidentsRouter.post(
   '/incidents/:id/resolve',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   idempotent(),
   resolveIncidentHandler,
 );
@@ -82,7 +86,7 @@ incidentsRouter.post(
 incidentsRouter.post(
   '/incidents/:id/reopen',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   idempotent(),
   reopenIncidentHandler,
 );

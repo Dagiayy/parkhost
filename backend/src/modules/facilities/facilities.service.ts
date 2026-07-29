@@ -1,11 +1,13 @@
 import { Request } from 'express';
-import { FacilityStatus, OperationalStatus, Prisma, Role } from '@prisma/client';
+import { FacilityStatus, OperationalStatus, Permission, Prisma, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
+import { hasPermission } from '../../middleware/permission';
 import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
 import { NotificationService } from '../notifications/notifications.service';
+import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
@@ -389,9 +391,17 @@ async function getFacilityOrThrow(facilityId: string) {
   return facility;
 }
 
-/** "Within their company scope" (CLAUDE.md's manager-edit requirement) - a SUPER_ADMIN bypasses this entirely. */
+/**
+ * "Within their company scope" (CLAUDE.md's manager-edit requirement) - bypassed by every
+ * Admin Dashboard role (SUPER_ADMIN and the five Phase 13 roles), not just SUPER_ADMIN:
+ * none of the six ever has a companyId (CLAUDE.md §5's role model), so they're all
+ * platform-wide by construction, not "scoped to no company." Whether a given
+ * ADMIN_DASHBOARD_ROLES member should even reach a given action is the route's
+ * requireRole()/requirePermission() job, not this function's - this only answers "is the
+ * actor's own company the right one," which doesn't apply to a role that doesn't have one.
+ */
 export function assertCompanyScope(facility: { companyId: string | null; providerId: string }, actor: { id: string; role: Role; companyId?: string | null }) {
-  if (actor.role === Role.SUPER_ADMIN) return;
+  if ((ADMIN_DASHBOARD_ROLES as readonly Role[]).includes(actor.role)) return;
   const inScope = (facility.companyId && facility.companyId === actor.companyId) || facility.providerId === actor.id;
   if (!inScope) {
     throw new AppError('Unauthorized to modify this facility', 403);
@@ -484,9 +494,15 @@ export async function updateFacilityStatus(
 ) {
   const facility = await getFacilityOrThrow(facilityId);
 
-  // Approve/reject/suspend is an admin-approval action - never company-scoped.
-  if (statusData.status && actor.role !== Role.SUPER_ADMIN) {
-    throw new AppError('Only a super admin can approve, reject, or suspend a facility', 403);
+  // Approve/reject/suspend is an admin-approval action - never company-scoped. Mirrors
+  // companies.service.ts::updateCompanyStatus's split: suspending is CAN_SUSPEND_ACCOUNTS,
+  // approving/rejecting is CAN_APPROVE_OPERATORS - a real permission check via
+  // hasPermission(), not a role-name shortcut (CLAUDE.md's own warning against exactly that).
+  if (statusData.status) {
+    const requiredPermission = statusData.status === FacilityStatus.SUSPENDED ? Permission.CAN_SUSPEND_ACCOUNTS : Permission.CAN_APPROVE_OPERATORS;
+    if (!(await hasPermission(actor.id, requiredPermission))) {
+      throw new AppError(`Missing required permission(s): ${requiredPermission}`, 403);
+    }
   }
   // The operational open/full/closed/maintenance toggle is a day-to-day manager action -
   // company-scoped like updateFacility.

@@ -11,6 +11,10 @@ import { logger } from './logger';
 export const AUDIT_ACTIONS = [
   'auth.login',
   'auth.login_failed',
+  'auth.account_locked',
+  'auth.login_blocked_locked',
+  'auth.new_device_login',
+  'auth.session_expired',
   'auth.signup.driver',
   'auth.signup.provider',
   'auth.logout',
@@ -41,7 +45,6 @@ export const AUDIT_ACTIONS = [
   'facility.reject',
   'facility.suspend',
   'facility.operational_status_update',
-  'facility.photo_upload',
   // Dormant - capacity.service.ts's reserveCapacity()/releaseCapacity() have no real
   // caller yet (no Booking model - see planjobqueue.md), but the audit trail these
   // produce is Rule #1-critical the moment they're wired up, so the vocabulary is fixed now.
@@ -67,14 +70,13 @@ export const AUDIT_ACTIONS = [
   // #4). Phase 5b activates the manager-facing request/approve workflow itself:
   // 'price.change_request' on creation, then '.approve'/'.reject' on the admin's
   // decision (priceChangeRequests.service.ts) - a distinct lifecycle from the
-  // FacilityPricing write an approval triggers. No refund endpoint exists yet
-  // (CAN_PROCESS_REFUNDS is still a stubbed permission) - refund.* below stays dormant.
+  // FacilityPricing write an approval triggers. The refund lifecycle's real actions are
+  // the 'payment.refund_*' group further down (Phase 8's payments.service.ts) - this
+  // placeholder pair predates that and was never wired to anything.
   'price.change',
   'price.change_request',
   'price.change_request.approve',
   'price.change_request.reject',
-  'refund.approve',
-  'refund.process',
   // Phase 6: booking engine lifecycle & overrides.
   'booking.create',
   'booking.confirm',

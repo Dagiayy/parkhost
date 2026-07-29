@@ -79,7 +79,7 @@ reportsRouter.get(
 reportsRouter.get(
   '/reports/facilities/:facilityId/reconciliation',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.FINANCE_ADMIN, Role.OPS_ADMIN),
   requirePermission(Permission.CAN_VIEW_FINANCIAL_REPORTS),
   reconciliationHandler,
 );
@@ -93,7 +93,7 @@ reportsRouter.get('/reports/shift', requireAuth, requireRole(Role.ONFIELD_ATTEND
 reportsRouter.get(
   '/reports/attendants/:attendantId/shift',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN),
   attendantShiftHandler,
 );
 

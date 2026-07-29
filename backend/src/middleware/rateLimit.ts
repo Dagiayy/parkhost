@@ -76,3 +76,33 @@ export const globalRateLimiter = rateLimit({
   store: redisStore(),
   keyGenerator: keyGenerator('global'),
 });
+
+// Phase 13: tighter than globalRateLimiter specifically for the fully-public,
+// unauthenticated facility-discovery endpoints (search, list, details, price-quote) -
+// these need no account at all to hit, so they're the cheapest possible target for a
+// scraper/bot, unlike everything else globalRateLimiter already covers at 120/min.
+export const publicRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('public'),
+  message: { error: 'TooManyRequests', message: 'Too many requests. Try again shortly.' },
+});
+
+// Phase 13: booking creation is capacity-sensitive in a way generic rate limiting
+// doesn't capture - Rule #1 reserves a space *immediately* on creation, so even a
+// well-under-120/min burst of PENDING_PAYMENT bookings can lock up a small facility's
+// entire reservable pool for the 15-minute hold window. Keyed by user (runs after
+// requireAuth), not IP - the actual scarce resource is one account creating many
+// concurrent holds, not request volume from one address.
+export const bookingCreateRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('booking-create'),
+  message: { error: 'TooManyRequests', message: 'Too many booking attempts. Try again shortly.' },
+});

@@ -30,6 +30,10 @@ const DEFAULT_CHANNEL_REGISTRY: Record<string, NotificationChannel[]> = {
   FACILITY_NEARLY_FULL: ['PUSH', 'IN_APP'],
   FACILITY_FULL: ['PUSH', 'IN_APP'],
   CASH_MISMATCH: ['PUSH', 'IN_APP'],
+  // Phase 13 security alerts - SMS matters here specifically because the account may be
+  // locked/inaccessible in-app right when the user most needs to see this.
+  SECURITY_ACCOUNT_LOCKED: ['PUSH', 'SMS', 'IN_APP'],
+  SECURITY_NEW_DEVICE_LOGIN: ['PUSH', 'SMS', 'IN_APP'],
   SHIFT_NOT_CLOSED: ['PUSH', 'IN_APP'],
 };
 

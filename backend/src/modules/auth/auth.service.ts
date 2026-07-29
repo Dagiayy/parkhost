@@ -5,6 +5,8 @@ import { CompanyStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
 import { setDefaultPermissions } from '../../lib/permissions';
+import { env } from '../../config/env';
+import { NotificationService } from '../notifications/notifications.service';
 import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
 import {
   continueDeviceSession,
@@ -24,8 +26,57 @@ export class AuthError extends Error {
 const GENERIC_LOGIN_FAILURE = 'Invalid email or password';
 const PASSWORD_HASH_ROUNDS = 12;
 
+// Phase 13 failed-login monitoring - independent of authRateLimiter's IP-keyed
+// throttling (middleware/rateLimit.ts), which a distributed attack against one account
+// across many IPs would bypass entirely. 5 failures locks the account for 15 minutes
+// regardless of source IP; a correct password during the lockout window is still refused.
+const LOCKOUT_THRESHOLD = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+
+async function registerFailedLogin(user: { id: string; failedLoginCount: number }, req: Request): Promise<void> {
+  const newCount = user.failedLoginCount + 1;
+  const shouldLock = newCount >= LOCKOUT_THRESHOLD;
+  const lockedUntil = shouldLock ? new Date(Date.now() + LOCKOUT_DURATION_MS) : null;
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { failedLoginCount: newCount, lockedUntil: shouldLock ? lockedUntil : undefined },
+  });
+
+  if (shouldLock) {
+    await AuditLogger.record({
+      actor: null,
+      action: 'auth.account_locked',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { failedLoginCount: newCount, lockedUntil },
+      req,
+    });
+    await NotificationService.sendSafe({
+      userId: user.id,
+      type: 'SECURITY_ACCOUNT_LOCKED',
+      title: 'Account temporarily locked',
+      body: `Your account was locked for ${LOCKOUT_DURATION_MS / 60000} minutes after ${newCount} failed login attempts. If this wasn't you, change your password once it unlocks.`,
+      payload: { lockedUntil },
+    });
+  }
+}
+
 export async function login(email: string, password: string, req: Request) {
   const user = await prisma.user.findUnique({ where: { email } });
+
+  if (user?.lockedUntil && user.lockedUntil > new Date()) {
+    await AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.login_blocked_locked',
+      success: false,
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { email, lockedUntil: user.lockedUntil },
+      req,
+    });
+    throw new AuthError('Account temporarily locked due to repeated failed login attempts - try again later', 423);
+  }
 
   // Same generic error and comparable work whether the user exists or not,
   // so responses don't leak which emails are registered (user enumeration).
@@ -33,6 +84,9 @@ export async function login(email: string, password: string, req: Request) {
   const passwordMatches = await bcrypt.compare(password, passwordHash);
 
   if (!user || !passwordMatches || !user.isActive) {
+    if (user) {
+      await registerFailedLogin(user, req);
+    }
     await AuditLogger.record({
       actor: user ? { id: user.id, role: user.role } : null,
       action: 'auth.login_failed',
@@ -45,10 +99,14 @@ export async function login(email: string, password: string, req: Request) {
     throw new AuthError(GENERIC_LOGIN_FAILURE, 401);
   }
 
+  if (user.failedLoginCount > 0 || user.lockedUntil) {
+    await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+  }
+
   const accessToken = signAccessToken(user);
   const { token: refreshToken, hash } = generateRefreshToken();
   const expiresAt = refreshTokenExpiry();
-  const deviceSessionId = await startDeviceSession(prisma, user.id, getDeviceInfo(req), expiresAt, req);
+  const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
 
   await prisma.refreshToken.create({
     data: {
@@ -98,6 +156,33 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
       await AuditLogger.record({ actor: null, action: 'auth.refresh_failed', success: false, req });
     }
     throw new AuthError('Invalid or expired refresh token', 401);
+  }
+
+  if (existing.deviceSessionId) {
+    const deviceSession = await prisma.deviceSession.findUnique({
+      where: { id: existing.deviceSessionId },
+      select: { lastLoginAt: true },
+    });
+    const sessionAgeMs = deviceSession ? Date.now() - deviceSession.lastLoginAt.getTime() : 0;
+    if (deviceSession && sessionAgeMs > env.SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000) {
+      // Absolute session cap reached - revoke just this device's chain (not every
+      // device, unlike theft-reuse detection above), so an old session on one device
+      // expiring doesn't sign the user out of everything else.
+      await prisma.$transaction([
+        prisma.refreshToken.update({ where: { id: existing.id }, data: { revokedAt: new Date() } }),
+        prisma.deviceSession.update({ where: { id: existing.deviceSessionId }, data: { isRevoked: true } }),
+      ]);
+      await AuditLogger.record({
+        actor: { id: existing.userId, role: existing.user.role },
+        action: 'auth.session_expired',
+        entityType: 'User',
+        entityId: existing.userId,
+        companyId: existing.user.companyId,
+        metadata: { sessionAgeDays: Math.floor(sessionAgeMs / (24 * 60 * 60 * 1000)) },
+        req,
+      });
+      throw new AuthError('Your session has expired - please log in again', 401);
+    }
   }
 
   const { token: newRefreshToken, hash: newHash } = generateRefreshToken();
@@ -189,7 +274,7 @@ async function issueSession(
   const accessToken = signAccessToken(user);
   const { token: refreshToken, hash } = generateRefreshToken();
   const expiresAt = refreshTokenExpiry();
-  const deviceSessionId = await startDeviceSession(prisma, user.id, getDeviceInfo(req), expiresAt, req);
+  const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
 
   await prisma.refreshToken.create({
     data: {

@@ -31,11 +31,16 @@ companiesRouter.patch(
   asyncHandler(updateCompanyDetailsHandler),
 );
 
-// Approve/Suspend company & set commission (Super Admin only)
+// Approve/Suspend company & set commission - the service itself already picks the right
+// permission per status value (CAN_SUSPEND_ACCOUNTS for ->SUSPENDED, CAN_APPROVE_OPERATORS
+// otherwise - see companies.service.ts::updateCompanyStatus), so this route only needs to
+// admit the roles that could plausibly hold either one; no requirePermission() here would
+// be redundant at best and wrong at worst (a flat CAN_APPROVE_OPERATORS gate would block
+// a SUPPORT_AGENT who only has CAN_SUSPEND_ACCOUNTS from ever reaching the real check).
 companiesRouter.patch(
   '/companies/:id/status',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.ONBOARDING_OFFICER, Role.SUPPORT_AGENT),
   idempotent(),
   validateBody(updateCompanyStatusSchema),
   asyncHandler(updateCompanyStatusHandler),

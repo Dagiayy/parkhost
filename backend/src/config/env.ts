@@ -20,6 +20,13 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  // Phase 13 session expiration policy: JWT_REFRESH_TTL_DAYS is a *sliding* window (every
+  // refresh renews it), so without a cap a session could stay alive forever via
+  // continuous silent refresh - a real risk if a device/refresh-token is ever stolen.
+  // This is the absolute cap, measured from DeviceSession.lastLoginAt (the last *real*
+  // credentialed login, never a refresh) - past it, rotateRefreshToken refuses even a
+  // structurally valid, unexpired refresh token and forces a fresh login.
+  SESSION_MAX_AGE_DAYS: z.coerce.number().int().positive().default(90),
   COOKIE_DOMAIN: z.string().default('localhost'),
   COOKIE_SECURE: z
     .string()

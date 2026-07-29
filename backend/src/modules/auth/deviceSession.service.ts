@@ -4,6 +4,7 @@ import { DeviceType, Prisma, PrismaClient, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
+import { NotificationService } from '../notifications/notifications.service';
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -33,11 +34,21 @@ export function getDeviceInfo(req: Request): DeviceInfo {
 export async function startDeviceSession(
   client: Client,
   userId: string,
+  userRole: Role,
   device: DeviceInfo,
   tokenExpiresAt: Date,
   req: Request,
 ): Promise<string> {
   const now = new Date();
+  // Checked *before* the upsert specifically to know create-vs-update - a genuinely new
+  // device for this user is exactly the "new device sign-in" security-alert trigger
+  // (Phase 13 suspicious-login detection). The upsert itself can't tell us which branch
+  // it took.
+  const existing = await client.deviceSession.findUnique({
+    where: { userId_deviceId: { userId, deviceId: device.deviceId } },
+    select: { id: true },
+  });
+
   const session = await client.deviceSession.upsert({
     where: { userId_deviceId: { userId, deviceId: device.deviceId } },
     update: {
@@ -60,6 +71,32 @@ export async function startDeviceSession(
       ip: req.ip,
     },
   });
+
+  if (!existing) {
+    // Best-effort, and never for the very first device (see the two callers - signup
+    // always creates the account's first DeviceSession, which is expected, not
+    // suspicious). AuditLogger already gets an unconditional 'auth.login' entry
+    // elsewhere; this is specifically the user-facing security alert.
+    const deviceCount = await client.deviceSession.count({ where: { userId } });
+    if (deviceCount > 1) {
+      await AuditLogger.record({
+        actor: { id: userId, role: userRole },
+        action: 'auth.new_device_login',
+        entityType: 'DeviceSession',
+        entityId: session.id,
+        metadata: { deviceType: device.deviceType, ip: req.ip },
+        req,
+      });
+      await NotificationService.sendSafe({
+        userId,
+        type: 'SECURITY_NEW_DEVICE_LOGIN',
+        title: 'New device sign-in',
+        body: `Your account was just signed into from a new device${req.ip ? ` (${req.ip})` : ''}. If this wasn't you, review your active sessions.`,
+        payload: { deviceSessionId: session.id, deviceType: device.deviceType },
+      });
+    }
+  }
+
   return session.id;
 }
 

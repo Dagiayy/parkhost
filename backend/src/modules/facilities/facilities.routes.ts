@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
+import { publicRateLimiter } from '../../middleware/rateLimit';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
   createFacilityHandler,
@@ -43,20 +44,23 @@ import {
 
 export const facilitiesRouter = Router();
 
-// Public / Driver / Auth: Search & List facilities
-facilitiesRouter.get('/facilities', asyncHandler(listFacilitiesHandler));
+// Public / Driver / Auth: Search & List facilities - unauthenticated, so tighter than
+// the generic global limiter (Phase 13: no account needed makes these the cheapest
+// possible scrape/bot target).
+facilitiesRouter.get('/facilities', publicRateLimiter, asyncHandler(listFacilitiesHandler));
 
 // Public: Phase 4 driver-facing discovery (radius / neighborhood / landmark text
 // match) - registered before GET /facilities/:id so "search" is never swallowed as an
 // :id path param.
 facilitiesRouter.get(
   '/facilities/search',
+  publicRateLimiter,
   validateQuery(searchFacilitiesQuerySchema),
   asyncHandler(searchFacilitiesHandler),
 );
 
 // Get single facility details
-facilitiesRouter.get('/facilities/:id', asyncHandler(getFacilityHandler));
+facilitiesRouter.get('/facilities/:id', publicRateLimiter, asyncHandler(getFacilityHandler));
 
 // Get live capacity counters for a facility
 facilitiesRouter.get('/facilities/:id/capacity', asyncHandler(getFacilityCapacityHandler));
@@ -84,11 +88,13 @@ facilitiesRouter.patch(
   asyncHandler(updateFacilityHandler),
 );
 
-// Update status: admin approval/rejection/suspension, or manager's operational toggle
+// Update status: admin approval/rejection/suspension, or manager's operational toggle.
+// The service itself picks CAN_SUSPEND_ACCOUNTS vs CAN_APPROVE_OPERATORS per status
+// value - this just admits the roles that could plausibly hold either.
 facilitiesRouter.patch(
   '/facilities/:id/status',
   requireAuth,
-  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.ONFIELD_ATTENDANT),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.ONFIELD_ATTENDANT, Role.OPS_ADMIN, Role.ONBOARDING_OFFICER, Role.SUPPORT_AGENT),
   idempotent(),
   validateBody(updateFacilityStatusSchema),
   asyncHandler(updateFacilityStatusHandler),
@@ -140,16 +146,17 @@ facilitiesRouter.get(
   asyncHandler(getFacilityPricingHandler),
 );
 
-// Set the facility's pricing table - SUPER_ADMIN + CAN_CHANGE_PRICES only (CLAUDE.md
-// Rule #4: this *is* the admin-approval action, not a manager self-service control -
-// COMPANY_ADMIN has CAN_EDIT_FACILITY but never CAN_CHANGE_PRICES by default, see
-// lib/permissions.ts). A true partial patch, not full-replace (see
+// Set the facility's pricing table - CAN_CHANGE_PRICES only (CLAUDE.md Rule #4: this *is*
+// the admin-approval action, not a manager self-service control - COMPANY_ADMIN has
+// CAN_EDIT_FACILITY but never CAN_CHANGE_PRICES by default, see lib/permissions.ts).
+// Phase 13: FINANCE_ADMIN gets CAN_CHANGE_PRICES by default, since pricing approval is
+// squarely their job. A true partial patch, not full-replace (see
 // pricing.service.ts::upsertFacilityPricing) - only hourlyRate/overstayChargePerHour are
 // required on every call.
 facilitiesRouter.patch(
   '/facilities/:id/pricing',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   requirePermission(Permission.CAN_CHANGE_PRICES),
   idempotent(),
   validateBody(upsertFacilityPricingSchema),
@@ -161,6 +168,7 @@ facilitiesRouter.patch(
 // preview cost before committing to a reservation.
 facilitiesRouter.get(
   '/facilities/:id/price-quote',
+  publicRateLimiter,
   validateQuery(priceQuoteQuerySchema),
   asyncHandler(getFacilityPriceQuoteHandler),
 );
@@ -188,11 +196,11 @@ facilitiesRouter.get(
   asyncHandler(listFacilityPriceChangeRequestsHandler),
 );
 
-// SUPER_ADMIN's cross-facility pending-approval queue.
+// Cross-facility pending-approval queue.
 facilitiesRouter.get(
   '/admin/pricing-requests',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   validateQuery(listPriceChangeRequestsQuerySchema),
   asyncHandler(listPriceChangeRequestsQueueHandler),
 );
@@ -204,7 +212,7 @@ facilitiesRouter.get(
 facilitiesRouter.patch(
   '/admin/pricing-requests/:id/status',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   requirePermission(Permission.CAN_CHANGE_PRICES),
   idempotent(),
   validateBody(reviewPriceChangeRequestSchema),

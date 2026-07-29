@@ -60,18 +60,21 @@ usersRouter.post(
   asyncHandler(revokeAttendantSessionsHandler),
 );
 
-// Admin-scoped: manage all users.
+// Admin-scoped: manage all users. Listing has no permission concept (it's a lookup, not
+// a mutation) - widened to every role that plausibly needs to find an account for their
+// own job (support investigating a ticket, finance tracing a payment, onboarding
+// checking an operator's account).
 usersRouter.get(
   '/admin/users',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.FINANCE_ADMIN, Role.SUPPORT_AGENT, Role.ONBOARDING_OFFICER),
   validateQuery(listAllUsersQuerySchema),
   asyncHandler(listAllUsersHandler),
 );
 usersRouter.patch(
   '/admin/users/:id/deactivate',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   requirePermission(Permission.CAN_SUSPEND_ACCOUNTS),
   asyncHandler(deactivateUserHandler),
 );
@@ -79,11 +82,17 @@ usersRouter.patch(
 usersRouter.post(
   '/admin/users/:id/revoke-sessions',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN),
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
   requirePermission(Permission.CAN_SUSPEND_ACCOUNTS),
   idempotent(),
   asyncHandler(revokeUserSessionsHandler),
 );
+// Role and permission grants stay SUPER_ADMIN-only, deliberately not widened alongside
+// everything else above - handing any other Admin Dashboard role the ability to assign
+// roles or grant permissions (including to themselves) would be a privilege-escalation
+// path, not a job-function widening. This is the one place CLAUDE.md's "independently
+// toggleable, not bundled into a role" permission model still needs a single trusted
+// gatekeeper.
 usersRouter.patch(
   '/admin/users/:id/role',
   requireAuth,

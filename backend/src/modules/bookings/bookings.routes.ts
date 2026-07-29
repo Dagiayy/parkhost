@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { idempotent } from '../../middleware/idempotency';
+import { bookingCreateRateLimiter } from '../../middleware/rateLimit';
 import {
   createBookingHandler,
   createBookingOnBehalfHandler,
@@ -20,8 +21,12 @@ export const bookingsRouter = Router();
 
 const STAFF_ROLES = [Role.ONFIELD_ATTENDANT, Role.COMPANY_ADMIN, Role.SUPER_ADMIN];
 
-// Driver routes
-bookingsRouter.post('/driver/bookings', requireAuth, requireRole(Role.DRIVER), idempotent(), createBookingHandler);
+// Driver routes. bookingCreateRateLimiter (Phase 13): each PENDING_PAYMENT booking locks
+// a reservable-capacity unit for the full 15-minute hold window (Rule #1), so a burst of
+// creates well under the generic 120/min global limit could still lock up a small
+// facility's entire pool - this caps one account's concurrent-hold creation rate
+// specifically, not just request volume.
+bookingsRouter.post('/driver/bookings', requireAuth, requireRole(Role.DRIVER), bookingCreateRateLimiter, idempotent(), createBookingHandler);
 
 bookingsRouter.get('/driver/bookings', requireAuth, requireRole(Role.DRIVER), listDriverBookingsHandler);
 
@@ -75,12 +80,18 @@ bookingsRouter.get(
   listFacilityBookingsHandler,
 );
 
-// Super Admin platform routes. Deliberately SUPER_ADMIN-only, not the other five
-// Admin Dashboard roles (OPS_ADMIN/FINANCE_ADMIN/SUPPORT_AGENT/ONBOARDING_OFFICER/
-// REPORTING_ONLY) - CLAUDE.md §5: those roles are stubbed with zero permissions and
-// "nothing gates on them until Phase 13," so granting any of them real booking
-// visibility/authority here would be the first place that gets violated.
-bookingsRouter.get('/admin/bookings', requireAuth, requireRole(Role.SUPER_ADMIN), listAdminBookingsHandler);
+// Super Admin platform routes. Phase 13: widened to OPS_ADMIN/SUPPORT_AGENT - both
+// investigate individual bookings as part of their actual job (ops incidents, support
+// tickets); FINANCE_ADMIN/ONBOARDING_OFFICER/REPORTING_ONLY have no booking-lookup need
+// tied to their role and stay out. listAdminBookings has no company-scope concept at all
+// (platform-wide by design, like every other /admin/* listing), so this is a pure
+// role-admission decision, nothing to fix service-side.
+bookingsRouter.get(
+  '/admin/bookings',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  listAdminBookingsHandler,
+);
 
 // Admin/Manager override: "create booking on behalf of a customer" - manager scoped to
 // their own company's facilities (enforced in createBookingOnBehalf via assertCompanyScope),

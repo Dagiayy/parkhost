@@ -5,6 +5,7 @@ import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { setLogContext } from '../../lib/logContext';
 import { hasPermission } from '../../middleware/permission';
+import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
 
 export interface UpdateCompanyDetailsDto {
   name?: string;
@@ -41,7 +42,10 @@ export async function assertCompanyActive(companyId: string): Promise<void> {
 // constraint (a SUPER_ADMIN must never have a companyId).
 
 export async function listCompaniesForUser(userId: string, role: Role, statusFilter?: CompanyStatus) {
-  if (role === Role.SUPER_ADMIN) {
+  // Every Admin Dashboard role sees every company, not just SUPER_ADMIN - an
+  // ONBOARDING_OFFICER who can't see PENDING companies could never actually approve one
+  // (the whole point of widening them onto this endpoint in Phase 13).
+  if ((ADMIN_DASHBOARD_ROLES as readonly Role[]).includes(role)) {
     return prisma.company.findMany({
       where: statusFilter ? { status: statusFilter } : undefined,
       include: {
@@ -82,7 +86,8 @@ async function getCompanyOrThrow(id: string) {
 export async function getCompanyById(companyId: string, userId: string, role: Role) {
   const company = await getCompanyOrThrow(companyId);
 
-  if (role !== Role.SUPER_ADMIN && company.ownerId !== userId && !company.members.some((m) => m.id === userId)) {
+  const isAdminDashboardRole = (ADMIN_DASHBOARD_ROLES as readonly Role[]).includes(role);
+  if (!isAdminDashboardRole && company.ownerId !== userId && !company.members.some((m) => m.id === userId)) {
     throw new AppError('Unauthorized to view this company', 403);
   }
 

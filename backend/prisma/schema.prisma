@@ -108,6 +108,13 @@ model User {
   role                  Role
   companyId             String?
   isActive              Boolean   @default(true)
+  // Phase 13: failed-login monitoring, independent of authRateLimiter's IP-keyed
+  // throttling (middleware/rateLimit.ts) - an attacker distributed across many IPs
+  // targeting one account bypasses an IP limiter entirely, but not this. Reset to 0/null
+  // on any successful login; lockedUntil blocks login attempts outright (even a correct
+  // password) until it passes.
+  failedLoginCount      Int       @default(0)
+  lockedUntil           DateTime? @db.Timestamptz(3)
   emailVerifiedAt       DateTime? @db.Timestamptz(3)
   phoneVerifiedAt       DateTime? @db.Timestamptz(3)
   // Driver profile fields (CLAUDE.md §7 localization + Phase 3) - not role-restricted at
