@@ -1,17 +1,91 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { 
-  ScanLine, QrCode, CreditCard, Search, Car, User, MapPin, 
-  Clock, ShieldAlert, CheckCircle2, Camera, CameraIcon, FileText
+  ScanLine, QrCode, Search, Car, CheckCircle2, FileText, RefreshCw, AlertCircle
 } from 'lucide-react';
+import { listMyFacilities, Facility } from '@/lib/facilities';
+import {
+  checkInByCode,
+  checkInByPlate,
+  checkInByQr,
+  registerWalkIn,
+  ParkingSession,
+} from '@/lib/sessions';
 
 export default function VehicleEntryPage() {
-  const [activeTab, setActiveTab] = useState<'scan' | 'walk-in' | 'manual'>('scan');
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [facilityId, setFacilityId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'manual' | 'walk-in' | 'scan'>('manual');
 
-  // Mocks for condition capture
-  const [hasDamage, setHasDamage] = useState(false);
-  const [photoCaptured, setPhotoCaptured] = useState(false);
+  // Input states
+  const [code, setCode] = useState('');
+  const [plate, setPlate] = useState('');
+  const [walkinPlate, setWalkinPlate] = useState('');
+  const [walkinVehicle, setWalkinVehicle] = useState('SEDAN');
+
+  const [loading, setLoading] = useState(false);
+  const [lastSession, setLastSession] = useState<ParkingSession | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await listMyFacilities();
+        setFacilities(res.facilities);
+        if (res.facilities.length > 0) {
+          setFacilityId(res.facilities[0].id);
+        }
+      } catch (err) {
+        console.error('Failed loading facilities', err);
+      }
+    })();
+  }, []);
+
+  const handleCodeCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await checkInByCode(code.trim(), facilityId);
+      setLastSession(res.session);
+      setCode('');
+    } catch (err: any) {
+      setError(err.message ?? 'Check-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePlateCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await checkInByPlate(plate.trim(), facilityId);
+      setLastSession(res.session);
+      setPlate('');
+    } catch (err: any) {
+      setError(err.message ?? 'Plate check-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleWalkInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await registerWalkIn(facilityId, walkinPlate.trim(), walkinVehicle);
+      setLastSession(res.session);
+      setWalkinPlate('');
+    } catch (err: any) {
+      setError(err.message ?? 'Walk-in registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
@@ -20,228 +94,189 @@ export default function VehicleEntryPage() {
           <ScanLine className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl">
-          <h1 className="text-3xl font-bold mb-2">Vehicle Entry</h1>
+          <h1 className="text-3xl font-bold mb-2">Gate Check-In & Entry</h1>
           <p className="text-emerald-100/80 text-lg leading-relaxed">
-            Process arrivals, scan booking QR codes, and register walk-in customers.
+            Process reservation check-ins (by 6-digit code or plate) and register walk-in arrivals (Rule #10 single session).
           </p>
         </div>
       </div>
 
+      {/* Facility Selector */}
+      {facilities.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+          <label className="text-sm font-bold text-slate-700">Gate Facility:</label>
+          <select
+            value={facilityId}
+            onChange={(e) => setFacilityId(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            {facilities.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.city})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl flex items-center gap-2">
+          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Main Interface */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
             <div className="flex border-b border-slate-100 bg-slate-50">
               <button 
-                onClick={() => setActiveTab('scan')}
-                className={`flex-1 py-4 font-bold text-sm tracking-wide transition-all ${
-                  activeTab === 'scan' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                Scan QR Code
-              </button>
-              <button 
                 onClick={() => setActiveTab('manual')}
                 className={`flex-1 py-4 font-bold text-sm tracking-wide transition-all ${
-                  activeTab === 'manual' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500 hover:text-slate-700'
+                  activeTab === 'manual' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500'
                 }`}
               >
-                Manual Entry
+                Code / Plate Search
               </button>
               <button 
                 onClick={() => setActiveTab('walk-in')}
                 className={`flex-1 py-4 font-bold text-sm tracking-wide transition-all ${
-                  activeTab === 'walk-in' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500 hover:text-slate-700'
+                  activeTab === 'walk-in' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500'
                 }`}
               >
-                Walk-in Registration
+                Walk-In Entry
               </button>
             </div>
 
             <div className="p-8">
-              {activeTab === 'scan' && (
-                <div className="flex flex-col items-center justify-center py-12">
-                  <div className="relative w-64 h-64 border-4 border-dashed border-emerald-200 rounded-3xl flex items-center justify-center bg-emerald-50/50 mb-6 group cursor-pointer hover:border-emerald-400 hover:bg-emerald-50 transition-all">
-                    <QrCode className="w-24 h-24 text-emerald-300 group-hover:text-emerald-500 transition-colors" />
-                    <div className="absolute inset-0 border-4 border-emerald-500 rounded-3xl opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"></div>
-                  </div>
-                  <h3 className="text-xl font-bold text-slate-800 mb-2">Scan Customer Ticket</h3>
-                  <p className="text-slate-500 text-center max-w-sm mb-6">Point the camera at the QR code on the driver's mobile app or printed ticket.</p>
-                  <button className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center">
-                    <Camera className="w-5 h-5 mr-2" />
-                    Activate Camera
-                  </button>
-                </div>
-              )}
-
               {activeTab === 'manual' && (
-                <div className="max-w-md mx-auto py-8 space-y-6">
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-2">Enter Booking Code</label>
-                    <div className="relative">
-                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                <div className="max-w-md mx-auto py-4 space-y-6">
+                  {/* Code Check-In */}
+                  <form onSubmit={handleCodeCheckIn} className="space-y-3">
+                    <label className="block text-sm font-bold text-slate-700">Check-In by 6-Digit Code</label>
+                    <div className="relative flex gap-2">
                       <input 
+                        required
                         type="text" 
-                        placeholder="e.g. BK-90210" 
-                        className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
+                        placeholder="e.g. 849201" 
+                        value={code}
+                        onChange={(e) => setCode(e.target.value)}
+                        className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
                       />
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md disabled:opacity-50"
+                      >
+                        {loading ? 'Processing...' : 'Check In'}
+                      </button>
                     </div>
-                  </div>
+                  </form>
+
                   <div className="flex items-center">
                     <div className="flex-1 h-px bg-slate-200"></div>
-                    <span className="px-4 text-sm font-bold text-slate-400 uppercase">OR</span>
+                    <span className="px-4 text-xs font-bold text-slate-400 uppercase">OR</span>
                     <div className="flex-1 h-px bg-slate-200"></div>
                   </div>
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-2">Search by License Plate</label>
-                    <div className="relative">
-                      <Car className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+
+                  {/* Plate Check-In */}
+                  <form onSubmit={handlePlateCheckIn} className="space-y-3">
+                    <label className="block text-sm font-bold text-slate-700">Check-In by License Plate</label>
+                    <div className="relative flex gap-2">
                       <input 
+                        required
                         type="text" 
                         placeholder="e.g. AA-12345" 
-                        className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
+                        value={plate}
+                        onChange={(e) => setPlate(e.target.value)}
+                        className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
                       />
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-md disabled:opacity-50"
+                      >
+                        {loading ? 'Processing...' : 'Search Plate'}
+                      </button>
                     </div>
-                  </div>
-                  <button className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-md transition-colors">
-                    Search Booking
-                  </button>
+                  </form>
                 </div>
               )}
 
               {activeTab === 'walk-in' && (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">License Plate (Required)</label>
-                      <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-emerald-500 outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Vehicle Type</label>
-                      <select className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <option>Standard Car</option>
-                        <option>SUV / Truck</option>
-                        <option>Motorcycle</option>
-                        <option>EV (Needs Charging)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Expected Duration</label>
-                      <select className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <option>1 Hour</option>
-                        <option>2 Hours</option>
-                        <option>3 Hours</option>
-                        <option>Full Day</option>
-                        <option>Open Ended</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Payment Method</label>
-                      <select className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
-                        <option>Pay on Exit (Cash/Card)</option>
-                        <option>Prepaid Cash</option>
-                        <option>Prepaid Card</option>
-                        <option>Mobile Money</option>
-                      </select>
-                    </div>
-                  </div>
-
+                <form onSubmit={handleWalkInSubmit} className="space-y-6 max-w-md mx-auto py-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Driver Phone (Optional - For Digital Ticket & App Invite)</label>
-                    <div className="flex gap-3">
-                      <input type="tel" className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="+1 ..." />
-                      <button className="px-4 py-2 bg-emerald-50 text-emerald-700 font-bold rounded-xl border border-emerald-200 hover:bg-emerald-100 transition-colors whitespace-nowrap">
-                        Send App Invite
-                      </button>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-2">Entering a phone number allows the customer to track their session and easily convert to a registered app user.</p>
+                    <label className="block text-sm font-bold text-slate-700 mb-2">License Plate Number</label>
+                    <input
+                      required
+                      type="text"
+                      placeholder="e.g. ET-98765"
+                      value={walkinPlate}
+                      onChange={(e) => setWalkinPlate(e.target.value)}
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-2">Vehicle Type</label>
+                    <select
+                      value={walkinVehicle}
+                      onChange={(e) => setWalkinVehicle(e.target.value)}
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                    >
+                      <option value="SEDAN">Sedan</option>
+                      <option value="SUV">SUV / Crossover</option>
+                      <option value="SMALL_CAR">Compact Car</option>
+                      <option value="MOTORCYCLE">Motorcycle</option>
+                      <option value="MINIBUS">Minibus</option>
+                    </select>
                   </div>
 
-                  <div className="pt-4 flex justify-end">
-                    <button className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center">
-                      <FileText className="w-5 h-5 mr-2" />
-                      Generate Ticket & Open Session
-                    </button>
-                  </div>
-                </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center justify-center text-base disabled:opacity-50"
+                  >
+                    <FileText className="w-5 h-5 mr-2" />
+                    {loading ? 'Registering...' : 'Register Walk-In & Start Session'}
+                  </button>
+                </form>
               )}
             </div>
           </div>
         </div>
 
-        {/* Sidebar: Vehicle Condition & Receipt */}
+        {/* Sidebar: Last Checked-In Session */}
         <div className="space-y-6">
-          
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <h3 className="font-bold text-slate-900 mb-4 flex items-center">
-              <ShieldAlert className="w-5 h-5 mr-2 text-amber-500" />
-              Condition Check
-            </h3>
-            
-            <div className="space-y-4">
-              <label className="flex items-start space-x-3 cursor-pointer group">
-                <div className="mt-0.5">
-                  <input type="checkbox" checked={hasDamage} onChange={(e) => setHasDamage(e.target.checked)} className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500" />
-                </div>
-                <div>
-                  <span className="block text-sm font-medium text-slate-700 group-hover:text-slate-900">Record Pre-existing Damage</span>
-                  <span className="block text-xs text-slate-500">Check this if the vehicle arrives with visible scratches or dents.</span>
-                </div>
-              </label>
-
-              {hasDamage && (
-                <textarea rows={2} placeholder="Describe damage (e.g. Dent on rear bumper)" className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-amber-500" />
-              )}
-
-              <button 
-                onClick={() => setPhotoCaptured(!photoCaptured)}
-                className={`w-full py-2.5 rounded-xl border-2 border-dashed flex items-center justify-center transition-all ${
-                  photoCaptured ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-slate-50 border-slate-300 text-slate-600 hover:bg-slate-100 hover:border-slate-400'
-                }`}
-              >
-                {photoCaptured ? (
-                  <><CheckCircle2 className="w-5 h-5 mr-2" /> Photo Attached</>
-                ) : (
-                  <><CameraIcon className="w-5 h-5 mr-2" /> Take Vehicle Photo</>
-                )}
-              </button>
-            </div>
-          </div>
-
           <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl shadow-sm p-6 text-white relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-              <QrCode className="w-32 h-32" />
-            </div>
-            <h3 className="font-bold text-lg mb-6 relative z-10">Last Scanned Entry</h3>
+            <h3 className="font-bold text-lg mb-6 relative z-10">Last Active Gate Entry</h3>
             
-            <div className="space-y-4 relative z-10">
-              <div className="flex justify-between items-center pb-3 border-b border-slate-700">
-                <span className="text-slate-400 text-sm">Status</span>
-                <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider">Session Active</span>
+            {lastSession ? (
+              <div className="space-y-4 relative z-10 text-sm">
+                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+                  <span className="text-slate-400">Status</span>
+                  <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-bold uppercase">
+                    {lastSession.status}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+                  <span className="text-slate-400">Plate</span>
+                  <span className="font-mono font-bold text-lg">{lastSession.plateNumber}</span>
+                </div>
+                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+                  <span className="text-slate-400">Entry Type</span>
+                  <span className="font-medium text-slate-200">{lastSession.entryType}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-400">Time In</span>
+                  <span className="font-medium text-slate-200">
+                    {new Date(lastSession.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between items-center pb-3 border-b border-slate-700">
-                <span className="text-slate-400 text-sm">Plate</span>
-                <span className="font-mono font-bold text-lg">AA-12345</span>
-              </div>
-              <div className="flex justify-between items-center pb-3 border-b border-slate-700">
-                <span className="text-slate-400 text-sm">Time In</span>
-                <span className="font-medium text-slate-200">14:05 PM</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-400 text-sm">Booking ID</span>
-                <span className="font-medium text-slate-200">BK-90210</span>
-              </div>
-            </div>
-            
-            <button className="w-full mt-6 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl font-medium transition-colors backdrop-blur-sm">
-              Print Digital Receipt
-            </button>
+            ) : (
+              <p className="text-slate-400 text-sm py-8 text-center">No recent entry processed yet.</p>
+            )}
           </div>
-          
         </div>
       </div>
     </div>
