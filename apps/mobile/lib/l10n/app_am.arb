@@ -45,5 +45,11 @@
   "modify": "አስተካክል",
   "cancel": "ሰርዝ",
   "leaveReview": "ግምገማ ይተዉ",
-  "reportIssue": "ችግር ሪፖርት ያድርጉ"
+  "reportIssue": "ችግር ሪፖርት ያድርጉ",
+  "activeSessions": "ንቁ ክፍለ ጊዜዎች",
+  "thisDevice": "ይህ መሣሪያ",
+  "lastLogin": "የመጨረሻ መግቢያ",
+  "signOutDevice": "ይህን መሣሪያ አውጣ",
+  "noActiveSessions": "ምንም ንቁ ክፍለ ጊዜዎች የሉም።",
+  "failedToLoadSessions": "ክፍለ ጊዜዎችን መጫን አልተሳካም"
 }

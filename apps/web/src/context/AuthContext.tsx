@@ -4,7 +4,16 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import { apiFetch } from '@/lib/api';
 import { setAccessToken } from '@/lib/authToken';
 
-export type Role = 'SUPER_ADMIN' | 'COMPANY_ADMIN' | 'ONFIELD_ATTENDANT' | 'DRIVER';
+export type Role =
+  | 'SUPER_ADMIN'
+  | 'OPS_ADMIN'
+  | 'FINANCE_ADMIN'
+  | 'SUPPORT_AGENT'
+  | 'ONBOARDING_OFFICER'
+  | 'REPORTING_ONLY'
+  | 'COMPANY_ADMIN'
+  | 'ONFIELD_ATTENDANT'
+  | 'DRIVER';
 
 export interface AuthUser {
   id: string;
@@ -12,6 +21,7 @@ export interface AuthUser {
   email: string;
   role: Role;
   companyId?: string | null;
+  permissions?: string[];
 }
 
 export type SignupInput =

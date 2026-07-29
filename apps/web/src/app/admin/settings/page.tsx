@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { ActiveSessionsPanel } from '@/components/ActiveSessionsPanel';
+import { useAuth } from '@/context/AuthContext';
 
 interface AuditLog {
   id: string;
@@ -32,6 +33,10 @@ interface AuditLogsResponse {
 const AUDIT_PAGE_SIZE = 25;
 
 export default function SystemSettings() {
+  const { user } = useAuth();
+  // GET /admin/audit-logs is SUPER_ADMIN/OPS_ADMIN only on the backend (Phase 13) - hide
+  // the tab for the other four Admin Dashboard roles rather than showing one that 403s.
+  const canViewAuditLogs = user?.role === 'SUPER_ADMIN' || user?.role === 'OPS_ADMIN';
   const [activeTab, setActiveTab] = useState('platform');
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditTotal, setAuditTotal] = useState(0);
@@ -84,7 +89,9 @@ export default function SystemSettings() {
       <div className="flex space-x-1 bg-slate-100/50 p-1 rounded-xl w-fit border border-slate-200 mb-6">
         <TabButton active={activeTab === 'platform'} onClick={() => setActiveTab('platform')} icon={Settings} label="Platform Rules" />
         <TabButton active={activeTab === 'security'} onClick={() => setActiveTab('security')} icon={Shield} label="Security & Auth" />
-        <TabButton active={activeTab === 'audit'} onClick={() => setActiveTab('audit')} icon={Activity} label="Audit Logs" />
+        {canViewAuditLogs && (
+          <TabButton active={activeTab === 'audit'} onClick={() => setActiveTab('audit')} icon={Activity} label="Audit Logs" />
+        )}
         <TabButton active={activeTab === 'data'} onClick={() => setActiveTab('data')} icon={Database} label="Backups & Data" />
       </div>
 

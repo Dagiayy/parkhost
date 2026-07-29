@@ -56,7 +56,12 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     { name: 'Support', href: '/admin/disputes', icon: AlertOctagon },
     { name: 'Notifications', href: '/admin/notifications', icon: Bell },
     { name: 'Analytics', href: '/admin/analytics', icon: PieChart },
-    { name: 'Roles', href: '/admin/roles', icon: Shield },
+    // Role/permission granting stays SUPER_ADMIN-only (matches the backend - see
+    // users.routes.ts, never widened for Ops/Finance/Support/Onboarding/Reporting for
+    // exactly the privilege-escalation reason admin/roles/page.tsx's own RoleGuard
+    // enforces) - hide the nav item for everyone else rather than showing a link that
+    // immediately guard-redirects them back out.
+    ...(user?.role === 'SUPER_ADMIN' ? [{ name: 'Roles', href: '/admin/roles', icon: Shield }] : []),
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ];
 
@@ -208,7 +213,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <RoleGuard allow={['SUPER_ADMIN']}>
+    <RoleGuard allow={['SUPER_ADMIN', 'OPS_ADMIN', 'FINANCE_ADMIN', 'SUPPORT_AGENT', 'ONBOARDING_OFFICER', 'REPORTING_ONLY']}>
       <AdminLayoutInner>{children}</AdminLayoutInner>
     </RoleGuard>
   );

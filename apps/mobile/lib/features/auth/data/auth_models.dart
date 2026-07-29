@@ -5,6 +5,7 @@ class AuthUser {
   final String role;
   final String? companyId;
   final String? phone;
+  final List<String> permissions;
 
   AuthUser({
     required this.id,
@@ -13,6 +14,7 @@ class AuthUser {
     required this.role,
     this.companyId,
     this.phone,
+    this.permissions = const [],
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
@@ -22,6 +24,9 @@ class AuthUser {
         role: json['role'] as String,
         companyId: json['companyId'] as String?,
         phone: json['phone'] as String?,
+        // Absent on any cached/stale session shape predating this field - default to
+        // empty rather than fail parsing.
+        permissions: (json['permissions'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
       );
 }
 

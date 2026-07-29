@@ -369,5 +369,12 @@
   "customerDispute": "Customer Dispute",
   "suspiciousActivity": "Suspicious Activity",
   "barrierHardwareFailure": "Barrier Hardware Failure",
-  "notificationsGateAlerts": "Notifications & Gate Alerts"
+  "notificationsGateAlerts": "Notifications & Gate Alerts",
+  "accountSecurity": "Account & Security",
+  "activeSessions": "Active Sessions",
+  "thisDevice": "This device",
+  "lastLogin": "Last login",
+  "signOutDevice": "Sign out this device",
+  "noActiveSessions": "No active sessions.",
+  "failedToLoadSessions": "Failed to load sessions"
 }

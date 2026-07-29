@@ -6,6 +6,15 @@ import { useAuth, type Role } from '@/context/AuthContext';
 
 const PORTAL_FOR: Record<Role, string> = {
   SUPER_ADMIN: '/admin',
+  // The five Admin Dashboard roles (Phase 13 backend) - same portal as SUPER_ADMIN,
+  // narrower per-page access enforced by nested RoleGuards/UI gating within /admin
+  // itself (see admin/roles/page.tsx, admin/layout.tsx's sidebar, admin/settings'
+  // Audit Logs tab), not by routing them anywhere else.
+  OPS_ADMIN: '/admin',
+  FINANCE_ADMIN: '/admin',
+  SUPPORT_AGENT: '/admin',
+  ONBOARDING_OFFICER: '/admin',
+  REPORTING_ONLY: '/admin',
   COMPANY_ADMIN: '/provider',
   ONFIELD_ATTENDANT: '/login', // Attendants use the mobile app, no web portal
   DRIVER: '/login',

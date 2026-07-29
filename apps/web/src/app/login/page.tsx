@@ -6,10 +6,19 @@ import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { useAuth, type AuthUser } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 
+const ADMIN_PORTAL_ROLES: AuthUser['role'][] = [
+  'SUPER_ADMIN',
+  'OPS_ADMIN',
+  'FINANCE_ADMIN',
+  'SUPPORT_AGENT',
+  'ONBOARDING_OFFICER',
+  'REPORTING_ONLY',
+];
+
 function portalPathFor(role: AuthUser['role']): string | null {
-  if (role === 'SUPER_ADMIN') return '/admin';
+  if (ADMIN_PORTAL_ROLES.includes(role)) return '/admin';
   if (role === 'COMPANY_ADMIN') return '/provider';
-  return null; // DRIVER has no web portal - driver access is via the mobile app
+  return null; // DRIVER/ONFIELD_ATTENDANT have no web portal - access is via the mobile apps
 }
 
 function LoginForm() {

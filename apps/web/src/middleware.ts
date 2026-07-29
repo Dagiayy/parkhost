@@ -6,16 +6,27 @@ import { NextRequest, NextResponse } from 'next/server';
 // the backend against the real (httpOnly) session, regardless of what this does.
 const ROLE_HINT_COOKIE = 'ps_role_hint';
 
-const roleForPrefix = (pathname: string): 'SUPER_ADMIN' | 'COMPANY_ADMIN' | null => {
-  if (pathname.startsWith('/admin')) return 'SUPER_ADMIN';
-  if (pathname.startsWith('/provider')) return 'COMPANY_ADMIN';
+// Every Admin Dashboard role (SUPER_ADMIN + the five Phase 13 roles) shares the /admin
+// prefix - narrower per-page access is enforced inside /admin itself (nested RoleGuards,
+// UI gating), not by this coarse edge check.
+const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OPS_ADMIN', 'FINANCE_ADMIN', 'SUPPORT_AGENT', 'ONBOARDING_OFFICER', 'REPORTING_ONLY']);
+
+const rolesForPrefix = (pathname: string): Set<string> | null => {
+  if (pathname.startsWith('/admin')) return ADMIN_ROLES;
+  if (pathname.startsWith('/provider')) return new Set(['COMPANY_ADMIN']);
   return null;
 };
 
+function fallbackPortalFor(roleHint: string | undefined): string {
+  if (roleHint && ADMIN_ROLES.has(roleHint)) return '/admin';
+  if (roleHint === 'COMPANY_ADMIN') return '/provider';
+  return '/login';
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const requiredRole = roleForPrefix(pathname);
-  if (!requiredRole) return NextResponse.next();
+  const requiredRoles = rolesForPrefix(pathname);
+  if (!requiredRoles) return NextResponse.next();
 
   const roleHint = req.cookies.get(ROLE_HINT_COOKIE)?.value;
 
@@ -25,10 +36,9 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (roleHint !== requiredRole) {
-    // Signed in, just not as the role this section needs - send them to their own portal.
-    const fallback = roleHint === 'SUPER_ADMIN' ? '/admin' : roleHint === 'COMPANY_ADMIN' ? '/provider' : '/login';
-    return NextResponse.redirect(new URL(fallback, req.url));
+  if (!requiredRoles.has(roleHint)) {
+    // Signed in, just not as a role this section needs - send them to their own portal.
+    return NextResponse.redirect(new URL(fallbackPortalFor(roleHint), req.url));
   }
 
   return NextResponse.next();

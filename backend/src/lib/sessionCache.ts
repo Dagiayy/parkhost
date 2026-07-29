@@ -16,6 +16,7 @@ export interface CachedSession {
   role: string;
   companyId: string | null;
   createdAt: string;
+  permissions: string[];
 }
 
 function hashToken(token: string): string {

@@ -5,6 +5,7 @@ import { CompanyStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
 import { setDefaultPermissions } from '../../lib/permissions';
+import { getUserPermissions } from '../../middleware/permission';
 import { env } from '../../config/env';
 import { NotificationService } from '../notifications/notifications.service';
 import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
@@ -128,10 +129,12 @@ export async function login(email: string, password: string, req: Request) {
     req,
   });
 
+  const permissions = Array.from(await getUserPermissions(user.id));
+
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId },
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId, permissions },
   };
 }
 
@@ -220,6 +223,10 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
     req,
   });
 
+  // Refetched on every refresh (not just login) - a permission grant made mid-session
+  // reaches the client within one refresh cycle (~15 min), not just at next full login.
+  const permissions = Array.from(await getUserPermissions(existing.userId));
+
   return {
     accessToken,
     refreshToken: newRefreshToken,
@@ -229,6 +236,7 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
       email: existing.user.email,
       role: existing.user.role,
       companyId: existing.user.companyId,
+      permissions,
     },
   };
 }
@@ -287,10 +295,12 @@ async function issueSession(
     },
   });
 
+  const permissions = Array.from(await getUserPermissions(user.id));
+
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId },
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId, permissions },
   };
 }
 

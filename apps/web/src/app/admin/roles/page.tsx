@@ -6,6 +6,7 @@ import {
   Loader2, X
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
+import { RoleGuard } from '@/components/RoleGuard';
 
 const ADMIN_DASHBOARD_ROLES = [
   'SUPER_ADMIN',
@@ -48,7 +49,19 @@ interface StaffUser {
   role: string;
 }
 
+// Role/permission granting stays SUPER_ADMIN-only even though /admin itself now admits
+// all six Admin Dashboard roles (Phase 13) - matches the backend's deliberate design
+// (users.routes.ts never widens PATCH .../role or .../permissions, to avoid a
+// privilege-escalation path). Nested inside the layout's own broader RoleGuard.
 export default function RolesManagement() {
+  return (
+    <RoleGuard allow={['SUPER_ADMIN']}>
+      <RolesManagementInner />
+    </RoleGuard>
+  );
+}
+
+function RolesManagementInner() {
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [loadingStaff, setLoadingStaff] = useState(true);
   const [error, setError] = useState<string | null>(null);

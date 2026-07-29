@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/vehicles/presentation/vehicles_screen.dart';
+import 'package:park_spot/features/security/presentation/active_sessions_screen.dart';
 import 'package:park_spot/core/theme/theme_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -53,6 +54,9 @@ class ProfileScreen extends ConsumerWidget {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const VehiclesScreen()));
             }),
             _buildSettingsTile(context, LucideIcons.phoneCall, AppLocalizations.of(context)!.emergencyContact, subtitle: AppLocalizations.of(context)!.notSet),
+            _buildSettingsTile(context, LucideIcons.shieldCheck, AppLocalizations.of(context)!.activeSessions, onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen()));
+            }),
           ]),
           const SizedBox(height: 24),
           _buildSettingsSection(AppLocalizations.of(context)!.preferences, [

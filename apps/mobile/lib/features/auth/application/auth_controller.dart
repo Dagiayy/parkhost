@@ -28,6 +28,30 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// On-demand version of the same refresh path _tryAutoLogin takes at startup -
+  /// ApiClient calls this after a 401 to silently exchange the stored refresh token for
+  /// a fresh access token and retry, instead of bouncing the user to the login screen
+  /// for a mid-session token expiry. Returns whether the refresh succeeded; on failure
+  /// it signs the user out (the refresh token itself is gone/invalid), same as
+  /// _tryAutoLogin's failure path.
+  Future<bool> refreshAccessToken() async {
+    final refreshToken = await _storage.readRefreshToken();
+    if (refreshToken == null) {
+      state = const AuthState.unauthenticated();
+      return false;
+    }
+    try {
+      final session = await _api.refresh(refreshToken);
+      await _storage.saveRefreshToken(session.refreshToken);
+      state = AuthState.authenticated(session.user, session.accessToken);
+      return true;
+    } catch (_) {
+      await _storage.clear();
+      state = const AuthState.unauthenticated();
+      return false;
+    }
+  }
+
   Future<void> login(String email, String password) async {
     state = const AuthState.loading();
     try {

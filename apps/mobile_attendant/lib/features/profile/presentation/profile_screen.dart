@@ -10,6 +10,7 @@ import 'package:park_spot_attendant/core/widgets/attendant_button.dart';
 import 'package:park_spot_attendant/core/widgets/status_badge.dart';
 import 'package:park_spot_attendant/features/auth/application/auth_controller.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
+import 'package:park_spot_attendant/features/security/presentation/active_sessions_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -197,6 +198,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ],
                 ),
+              ),
+            ),
+            SizedBox(height: 32),
+
+            // Account & Security
+            Text(AppLocalizations.of(context)!.accountSecurity, style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 16),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: Icon(LucideIcons.shieldCheck, color: Theme.of(context).primaryColor),
+                title: Text(AppLocalizations.of(context)!.activeSessions, style: Theme.of(context).textTheme.titleSmall),
+                trailing: Icon(LucideIcons.chevronRight, size: 20),
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen()));
+                },
               ),
             ),
             SizedBox(height: 32),

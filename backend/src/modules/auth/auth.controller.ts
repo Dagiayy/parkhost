@@ -3,6 +3,7 @@ import * as authService from './auth.service';
 import { listMyDeviceSessions, revokeMyDeviceSession } from './deviceSession.service';
 import { verifyShiftPin } from './pin.service';
 import { requestPhoneOtp, verifyPhoneOtp } from './otp.service';
+import { getUserPermissions } from '../../middleware/permission';
 import {
   clearRefreshCookie,
   clearRoleHintCookie,
@@ -113,7 +114,8 @@ export async function meHandler(req: Request, res: Response) {
     return res.status(404).json({ error: 'NotFound' });
   }
 
-  const session = { ...user, createdAt: user.createdAt.toISOString() };
+  const permissions = Array.from(await getUserPermissions(user.id));
+  const session = { ...user, createdAt: user.createdAt.toISOString(), permissions };
   await setCachedSession(accessToken, session).catch(() => undefined);
   res.json({ user: session });
 }

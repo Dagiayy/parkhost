@@ -45,5 +45,11 @@
   "modify": "Modify",
   "cancel": "Cancel",
   "leaveReview": "Leave Review",
-  "reportIssue": "Report Issue"
+  "reportIssue": "Report Issue",
+  "activeSessions": "Active Sessions",
+  "thisDevice": "This device",
+  "lastLogin": "Last login",
+  "signOutDevice": "Sign out this device",
+  "noActiveSessions": "No active sessions.",
+  "failedToLoadSessions": "Failed to load sessions"
 }
