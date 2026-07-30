@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { Activity, Car, Clock, AlertTriangle, Navigation, RefreshCw } from 'lucide-react';
+import { Activity, Car, AlertTriangle, Navigation, RefreshCw } from 'lucide-react';
 import { listMyFacilities, Facility, updateOperationalStatus } from '@/lib/facilities';
 import { listAdminBookings, Booking } from '@/lib/bookings';
 
@@ -116,9 +116,9 @@ export default function LiveOccupancy() {
       {/* Capacity Dashboard */}
       {selectedFacility && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <DashboardCard title="Total Capacity" value={selectedFacility.capacityTotal} color="blue" />
-          <DashboardCard title="Reservable Spots" value={selectedFacility.capacityReservable} color="indigo" />
-          <DashboardCard title="Walk-In Spots" value={selectedFacility.capacityWalkIn} color="cyan" />
+          <DashboardCard title="Total Capacity" value={selectedFacility.totalCapacity} color="blue" />
+          <DashboardCard title="Reservable Spots" value={selectedFacility.reservableCapacity} color="indigo" />
+          <DashboardCard title="Walk-In Spots" value={selectedFacility.walkinCapacity} color="cyan" />
           <DashboardCard title="Operational Status" value={selectedFacility.operationalStatus} color="emerald" />
         </div>
       )}
@@ -172,7 +172,7 @@ export default function LiveOccupancy() {
                 <div key={arr.id} className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs">
                   <div className="flex justify-between font-mono font-bold text-slate-800">
                     <span>{arr.verificationCode}</span>
-                    <span className="text-emerald-600">{new Date(arr.startTime).toLocaleTimeString()}</span>
+                    <span className="text-emerald-600">{new Date(arr.scheduledArrival).toLocaleTimeString()}</span>
                   </div>
                   <p className="text-slate-500 font-mono">Plate: {arr.plateNumber ?? 'N/A'}</p>
                 </div>
