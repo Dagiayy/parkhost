@@ -70,12 +70,32 @@ export interface SearchFacilitiesParams {
   pageSize?: number;
 }
 
+// Distinct, lighter shape from facilities.service.ts::searchFacilities's raw SQL
+// projection - not the full Facility model (no reservableCapacity/reservableOccupied/
+// operationalStatus/etc. here, only what's needed to render a search result card).
+export interface FacilitySearchResult {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  landmarks: string | null;
+  company: { id: string; name: string } | null;
+  distanceKm: number | null;
+  estimatedPricePerHour: number;
+  operatingHours: Record<string, unknown> | null;
+  availableReservableSpaces: number;
+  instantBookingAvailable: boolean;
+  amenities: {
+    isCovered: boolean;
+    hasSecurityGuard: boolean;
+    hasCctv: boolean;
+    allowsOvernight: boolean;
+    isAccessible: boolean;
+  };
+}
+
 export interface SearchFacilitiesResult {
-  facilities: Facility[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
+  facilities: FacilitySearchResult[];
 }
 
 export function searchFacilities(params: SearchFacilitiesParams) {

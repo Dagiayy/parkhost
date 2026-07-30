@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Search, Filter, Car, MapPin, Layers, Navigation, Users, RefreshCw, Shield, Zap } from 'lucide-react';
-import { searchFacilities, Facility, SearchFacilitiesResult } from '@/lib/facilities';
+import { searchFacilities, FacilitySearchResult, SearchFacilitiesResult } from '@/lib/facilities';
 
 export default function LiveMap() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -10,9 +10,8 @@ export default function LiveMap() {
   const [availableOnly, setAvailableOnly] = useState(false);
   const [openNow, setOpenNow] = useState(false);
   const [isCovered, setIsCovered] = useState(false);
-  const [results, setResults] = useState<Facility[]>([]);
+  const [results, setResults] = useState<FacilitySearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  const [totalCount, setTotalCount] = useState(0);
 
   const handleSearch = async () => {
     setLoading(true);
@@ -27,7 +26,6 @@ export default function LiveMap() {
         lng: 38.74,
       });
       setResults(res.facilities);
-      setTotalCount(res.total);
     } catch (err) {
       console.error('Search failed', err);
     } finally {
@@ -84,8 +82,7 @@ export default function LiveMap() {
           {results.slice(0, 8).map((fac, idx) => {
             const topPct = 25 + (idx * 15) % 60;
             const leftPct = 20 + (idx * 22) % 65;
-            const totalOcc = fac.reservableOccupied + fac.walkinOccupied;
-            const isFull = totalOcc >= fac.totalCapacity;
+            const isFull = !fac.instantBookingAvailable;
             return (
               <div
                 key={fac.id}
@@ -99,7 +96,7 @@ export default function LiveMap() {
                   </span>
                 </span>
                 <div className="hidden group-hover/pin:block absolute bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-xl z-20">
-                  {fac.name} ({fac.reservableCapacity - fac.reservableOccupied} available)
+                  {fac.name} ({fac.availableReservableSpaces} available)
                 </div>
               </div>
             );
@@ -182,14 +179,14 @@ export default function LiveMap() {
               <div key={fac.id} className="p-3 bg-slate-50 hover:bg-emerald-50/50 border border-slate-100 rounded-xl transition-colors">
                 <div className="flex justify-between items-start">
                   <h4 className="font-bold text-slate-900 text-sm">{fac.name}</h4>
-                  <span className="font-bold text-emerald-700 text-xs">{fac.pricePerHour} ETB/hr</span>
+                  <span className="font-bold text-emerald-700 text-xs">{fac.estimatedPricePerHour} ETB/hr</span>
                 </div>
                 <p className="text-slate-500 text-xs mt-0.5">{fac.address}, {fac.city}</p>
                 <div className="flex gap-2 mt-2 text-[11px] text-slate-600">
                   <span className="bg-white px-2 py-0.5 rounded border border-slate-200">
-                    {fac.reservableCapacity - fac.reservableOccupied} spots open
+                    {fac.availableReservableSpaces} spots open
                   </span>
-                  {fac.isCovered && (
+                  {fac.amenities.isCovered && (
                     <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">Covered</span>
                   )}
                 </div>

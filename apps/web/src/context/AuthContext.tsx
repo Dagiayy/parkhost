@@ -19,6 +19,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  phone?: string | null;
   role: Role;
   companyId?: string | null;
   permissions?: string[];
@@ -34,6 +35,8 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<AuthUser>;
   signup: (data: SignupInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  updateProfile: (data: { name?: string; phone?: string }) => Promise<AuthUser>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -92,7 +95,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return <AuthContext.Provider value={{ user, status, login, signup, logout }}>{children}</AuthContext.Provider>;
+  const updateProfile = useCallback(async (data: { name?: string; phone?: string }) => {
+    const res = await apiFetch<{ user: AuthUser }>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    setUser((prev) => (prev ? { ...prev, ...res.user } : res.user));
+    return res.user;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    // Revokes every other session (see backend auth.service.ts::changeOwnPassword) - the
+    // in-memory access token used for *this* request stays valid until it naturally
+    // expires, so no forced logout here, but any other device/tab will need to log in again.
+    await apiFetch('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, status, login, signup, logout, updateProfile, changePassword }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {

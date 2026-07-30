@@ -167,7 +167,7 @@ export default function BookingsPage() {
                 filtered.map((b) => (
                   <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-4 pl-6">
-                      <div className="font-mono font-bold text-emerald-700">{b.verificationCode}</div>
+                      <div className="font-mono font-bold text-emerald-700">{b.numericCode ?? b.bookingNumber}</div>
                       <div className="text-xs text-slate-400 font-mono">{b.id.slice(0, 8)}...</div>
                     </td>
                     <td className="p-4">
@@ -175,19 +175,19 @@ export default function BookingsPage() {
                         <User className="w-3.5 h-3.5 text-slate-400" /> {b.driver?.name ?? 'Driver'}
                       </div>
                       <div className="text-xs text-slate-500 flex items-center gap-1.5 font-mono mt-0.5">
-                        <Car className="w-3.5 h-3.5 text-slate-400" /> {b.plateNumber} ({b.vehicleType})
+                        <Car className="w-3.5 h-3.5 text-slate-400" /> {b.vehicle?.plateNumber ?? '—'} ({b.vehicle?.vehicleType ?? '—'})
                       </div>
                     </td>
                     <td className="p-4">
                       <div className="text-xs font-mono text-slate-700">
-                        {new Date(b.scheduledArrival).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(b.scheduledDeparture).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(b.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(b.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </td>
                     <td className="p-4">
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border bg-slate-100 text-slate-700">
                         {b.status}
                       </span>
-                      <div className="font-bold text-slate-900 mt-1">{b.totalPrice} ETB</div>
+                      <div className="font-bold text-slate-900 mt-1">{b.total} ETB</div>
                     </td>
                     <td className="p-4 pr-6 text-right">
                       {(b.status === 'CONFIRMED' || b.status === 'PENDING_PAYMENT') && (

@@ -19,6 +19,10 @@ export default function PromotionsManagement() {
         <p className="text-slate-500 mt-1 text-lg">Manage platform fees and discount codes.</p>
       </div>
 
+      <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 rounded-xl">
+        Both panels below are UI mockups. Commission is real per-operator, not global/city-based — set it per company from <a href="/admin/operators" className="font-bold underline">Operators → Manage</a>. Promo/discount codes have no backend model yet (no <code className="font-mono text-xs">Promotion</code>/<code className="font-mono text-xs">Coupon</code> table) and aren&apos;t in MVP scope per CLAUDE.md §8 — this list doesn&apos;t reflect real codes and &quot;Save Changes&quot;/&quot;+&quot; don&apos;t persist anything.
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         
         {/* Commission Settings */}

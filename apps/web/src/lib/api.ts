@@ -51,6 +51,27 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   return res.json() as Promise<T>;
 }
 
+/** Same auth/refresh handling as apiFetch, but for endpoints that return a raw file
+ * (CSV exports) instead of JSON - callers turn the blob into a download via a temporary
+ * object URL, since a Bearer-token API can't be downloaded via a plain <a href>. */
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  let res = await rawRequest(path, options);
+
+  if (res.status === 401 && !options.skipAuthRetry) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      res = await rawRequest(path, options);
+    }
+  }
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, body.message ?? 'Request failed');
+  }
+
+  return res.blob();
+}
+
 async function tryRefresh(): Promise<boolean> {
   try {
     const res = await rawRequest('/auth/refresh', { method: 'POST', skipAuthRetry: true });

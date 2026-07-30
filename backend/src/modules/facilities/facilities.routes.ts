@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Permission, Role } from '@prisma/client';
-import { requireAuth, requireRole } from '../../middleware/auth';
+import { optionalAuth, requireAuth, requireRole } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
@@ -44,10 +44,13 @@ import {
 
 export const facilitiesRouter = Router();
 
-// Public / Driver / Auth: Search & List facilities - unauthenticated, so tighter than
-// the generic global limiter (Phase 13: no account needed makes these the cheapest
-// possible scrape/bot target).
-facilitiesRouter.get('/facilities', publicRateLimiter, asyncHandler(listFacilitiesHandler));
+// Public / Driver / Auth: Search & List facilities - callable without an account (so
+// still behind the tighter publicRateLimiter, the cheapest possible scrape/bot target),
+// but optionalAuth means a real SUPER_ADMIN/COMPANY_ADMIN token is actually recognized -
+// without it, req.user is never populated on this route (only requireAuth ever sets it),
+// so listFacilities() silently fell back to the APPROVED+ACTIVE public view for every
+// caller, admin included.
+facilitiesRouter.get('/facilities', publicRateLimiter, optionalAuth, asyncHandler(listFacilitiesHandler));
 
 // Public: Phase 4 driver-facing discovery (radius / neighborhood / landmark text
 // match) - registered before GET /facilities/:id so "search" is never swallowed as an

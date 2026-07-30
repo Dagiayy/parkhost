@@ -83,9 +83,8 @@ export default function VehicleExitPage() {
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
                   <option value="CASH">Cash Payment (Attendant Record)</option>
-                  <option value="TELEBIRR">Telebirr Mobile Money</option>
-                  <option value="CBE_BIRR">CBE Birr Mobile Banking</option>
-                  <option value="CARD">Bank Card Terminal</option>
+                  <option value="MOBILE_MONEY">Mobile Money (Telebirr, CBE Birr, etc.)</option>
+                  <option value="BANK">Bank Transfer / Card</option>
                 </select>
               </div>
 

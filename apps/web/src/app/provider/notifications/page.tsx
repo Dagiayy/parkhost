@@ -103,22 +103,22 @@ export default function NotificationsPage() {
               <div
                 key={notif.id}
                 className={`p-6 flex justify-between items-start transition-colors ${
-                  notif.isRead ? 'bg-white' : 'bg-emerald-50/40'
+                  notif.readAt ? 'bg-white' : 'bg-emerald-50/40'
                 }`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${notif.isRead ? 'bg-slate-300' : 'bg-emerald-500'}`} />
+                    <span className={`w-2.5 h-2.5 rounded-full ${notif.readAt ? 'bg-slate-300' : 'bg-emerald-500'}`} />
                     <h4 className="font-bold text-slate-900 text-base">{notif.title}</h4>
                     <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
                       {notif.type}
                     </span>
                   </div>
-                  <p className="text-slate-600 text-sm pl-4.5">{notif.message}</p>
+                  <p className="text-slate-600 text-sm pl-4.5">{notif.body}</p>
                   <p className="text-xs text-slate-400 pl-4.5">{new Date(notif.createdAt).toLocaleString()}</p>
                 </div>
 
-                {!notif.isRead && (
+                {!notif.readAt && (
                   <button
                     onClick={() => handleMarkRead(notif.id)}
                     className="text-xs font-bold text-emerald-700 hover:underline"

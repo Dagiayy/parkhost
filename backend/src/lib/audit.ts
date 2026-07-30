@@ -21,6 +21,9 @@ export const AUDIT_ACTIONS = [
   'auth.refresh',
   'auth.refresh_failed',
   'auth.refresh_reuse_detected',
+  'auth.profile_update',
+  'auth.password_change',
+  'auth.password_change_failed',
   'session.revoke',
   // Reserved for a future generic admin-creates-user flow (Phase 13) - the one place a
   // user gets created today outside signup (manager-creates-attendant) uses the more

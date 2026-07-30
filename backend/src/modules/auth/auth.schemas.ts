@@ -37,3 +37,21 @@ export const verifyPhoneOtpSchema = z.object({
 });
 
 export type VerifyPhoneOtpInput = z.infer<typeof verifyPhoneOtpSchema>;
+
+// Self-service profile edit - deliberately excludes email/role/companyId. Email doubles
+// as the login identifier (change-of-email needs its own re-verification flow, not
+// built here); role/company changes go through the existing admin-gated endpoints
+// (users.routes.ts) to keep the privilege-escalation checks in one place.
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: z.string().trim().min(1).max(30).optional(),
+});
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
+});
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

@@ -36,6 +36,10 @@ export default function SystemMonitoring() {
         </div>
       </div>
 
+      <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 rounded-xl">
+        This page is a UI mockup — the backend has no infrastructure-metrics endpoint yet (only a trivial <code className="font-mono text-xs">GET /health</code>). Real error tracking goes to Sentry server-side (<code className="font-mono text-xs">backend/src/lib/errorTracking.ts</code>) but isn&apos;t queryable from this dashboard. All numbers below are illustrative, not live.
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <ServiceCard name="Payment Gateway" status="operational" uptime="99.99%" icon={DollarSignIcon} />
         <ServiceCard name="Maps & Routing API" status="degraded" uptime="98.50%" icon={Globe} />

@@ -12,7 +12,7 @@ import {
   setRoleHintCookie,
 } from './cookies';
 import { prisma } from '../../lib/prisma';
-import { getCachedSession, setCachedSession } from '../../lib/sessionCache';
+import { getCachedSession, invalidateCachedSession, setCachedSession } from '../../lib/sessionCache';
 
 // Native mobile clients have no shared cookie jar, so they identify themselves with
 // this header and get the refresh token back in the JSON body instead - it's their
@@ -128,6 +128,26 @@ export async function listSessionsHandler(req: Request, res: Response) {
 export async function revokeSessionHandler(req: Request, res: Response) {
   const session = await revokeMyDeviceSession(req.user!, req.params.id, req);
   res.json({ session });
+}
+
+export async function updateProfileHandler(req: Request, res: Response) {
+  const user = await authService.updateOwnProfile(req.user!, req.body, req);
+  await invalidateCachedSession(req.user!.accessToken);
+  res.json({
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      companyId: user.companyId,
+    },
+  });
+}
+
+export async function changePasswordHandler(req: Request, res: Response) {
+  await authService.changeOwnPassword(req.user!, req.body, req);
+  res.status(204).send();
 }
 
 export async function verifyPinHandler(req: Request, res: Response) {

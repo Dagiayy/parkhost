@@ -16,7 +16,7 @@ import {
   revokeDeviceSessionByLink,
   startDeviceSession,
 } from './deviceSession.service';
-import { DriverSignupInput, ProviderSignupInput } from './auth.schemas';
+import { ChangePasswordInput, DriverSignupInput, ProviderSignupInput, UpdateProfileInput } from './auth.schemas';
 
 export class AuthError extends Error {
   constructor(message: string, public status = 401) {
@@ -374,4 +374,74 @@ export async function signupProvider(data: ProviderSignupInput, req: Request) {
     req,
   });
   return session;
+}
+
+// Self-service profile edit (name/phone only - see auth.schemas.ts for why email/role/
+// company are excluded). Anyone with a valid session can call this on themselves; no
+// permission check needed since it can never touch another user's row.
+export async function updateOwnProfile(actor: { id: string; role: Role }, data: UpdateProfileInput, req: Request) {
+  const before = await prisma.user.findUnique({ where: { id: actor.id } });
+  if (!before) {
+    throw new AuthError('User not found', 404);
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: actor.id },
+    data: { name: data.name ?? undefined, phone: data.phone ?? undefined },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'auth.profile_update',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: updated.companyId,
+    beforeState: { name: before.name, phone: before.phone },
+    afterState: { name: updated.name, phone: updated.phone },
+    req,
+  });
+
+  return updated;
+}
+
+// Self-service password change - requires the current password (unlike an admin-driven
+// reset, this is never a way for someone else to lock the account holder out), then
+// revokes every other session so a leaked-but-now-changed password can't keep a stale
+// session alive elsewhere (mirrors revokeAllTokensForUser's use after refresh-reuse
+// detection).
+export async function changeOwnPassword(actor: { id: string; role: Role }, data: ChangePasswordInput, req: Request) {
+  const user = await prisma.user.findUnique({ where: { id: actor.id } });
+  if (!user) {
+    throw new AuthError('User not found', 404);
+  }
+
+  const currentMatches = await bcrypt.compare(data.currentPassword, user.passwordHash);
+  if (!currentMatches) {
+    await AuditLogger.record({
+      actor,
+      action: 'auth.password_change_failed',
+      success: false,
+      entityType: 'User',
+      entityId: actor.id,
+      companyId: user.companyId,
+      req,
+    });
+    throw new AuthError('Current password is incorrect', 401);
+  }
+
+  const passwordHash = await bcrypt.hash(data.newPassword, PASSWORD_HASH_ROUNDS);
+  await prisma.user.update({ where: { id: actor.id }, data: { passwordHash } });
+  // Revokes every refresh token AND device session for this user (see
+  // revokeAllTokensForUser above) - the current access token stays valid until it
+  // naturally expires (short TTL), but nothing can silently refresh past that anymore.
+  await revokeAllTokensForUser(actor.id);
+
+  await AuditLogger.record({
+    actor,
+    action: 'auth.password_change',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: user.companyId,
+    req,
+  });
 }
