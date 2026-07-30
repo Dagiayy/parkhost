@@ -40,14 +40,40 @@ export interface AiResponse {
   bookingTime?: ParsedBookingTime;
   managerReport?: ManagerReportData;
   adminSqlQuery?: AdminSqlQueryResult;
+  provider?: 'gemini' | 'local_fallback';
 }
 
 export class AiService {
   /**
-   * Process a natural language prompt from any role
+   * Process a natural language prompt from any role.
+   * Works 100% offline via local NLP fallback by default.
+   * If GEMINI_API_KEY is present in environment, calls live Gemini API.
    */
   public async processPrompt(prompt: string, role: 'driver' | 'provider' | 'admin' = 'driver'): Promise<AiResponse> {
     const cleanPrompt = prompt.trim();
+    const lower = cleanPrompt.toLowerCase();
+    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+
+    // Optional Gemini Live API integration if key exists
+    if (apiKey) {
+      try {
+        const geminiRes = await this.callGeminiApi(cleanPrompt, role, apiKey);
+        if (geminiRes) {
+          return { ...geminiRes, provider: 'gemini' };
+        }
+      } catch (err) {
+        console.warn('Gemini API call failed, falling back to local intent parser:', err);
+      }
+    }
+
+    // Local Fallback Parser (Zero API key required)
+    return {
+      ...this.processLocalPrompt(cleanPrompt, role),
+      provider: 'local_fallback',
+    };
+  }
+
+  private processLocalPrompt(cleanPrompt: string, role: 'driver' | 'provider' | 'admin'): AiResponse {
     const lower = cleanPrompt.toLowerCase();
 
     // 1. Driver Search Intent
@@ -75,7 +101,7 @@ export class AiService {
       const managerReport = this.generateManagerReport(cleanPrompt);
       return {
         intent: 'MANAGER_REPORT',
-        textResponse: `Here is your revenue and occupancy summary for ${managerReport.period}: Total revenue $${managerReport.totalRevenue.toLocaleString()} across ${managerReport.totalBookings} completed sessions.`,
+        textResponse: `Here is your revenue and occupancy summary for ${managerReport.period}: Total revenue ${managerReport.totalRevenue.toLocaleString()} ${managerReport.currency} across ${managerReport.totalBookings} completed sessions.`,
         managerReport,
       };
     }
@@ -95,6 +121,49 @@ export class AiService {
       intent: 'GENERAL_CHAT',
       textResponse: `I can help you search for parking ("Find parking near Bole under 100 birr"), set booking times ("Tomorrow 8 AM to 5 PM"), view financial reports ("How much revenue did we make this week?"), or query system records! How can I assist you today?`,
     };
+  }
+
+  private async callGeminiApi(prompt: string, role: string, apiKey: string): Promise<AiResponse | null> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const systemInstruction = `You are the AI Assistant for the Smart Parking Platform. The user role is ${role}.
+Given a user query, analyze if it is:
+- PARSED_SEARCH (searching for parking by location, price, vehicle type)
+- PARSED_BOOKING_TIME (setting arrival/departure date or time)
+- MANAGER_REPORT (requesting financial or occupancy summaries)
+- ADMIN_SQL (admin requesting data queries like operators with complaints)
+- GENERAL_CHAT (general questions)
+
+Respond strictly in JSON format matching the schema:
+{
+  "intent": "PARSED_SEARCH" | "PARSED_BOOKING_TIME" | "MANAGER_REPORT" | "ADMIN_SQL" | "GENERAL_CHAT",
+  "textResponse": "human readable explanation",
+  "searchFilter": { "location": string, "maxPrice": number, "vehicleType": string },
+  "bookingTime": { "arrivalFormatted": string, "departureFormatted": string },
+  "managerReport": { "title": string, "totalRevenue": number, "currency": string, "totalBookings": number, "occupancyRate": number },
+  "adminSqlQuery": { "sql": string, "explanation": string, "columns": string[], "results": array }
+}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          { role: 'user', parts: [{ text: `${systemInstruction}\n\nUser Prompt: ${prompt}` }] }
+        ],
+      }),
+    });
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!candidateText) return null;
+
+    try {
+      const cleanJson = candidateText.replace(/```json|```/g, '').trim();
+      return JSON.parse(cleanJson);
+    } catch {
+      return null;
+    }
   }
 
   private isSearchPrompt(lower: string): boolean {
@@ -129,7 +198,6 @@ export class AiService {
       radiusKm: 5,
     };
 
-    // Location extraction
     if (lower.includes('bole airport') || lower.includes('bole')) {
       filter.location = 'Bole International Airport, Addis Ababa';
     } else if (lower.includes('meskel square') || lower.includes('meskel')) {
@@ -142,7 +210,6 @@ export class AiService {
       filter.location = 'Current Location';
     }
 
-    // Price extraction (e.g. "under 100 birr" or "under 50 ETB")
     const priceMatch = prompt.match(/(?:under|below|less than|\<=|\<)?\s*(\d+)\s*(?:birr|etb|\$)?/i);
     if (priceMatch && priceMatch[1]) {
       const val = parseInt(priceMatch[1], 10);
@@ -153,13 +220,11 @@ export class AiService {
       filter.maxPrice = 80;
     }
 
-    // Vehicle Type
     if (lower.includes('sedan')) filter.vehicleType = 'Sedan';
     else if (lower.includes('suv')) filter.vehicleType = 'SUV';
     else if (lower.includes('truck')) filter.vehicleType = 'Truck';
     else if (lower.includes('motorcycle') || lower.includes('bike')) filter.vehicleType = 'Motorcycle';
 
-    // Sort order
     if (lower.includes('cheapest') || lower.includes('lowest price')) {
       filter.sortBy = 'price';
     } else if (lower.includes('best rated') || lower.includes('rating')) {
@@ -174,14 +239,12 @@ export class AiService {
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    // Default tomorrow 8 AM to 5 PM
     const arrival = new Date(tomorrow);
     arrival.setHours(8, 0, 0, 0);
 
     const departure = new Date(tomorrow);
     departure.setHours(17, 0, 0, 0);
 
-    // Extract hours if present (e.g., "8 AM to 5 PM")
     const timeMatches = [...prompt.matchAll(/(\d{1,2})\s*(am|pm)/gi)];
     if (timeMatches.length >= 2) {
       const startHour = parseInt(timeMatches[0][1], 10);
