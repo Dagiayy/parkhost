@@ -41,7 +41,7 @@ export default function LiveOccupancy() {
 
   const handleToggleFull = async () => {
     if (!selectedFacility) return;
-    const newStatus = selectedFacility.operationalStatus === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+    const newStatus = selectedFacility.operationalStatus === 'ACTIVE' ? 'FULL' : 'ACTIVE';
     try {
       await updateOperationalStatus(selectedFacility.id, newStatus);
       await loadData();
@@ -73,7 +73,7 @@ export default function LiveOccupancy() {
               className="flex items-center px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl shadow-lg transition-colors border border-rose-400 text-sm"
             >
               <AlertTriangle className="w-4 h-4 mr-2" />
-              {selectedFacility?.operationalStatus === 'ACTIVE' ? 'MARK PAUSED / FULL' : 'RESTORE ACTIVE STATUS'}
+              {selectedFacility?.operationalStatus === 'ACTIVE' ? 'MARK FACILITY FULL' : 'RESTORE ACTIVE STATUS'}
             </button>
             <button
               onClick={loadData}
