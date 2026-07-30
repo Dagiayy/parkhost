@@ -33,6 +33,18 @@ export const checkInByPlateSchema = z.object({
 
 export type CheckInByPlateInput = z.infer<typeof checkInByPlateSchema>;
 
+// Phone lookup - the third verification method CLAUDE.md §8 lists alongside code/plate,
+// for a driver who can't produce their code (dead phone, app not installed) but can give
+// their registered phone number. Same "no reservation found -> use walk-in instead"
+// contract as plate lookup (Rule #2: never silently fall back across capacity pools).
+export const checkInByPhoneSchema = z.object({
+  facilityId: z.string().uuid(),
+  phone: z.string().trim().min(6).max(20),
+  ...sessionExtraFields,
+});
+
+export type CheckInByPhoneInput = z.infer<typeof checkInByPhoneSchema>;
+
 export const walkInRegistrationSchema = z.object({
   facilityId: z.string().uuid(),
   plateNumber: z.string().trim().min(2).max(20),

@@ -5,6 +5,7 @@ import { idempotent } from '../../middleware/idempotency';
 import {
   checkInByCodeHandler,
   checkInByPlateHandler,
+  checkInByPhoneHandler,
   walkInRegistrationHandler,
   checkOutSessionHandler,
   listFacilitySessionsHandler,
@@ -26,6 +27,9 @@ sessionsRouter.post('/sessions/check-in/code', requireAuth, requireRole(...STAFF
 
 // By plate lookup - finds a CONFIRMED reservation at the given facility.
 sessionsRouter.post('/sessions/check-in/plate', requireAuth, requireRole(...STAFF_ROLES), idempotent(), checkInByPlateHandler);
+
+// By phone lookup - same contract as plate lookup, for a driver who can't produce a code.
+sessionsRouter.post('/sessions/check-in/phone', requireAuth, requireRole(...STAFF_ROLES), idempotent(), checkInByPhoneHandler);
 
 // Walk-in registration - no reservation, pulls from walkinCapacity, never reservableCapacity.
 sessionsRouter.post('/sessions/walk-in', requireAuth, requireRole(...STAFF_ROLES), idempotent(), walkInRegistrationHandler);

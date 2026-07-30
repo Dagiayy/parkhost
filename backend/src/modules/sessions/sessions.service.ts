@@ -8,7 +8,7 @@ import { occupyWalkin, releaseWalkin } from '../capacity/capacity.service';
 import { checkInBooking, checkOutBooking, lookupBookingByCode } from '../bookings/bookings.service';
 import { getFacilityPriceQuote } from '../pricing/pricing.service';
 import { processPayment } from '../payments/payments.service';
-import { CheckInByCodeInput, CheckInByPlateInput, CheckOutSessionInput, WalkInRegistrationInput } from './sessions.schemas';
+import { CheckInByCodeInput, CheckInByPlateInput, CheckInByPhoneInput, CheckOutSessionInput, WalkInRegistrationInput } from './sessions.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 type SessionExtra = { entryPhoto?: string; damageNotes?: string };
@@ -150,6 +150,35 @@ export async function checkInByPlate(actor: Actor, data: CheckInByPlateInput, re
   });
   if (!booking) {
     throw new AppError('No confirmed reservation found for this plate at this facility - use walk-in registration instead', 404);
+  }
+
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
+}
+
+/** Check-in by phone lookup: finds the soonest CONFIRMED reservation for this driver's phone at this facility. Same "no match -> walk-in instead" contract as plate lookup. */
+export async function checkInByPhone(actor: Actor, data: CheckInByPhoneInput, req?: Request, deviceId?: string) {
+  const facility = await prisma.facility.findUnique({ where: { id: data.facilityId } });
+  if (!facility) {
+    throw new AppError('Facility not found', 404);
+  }
+  if (actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(facility, actor);
+  }
+
+  const booking = await prisma.booking.findFirst({
+    where: {
+      facilityId: data.facilityId,
+      status: BookingStatus.CONFIRMED,
+      driver: { phone: { equals: data.phone } },
+    },
+    orderBy: { startTime: 'asc' },
+    include: {
+      facility: { select: { companyId: true } },
+      vehicle: { select: { plateNumber: true } },
+    },
+  });
+  if (!booking) {
+    throw new AppError('No confirmed reservation found for this phone number at this facility - use walk-in registration instead', 404);
   }
 
   return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);

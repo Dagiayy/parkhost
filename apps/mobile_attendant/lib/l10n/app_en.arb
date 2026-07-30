@@ -12,7 +12,7 @@
   "attendantTools": "Attendant Tools",
   "shiftAndOperations": "SHIFT & OPERATIONS",
   "shiftPortal": "Shift Portal",
-  "shiftPortalSubtitle": "View active shift details and cash float",
+  "shiftPortalSubtitle": "Select facility and view today's shift stats",
   "realTimeCapacity": "Real-Time Capacity",
   "realTimeCapacitySubtitle": "Reserved vs Walk-in availability",
   "reportsAndLogs": "REPORTS & LOGS",
@@ -376,5 +376,79 @@
   "lastLogin": "Last login",
   "signOutDevice": "Sign out this device",
   "noActiveSessions": "No active sessions.",
-  "failedToLoadSessions": "Failed to load sessions"
+  "failedToLoadSessions": "Failed to load sessions",
+  "selectFacilityTitle": "Select Facility",
+  "noFacilitiesAssigned": "No facilities found for your company.",
+  "changeFacility": "Change Facility",
+  "somethingWentWrong": "Something went wrong. Please try again.",
+  "noReservationForPlate": "No confirmed reservation found for this plate - register as a walk-in instead.",
+  "registerAsWalkIn": "Register as Walk-In",
+  "codeOrPhoneHint": "Enter a booking code or the driver's phone number.",
+  "pricingNotConfigured": "Pricing not set",
+  "finalChargeAtCheckout": "Final charge is calculated at checkout based on actual duration.",
+  "paymentOnlyChargedIfOwed": "Payment method is only charged if there's an amount owed.",
+  "noIncidentsYet": "No incidents reported yet.",
+  "cashTransactionCountRow": "Cash Transactions",
+  "markAllRead": "Mark all read",
+  "noAlerts": "No alerts right now.",
+  "realTimeOccupancy": "Real-Time Facility Occupancy",
+  "highOccupancyAlert": "HIGH OCCUPANCY ALERT",
+  "facilityFullPercent": "Facility is {percent}% full ({available} spots remaining)",
+  "@facilityFullPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "available": {
+        "type": "int"
+      }
+    }
+  },
+  "overallAvailable": "Overall Available",
+  "markFacilityFull": "Mark Facility Full",
+  "reopenFacility": "Reopen Facility",
+  "facilityWideNotPerSpace": "This changes the whole facility's status - there is no per-space blocking in this system.",
+  "cashCollectedToday": "CASH COLLECTED TODAY",
+  "noPaymentsToday": "No payments recorded today.",
+  "recordCashPayment": "Record Cash Payment",
+  "selectSessionAndAmount": "Select a vehicle and enter a valid amount.",
+  "selectVehicle": "Select vehicle",
+  "amountEtb": "Amount (ETB)",
+  "confirmPayment": "Confirm Payment",
+  "offlineSyncTitle": "Offline Sync",
+  "offlineSyncSubtitle": "Queue and sync offline transactions",
+  "simulateOfflineMode": "Simulate Offline Mode",
+  "simulateOfflineModeSubtitle": "For testing the offline queue and sync",
+  "offlineCacheTitle": "Offline Verification Cache",
+  "cachedBookingsCount": "{count} confirmed bookings cached for offline lookup",
+  "@cachedBookingsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notFetchedYet": "Not fetched yet",
+  "refresh": "Refresh",
+  "queueTestAction": "Queue a Walk-In Action",
+  "queue": "Queue",
+  "pendingQueue": "Pending Queue ({count})",
+  "@pendingQueue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueEmpty": "Nothing queued.",
+  "syncNow": "Sync Now",
+  "lastSyncResults": "Last Sync Results",
+  "queuedWalkInLabel": "Walk-in: {plate}",
+  "@queuedWalkInLabel": {
+    "placeholders": {
+      "plate": {
+        "type": "String"
+      }
+    }
+  }
 }

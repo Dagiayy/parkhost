@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { checkInByCode, checkInByPlate, registerWalkIn, checkOutSession, listFacilitySessions } from './sessions.service';
-import { checkInByCodeSchema, checkInByPlateSchema, walkInRegistrationSchema, checkOutSessionSchema } from './sessions.schemas';
+import { checkInByCode, checkInByPlate, checkInByPhone, registerWalkIn, checkOutSession, listFacilitySessions } from './sessions.service';
+import { checkInByCodeSchema, checkInByPlateSchema, checkInByPhoneSchema, walkInRegistrationSchema, checkOutSessionSchema } from './sessions.schemas';
 
 function actorFromReq(req: Request) {
   return { id: req.user!.id, role: req.user!.role, companyId: req.user!.companyId };
@@ -20,6 +20,16 @@ export async function checkInByPlateHandler(req: Request, res: Response, next: N
   try {
     const validated = checkInByPlateSchema.parse(req.body);
     const session = await checkInByPlate(actorFromReq(req), validated, req);
+    res.status(201).json({ message: 'Checked in successfully', session });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function checkInByPhoneHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = checkInByPhoneSchema.parse(req.body);
+    const session = await checkInByPhone(actorFromReq(req), validated, req);
     res.status(201).json({ message: 'Checked in successfully', session });
   } catch (error) {
     next(error);
