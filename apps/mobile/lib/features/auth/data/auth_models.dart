@@ -5,6 +5,7 @@ class AuthUser {
   final String role;
   final String? companyId;
   final String? phone;
+  final bool phoneVerified;
   final List<String> permissions;
 
   AuthUser({
@@ -14,8 +15,20 @@ class AuthUser {
     required this.role,
     this.companyId,
     this.phone,
+    this.phoneVerified = false,
     this.permissions = const [],
   });
+
+  AuthUser copyWith({String? name, String? phone, bool? phoneVerified}) => AuthUser(
+        id: id,
+        name: name ?? this.name,
+        email: email,
+        role: role,
+        companyId: companyId,
+        phone: phone ?? this.phone,
+        phoneVerified: phoneVerified ?? this.phoneVerified,
+        permissions: permissions,
+      );
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
         id: json['id'] as String,
@@ -24,6 +37,7 @@ class AuthUser {
         role: json['role'] as String,
         companyId: json['companyId'] as String?,
         phone: json['phone'] as String?,
+        phoneVerified: json['phoneVerifiedAt'] != null,
         // Absent on any cached/stale session shape predating this field - default to
         // empty rather than fail parsing.
         permissions: (json['permissions'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],

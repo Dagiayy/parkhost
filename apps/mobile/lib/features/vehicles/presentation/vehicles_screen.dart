@@ -1,47 +1,107 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:park_spot/core/network/api_client.dart';
+import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
+import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
 import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
 
-class Vehicle {
-  final String id;
-  final String plateNumber;
-  final String type;
-  final bool isDefault;
-
-  Vehicle({required this.id, required this.plateNumber, required this.type, this.isDefault = false});
-}
-
-class VehiclesScreen extends StatefulWidget {
+/// Real GET/PATCH/DELETE /vehicles + set-default - was 2 hardcoded entries with a
+/// disconnected local Vehicle model and a dead "..." menu button.
+class VehiclesScreen extends ConsumerStatefulWidget {
   const VehiclesScreen({super.key});
 
   @override
-  State<VehiclesScreen> createState() => _VehiclesScreenState();
+  ConsumerState<VehiclesScreen> createState() => _VehiclesScreenState();
 }
 
-class _VehiclesScreenState extends State<VehiclesScreen> {
-  final List<Vehicle> _vehicles = [
-    Vehicle(id: '1', plateNumber: 'AA 12345', type: 'Car', isDefault: true),
-    Vehicle(id: '2', plateNumber: 'B 6789', type: 'Motorcycle'),
-  ];
+class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
+  List<Vehicle> _vehicles = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final vehicles = await ref.read(vehiclesApiProvider).list();
+      if (!mounted) return;
+      setState(() {
+        _vehicles = vehicles;
+        _loading = false;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err is ApiException ? err.message : 'Failed to load vehicles';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _setDefault(Vehicle v) async {
+    try {
+      await ref.read(vehiclesApiProvider).setDefault(v.id);
+      _load();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err is ApiException ? err.message : 'Failed to set default')));
+    }
+  }
+
+  Future<void> _delete(Vehicle v) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove Vehicle'),
+        content: Text('Remove ${v.plateNumber} from your account?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Remove', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await ref.read(vehiclesApiProvider).delete(v.id);
+      _load();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err is ApiException ? err.message : 'Failed to remove vehicle')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('My Vehicles')),
-      body: _vehicles.isEmpty
-          ? const Center(child: Text('No vehicles added yet.'))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: _vehicles.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final vehicle = _vehicles[index];
-                return _buildVehicleCard(vehicle);
-              },
-            ),
+      appBar: AppBar(title: Text('My Vehicles'), actions: [IconButton(icon: Icon(LucideIcons.refreshCw), onPressed: _load)]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Text(_error!))
+              : _vehicles.isEmpty
+                  ? const Center(child: Text('No vehicles added yet.'))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _vehicles.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) => _buildVehicleCard(_vehicles[index]),
+                      ),
+                    ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => const AddEditVehicleScreen()));
+        onPressed: () async {
+          final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddEditVehicleScreen()));
+          if (saved == true) _load();
         },
         icon: Icon(LucideIcons.plus),
         label: Text('Add Vehicle'),
@@ -62,11 +122,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: theme.primaryColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(vehicle.type == 'Motorcycle' ? LucideIcons.bike : LucideIcons.car, color: theme.primaryColor),
+            decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+            child: Icon(vehicle.vehicleType == VehicleType.motorcycle ? LucideIcons.bike : LucideIcons.car, color: theme.primaryColor),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -80,24 +137,34 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: theme.primaryColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                        decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
                         child: Text('DEFAULT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: theme.primaryColor)),
-                      )
-                    ]
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(vehicle.type, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 13)),
+                Text(vehicle.vehicleType.label, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 13)),
               ],
             ),
           ),
-          IconButton(
+          PopupMenuButton<String>(
             icon: Icon(LucideIcons.moreVertical, size: 20),
-            onPressed: () {},
-          )
+            onSelected: (action) {
+              if (action == 'default') _setDefault(vehicle);
+              if (action == 'edit') {
+                Navigator.push(context, MaterialPageRoute(builder: (_) => AddEditVehicleScreen(vehicle: vehicle))).then((saved) {
+                  if (saved == true) _load();
+                });
+              }
+              if (action == 'delete') _delete(vehicle);
+            },
+            itemBuilder: (context) => [
+              if (!vehicle.isDefault) const PopupMenuItem(value: 'default', child: Text('Set as Default')),
+              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.red))),
+            ],
+          ),
         ],
       ),
     );

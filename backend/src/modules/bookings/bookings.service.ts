@@ -370,8 +370,9 @@ async function confirmBookingRowWithRetry(bookingId: string, bookingNumber: stri
         where: { id: bookingId },
         data: { status: BookingStatus.CONFIRMED, holdExpiresAt: null, qrCode, numericCode, confirmedAt: new Date() },
         include: {
-          facility: { select: { id: true, name: true, address: true } },
+          facility: { select: { id: true, name: true, address: true, city: true } },
           vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+          payments: { where: { status: PaymentStatus.SUCCESSFUL }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
         },
       });
     } catch (error) {
@@ -639,6 +640,7 @@ export async function getBookingById(bookingId: string, actor: Actor) {
       facility: { select: { id: true, name: true, address: true, city: true, companyId: true, providerId: true } },
       vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
       driver: { select: { id: true, name: true, email: true, phone: true } },
+      payments: { where: { status: PaymentStatus.SUCCESSFUL }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
     },
   });
   if (!booking) {
@@ -675,6 +677,7 @@ export async function listDriverBookings(driverId: string, status?: BookingStatu
     include: {
       facility: { select: { id: true, name: true, address: true, city: true } },
       vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+      payments: { where: { status: PaymentStatus.SUCCESSFUL }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true } },
     },
     orderBy: { createdAt: 'desc' },
   });

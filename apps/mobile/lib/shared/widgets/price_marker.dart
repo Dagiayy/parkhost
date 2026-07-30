@@ -52,7 +52,10 @@ class PriceMarker extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '\$${price.toStringAsFixed(0)}/hr',
+            '${price.toStringAsFixed(0)} ETB/hr',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: textColor,
               fontWeight: FontWeight.w700,
