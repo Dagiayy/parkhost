@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ShieldCheck, AlertCircle } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Lock, Mail, ArrowRight } from 'lucide-react';
 import { useAuth, type AuthUser } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 
@@ -18,7 +18,7 @@ const ADMIN_PORTAL_ROLES: AuthUser['role'][] = [
 function portalPathFor(role: AuthUser['role']): string | null {
   if (ADMIN_PORTAL_ROLES.includes(role)) return '/admin';
   if (role === 'COMPANY_ADMIN') return '/provider';
-  return null; // DRIVER/ONFIELD_ATTENDANT have no web portal - access is via the mobile apps
+  return null;
 }
 
 function LoginForm() {
@@ -29,11 +29,6 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Only auto-redirect right after an explicit submit on *this* page - not just because
-  // a leftover session (e.g. a different role logged in earlier in this same browser,
-  // sharing the localhost cookie jar) silently re-authenticated on mount. Otherwise
-  // there's no way to reach the form to sign in as someone else: the effect below would
-  // bounce you straight back to your old portal before you could type anything.
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -53,8 +48,6 @@ function LoginForm() {
     setJustSubmitted(true);
     try {
       await login(email, password);
-      // Redirect (or the driver notice below) follows from the `user`/`status`
-      // change above - this component re-renders and the effect handles it.
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -73,27 +66,27 @@ function LoginForm() {
 
   if (authedPortal && !justSubmitted) {
     return (
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8 text-center">
-        <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center mx-auto mb-6">
-          <ShieldCheck className="h-6 w-6" />
+      <div className="max-w-md w-full bg-slate-900/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 shadow-2xl text-center">
+        <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-emerald-500/20">
+          <ShieldCheck className="h-7 w-7" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900 mb-2">You&apos;re already signed in</h1>
-        <p className="text-slate-600 mb-6">
-          {user?.name} ({user?.email}) is signed in as <span className="font-semibold">{user?.role}</span>.
+        <h1 className="text-2xl font-bold text-white mb-2">You&apos;re Signed In</h1>
+        <p className="text-slate-400 text-sm mb-6">
+          {user?.name} ({user?.email}) is signed in as <span className="font-semibold text-emerald-400">{user?.role}</span>.
         </p>
         <div className="flex flex-col gap-3">
           <button
             onClick={() => router.replace(authedPortal)}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors"
+            className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl transition-all shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2"
           >
-            Continue to dashboard
+            Continue to Portal <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={handleSwitchAccount}
             disabled={switching}
-            className="w-full bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 text-slate-700 font-medium py-2.5 rounded-lg transition-colors"
+            className="w-full py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-slate-300 font-bold text-sm rounded-xl transition-colors"
           >
-            {switching ? 'Signing out…' : 'Not you? Sign out'}
+            {switching ? 'Signing out…' : 'Switch Account'}
           </button>
         </div>
       </div>
@@ -102,88 +95,96 @@ function LoginForm() {
 
   if (showDriverNotice) {
     return (
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8 text-center">
-        <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center mx-auto mb-6">
-          <ShieldCheck className="h-6 w-6" />
+      <div className="max-w-md w-full bg-slate-900/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 shadow-2xl text-center">
+        <div className="w-14 h-14 bg-amber-500/10 text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-amber-500/20">
+          <ShieldCheck className="h-7 w-7" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900 mb-2">You&apos;re signed in</h1>
-        <p className="text-slate-600 mb-6">
+        <h1 className="text-2xl font-bold text-white mb-2">Signed In</h1>
+        <p className="text-slate-400 text-sm mb-6">
           {user?.role === 'ONFIELD_ATTENDANT'
-            ? 'Attendant accounts use the ParkHost attendant mobile app, not the web dashboard.'
-            : "Driver accounts don't have a web dashboard yet - open the ParkSpot mobile app to continue."}
+            ? 'Attendant accounts use the ParkHost mobile terminal.'
+            : 'Driver accounts access reservations via the ParkSpot mobile app.'}
         </p>
         <button
           onClick={handleSwitchAccount}
           disabled={switching}
-          className="w-full bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 text-slate-700 font-medium py-2.5 rounded-lg transition-colors"
+          className="w-full py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-slate-300 font-bold text-sm rounded-xl transition-colors"
         >
-          {switching ? 'Signing out…' : 'Not you? Sign out'}
+          {switching ? 'Signing out…' : 'Sign Out'}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+    <div className="max-w-md w-full bg-slate-900/80 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
       <div className="text-center mb-8">
-        <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center mx-auto mb-4">
+        <div className="w-12 h-12 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
           <ShieldCheck className="h-6 w-6" />
         </div>
-        <h1 className="text-2xl font-bold text-slate-900">Sign in to ParkSpot</h1>
-        <p className="text-slate-500 mt-1 text-sm">Super Admin and Provider portals</p>
+        <h1 className="text-2xl font-bold text-white">Sign In to ParkHost</h1>
+        <p className="text-slate-400 mt-1 text-xs font-semibold">Super Admin & Facility Operator Portal</p>
       </div>
 
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-4 py-3">
-          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+        <div className="mb-6 flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold p-4">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1">
-            Email
+          <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+            Email Address
           </label>
-          <input
-            id="email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
-            placeholder="you@parkspot.com"
-          />
+          <div className="relative">
+            <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full pl-10 pr-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              placeholder="you@parkhost.com"
+            />
+          </div>
         </div>
+
         <div>
-          <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1">
+          <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
             Password
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
-            placeholder="••••••••"
-          />
+          <div className="relative">
+            <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              id="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full pl-10 pr-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              placeholder="••••••••"
+            />
+          </div>
         </div>
+
         <button
           type="submit"
           disabled={submitting}
-          className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg transition-colors"
+          className="w-full mt-2 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-60 text-white font-bold text-sm rounded-xl transition-all shadow-lg shadow-emerald-500/25"
         >
-          {submitting ? 'Signing in…' : 'Sign in'}
+          {submitting ? 'Authenticating…' : 'Sign In'}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
-        Don&apos;t have an account?{' '}
-        <a href="/signup" className="font-medium text-indigo-600 hover:text-indigo-700">
-          Sign up
+      <p className="mt-6 text-center text-xs text-slate-400 font-medium">
+        Need a new operator workspace?{' '}
+        <a href="/signup" className="font-bold text-emerald-400 hover:underline">
+          Register Organization
         </a>
       </p>
     </div>
@@ -192,7 +193,8 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-tr from-emerald-600/20 via-indigo-600/10 to-transparent blur-[120px] pointer-events-none rounded-full" />
       <Suspense fallback={null}>
         <LoginForm />
       </Suspense>
