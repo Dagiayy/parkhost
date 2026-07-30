@@ -8,7 +8,6 @@ import { listMyFacilities, Facility } from '@/lib/facilities';
 import {
   checkInByCode,
   checkInByPlate,
-  checkInByQr,
   registerWalkIn,
   ParkingSession,
 } from '@/lib/sessions';
@@ -16,13 +15,12 @@ import {
 export default function VehicleEntryPage() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [facilityId, setFacilityId] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'manual' | 'walk-in' | 'scan'>('manual');
+  const [activeTab, setActiveTab] = useState<'manual' | 'walk-in'>('manual');
 
   // Input states
   const [code, setCode] = useState('');
   const [plate, setPlate] = useState('');
   const [walkinPlate, setWalkinPlate] = useState('');
-  const [walkinVehicle, setWalkinVehicle] = useState('SEDAN');
 
   const [loading, setLoading] = useState(false);
   const [lastSession, setLastSession] = useState<ParkingSession | null>(null);
@@ -77,7 +75,7 @@ export default function VehicleEntryPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await registerWalkIn(facilityId, walkinPlate.trim(), walkinVehicle);
+      const res = await registerWalkIn(facilityId, walkinPlate.trim());
       setLastSession(res.session);
       setWalkinPlate('');
     } catch (err: any) {
@@ -216,21 +214,6 @@ export default function VehicleEntryPage() {
                       className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase"
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-2">Vehicle Type</label>
-                    <select
-                      value={walkinVehicle}
-                      onChange={(e) => setWalkinVehicle(e.target.value)}
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
-                    >
-                      <option value="SEDAN">Sedan</option>
-                      <option value="SUV">SUV / Crossover</option>
-                      <option value="SMALL_CAR">Compact Car</option>
-                      <option value="MOTORCYCLE">Motorcycle</option>
-                      <option value="MINIBUS">Minibus</option>
-                    </select>
-                  </div>
-
                   <button
                     type="submit"
                     disabled={loading}
@@ -264,12 +247,12 @@ export default function VehicleEntryPage() {
                 </div>
                 <div className="flex justify-between items-center pb-3 border-b border-slate-700">
                   <span className="text-slate-400">Entry Type</span>
-                  <span className="font-medium text-slate-200">{lastSession.entryType}</span>
+                  <span className="font-medium text-slate-200">{lastSession.bookingId ? 'Reservation' : 'Walk-In'}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-400">Time In</span>
                   <span className="font-medium text-slate-200">
-                    {new Date(lastSession.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(lastSession.entryTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
               </div>

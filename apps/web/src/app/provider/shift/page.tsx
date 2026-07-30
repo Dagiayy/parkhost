@@ -1,83 +1,59 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { 
-  Banknote, CalendarDays, Clock, LogIn, LogOut, 
-  Wallet, AlertTriangle, ShieldCheck, RefreshCw
+import {
+  Banknote, Clock, Users, RefreshCw, Wallet, Receipt, Loader2, AlertTriangle
 } from 'lucide-react';
 import { listMyFacilities, Facility } from '@/lib/facilities';
-import {
-  getCurrentAttendantShift,
-  startAttendantShift,
-  endAttendantShift,
-  AttendantShift,
-} from '@/lib/analytics';
+import { getReconciliationReport, ReconciliationReport } from '@/lib/reports';
 
-export default function ShiftCashPage() {
+// This page used to model an "open register / cash float / close & reconcile variance"
+// shift concept - there is no backend for that (no Shift/AttendantShift model or
+// endpoint exists anywhere). What IS real and backend-supported is a live daily cash
+// reconciliation: every CASH payment recorded today, broken down by who recorded it,
+// down to the individual transaction (GET /reports/facilities/:id/reconciliation).
+// This page is that, honestly - not a shift register.
+export default function CashReconciliationPage() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
-  const [currentShift, setCurrentShift] = useState<AttendantShift | null>(null);
-  
-  const [initialFloatInput, setInitialFloatInput] = useState<string>('50');
-  const [physicalCashInput, setPhysicalCashInput] = useState<string>('50');
+  const [facilityId, setFacilityId] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [report, setReport] = useState<ReconciliationReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
 
-  const loadShiftData = async () => {
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await listMyFacilities();
+        setFacilities(res.facilities);
+        if (res.facilities.length > 0) setFacilityId(res.facilities[0].id);
+      } catch (err) {
+        console.error('Failed loading facilities', err);
+      }
+    })();
+  }, []);
+
+  const load = async () => {
+    if (!facilityId) return;
     setLoading(true);
     setError(null);
+    setForbidden(false);
     try {
-      const [facRes, shiftRes] = await Promise.all([
-        listMyFacilities().catch(() => ({ facilities: [] })),
-        getCurrentAttendantShift().catch(() => ({ shift: null })),
-      ]);
-      setFacilities(facRes.facilities);
-      if (facRes.facilities.length > 0 && !selectedFacilityId) {
-        setSelectedFacilityId(facRes.facilities[0].id);
-      }
-      setCurrentShift(shiftRes.shift);
+      const res = await getReconciliationReport(facilityId, date);
+      setReport(res);
     } catch (err: any) {
-      setError(err.message ?? 'Failed to load shift data');
+      if (err?.status === 403) setForbidden(true);
+      else setError(err.message ?? 'Failed to load reconciliation report');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadShiftData();
-  }, []);
-
-  const handleStartShift = async () => {
-    if (!selectedFacilityId) {
-      alert('Please select a facility');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await startAttendantShift(selectedFacilityId, parseFloat(initialFloatInput));
-      setCurrentShift(res.shift);
-    } catch (err: any) {
-      setError(err.message ?? 'Failed to start shift');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleEndShift = async () => {
-    if (!currentShift) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await endAttendantShift(currentShift.id, parseFloat(physicalCashInput));
-      setCurrentShift(res.shift);
-      alert(`Shift closed. Drawer variance: ${res.shift.cashVariance ?? '0.00'} ETB`);
-    } catch (err: any) {
-      setError(err.message ?? 'Failed to end shift');
-    } finally {
-      setLoading(false);
-    }
-  };
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facilityId, date]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
@@ -86,15 +62,14 @@ export default function ShiftCashPage() {
           <Banknote className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl">
-          <h1 className="text-3xl font-bold mb-2">My Shift & Cash Reconciliation</h1>
+          <h1 className="text-3xl font-bold mb-2">Cash Reconciliation</h1>
           <p className="text-emerald-100/80 text-lg leading-relaxed">
-            Manage daily cash float, track drawer variance under Rule #9 reconciliation.
+            Every cash payment recorded at the gate today, by attendant and by transaction.
           </p>
         </div>
-        
         <div className="relative z-10 mt-6 md:mt-0 flex items-center gap-2">
           <button
-            onClick={loadShiftData}
+            onClick={load}
             className="flex items-center px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl border border-white/20 transition-colors backdrop-blur-sm text-sm"
           >
             <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
@@ -103,119 +78,101 @@ export default function ShiftCashPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl">
-          {error}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center gap-4">
+        {facilities.length > 0 && (
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-bold text-slate-700">Facility:</label>
+            <select
+              value={facilityId}
+              onChange={(e) => setFacilityId(e.target.value)}
+              className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              {facilities.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.city})</option>)}
+            </select>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <label className="text-sm font-bold text-slate-700">Date:</label>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            max={new Date().toISOString().slice(0, 10)}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      {error && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl">{error}</div>}
+      {forbidden && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 rounded-xl flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+          This report needs the CAN_VIEW_FINANCIAL_REPORTS permission — ask your Super Admin to grant it.
         </div>
       )}
 
-      {/* Shift State: CLOSED / NO ACTIVE SHIFT */}
-      {(!currentShift || currentShift.status === 'CLOSED') ? (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center max-w-xl mx-auto space-y-6">
-          <CalendarDays className="w-16 h-16 text-slate-300 mx-auto" />
-          <div>
-            <h2 className="text-2xl font-bold text-slate-900 mb-1">No Active Shift</h2>
-            <p className="text-slate-500 text-sm">
-              Open your shift register and specify initial cash float to begin operations.
-            </p>
-          </div>
-
-          <div className="text-left space-y-4 pt-2">
-            {facilities.length > 0 && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Facility</label>
-                <select
-                  value={selectedFacilityId}
-                  onChange={(e) => setSelectedFacilityId(e.target.value)}
-                  className="w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-slate-50 font-medium text-slate-800"
-                >
-                  {facilities.map((f) => (
-                    <option key={f.id} value={f.id}>{f.name} ({f.city})</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Opening Cash Float (ETB)</label>
-              <input
-                type="number"
-                value={initialFloatInput}
-                onChange={(e) => setInitialFloatInput(e.target.value)}
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg focus:ring-2 focus:ring-emerald-500 outline-none text-center"
-              />
-            </div>
-            
-            <button 
-              onClick={handleStartShift}
-              disabled={loading}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
-            >
-              <LogIn className="w-5 h-5" /> Open Shift Register
-            </button>
-          </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-16 text-slate-400 gap-2">
+          <Loader2 className="w-5 h-5 animate-spin" /> Loading…
         </div>
-      ) : (
-        /* Shift State: ACTIVE */
+      ) : report && !forbidden ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-              <div className="flex justify-between items-center border-b pb-4">
-                <div>
-                  <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full">
-                    Active Shift
-                  </span>
-                  <h3 className="font-bold text-slate-900 text-lg mt-1">Shift ID: {currentShift.id.slice(0, 8)}</h3>
-                </div>
-                <Clock className="w-6 h-6 text-slate-400" />
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2"><Receipt className="w-5 h-5 text-slate-400" /> Transactions ({report.transactionCount})</h3>
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Initial Float</span>
-                  <p className="text-2xl font-bold font-mono text-slate-900 mt-1">{currentShift.initialCashFloat} ETB</p>
+              {report.transactions.length === 0 ? (
+                <p className="text-sm text-slate-400 text-center py-8">No cash transactions recorded for this date.</p>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {report.transactions.map((t) => (
+                    <div key={t.paymentId} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm">
+                      <div>
+                        <p className="font-bold text-slate-800">{t.reference ?? t.paymentId.slice(0, 8)}</p>
+                        <p className="text-xs text-slate-500">{t.recordedBy} · {new Date(t.time).toLocaleTimeString()}</p>
+                      </div>
+                      <span className="font-mono font-bold text-emerald-700">{t.amount.toFixed(2)} ETB</span>
+                    </div>
+                  ))}
                 </div>
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Started At</span>
-                  <p className="text-sm font-semibold text-slate-800 mt-1">{new Date(currentShift.startedAt).toLocaleString()}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* End Shift Form */}
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-              <h3 className="font-bold text-slate-900 text-base">Close Shift & Reconcile Cash</h3>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Physical Cash Count in Drawer (ETB)</label>
-                <input
-                  type="number"
-                  value={physicalCashInput}
-                  onChange={(e) => setPhysicalCashInput(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg focus:ring-2 focus:ring-emerald-500 outline-none"
-                />
-              </div>
-              <button
-                onClick={handleEndShift}
-                disabled={loading}
-                className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
-              >
-                <LogOut className="w-5 h-5" /> End Shift & Settle Drawer
-              </button>
+              )}
             </div>
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-3">
-              <h3 className="font-bold text-slate-900 flex items-center">
-                <ShieldCheck className="w-5 h-5 mr-2 text-slate-400" /> Attendant Policy
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-center">
+                <Wallet className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
+                <p className="text-2xl font-bold text-emerald-800">{report.totalCashCollected.toFixed(2)} ETB</p>
+                <p className="text-xs text-emerald-600 font-bold uppercase">Total Cash Collected</p>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 flex items-center gap-1.5"><Clock className="w-4 h-4" /> Date</span>
+                <span className="font-semibold text-slate-800">{report.date}</span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+              <h3 className="font-bold text-slate-900 flex items-center mb-4">
+                <Users className="w-5 h-5 mr-2 text-slate-400" /> By Attendant
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Rule #9 Drawer Reconciliation: Cash float discrepancies will be automatically logged into the audit ledger upon shift closure.
-              </p>
+              {report.byAttendant.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-4">No cash collected yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {report.byAttendant.map((a) => (
+                    <div key={a.attendantId} className="flex justify-between items-center p-2.5 bg-slate-50 rounded-lg text-sm">
+                      <span className="font-semibold text-slate-700">{a.attendantName}</span>
+                      <span className="font-mono font-bold text-slate-900">{a.total.toFixed(2)} ETB <span className="text-xs text-slate-400 font-normal">({a.count})</span></span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

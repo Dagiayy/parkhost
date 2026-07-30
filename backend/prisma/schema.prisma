@@ -148,6 +148,8 @@ model User {
   notifications               Notification[]
   incidentsReported           Incident[]           @relation("IncidentReporter")
   incidentsAssigned           Incident[]           @relation("IncidentAssignedTo")
+  reviewsWritten              Review[]             @relation("ReviewDriver")
+  reviewsReplied              Review[]             @relation("ReviewRepliedBy")
 
   @@index([role])
   @@index([companyId])
@@ -237,6 +239,7 @@ model Facility {
   parkingSessions     ParkingSession[]
   incidents           Incident[]
   dailyStats          DailyFacilityStats[]
+  reviews             Review[]
 
   @@index([companyId])
   @@index([providerId])
@@ -321,18 +324,18 @@ model PriceChangeRequest {
 // (never client-supplied - see vehicles.service.ts), same pattern as
 // createAttendant's companyId.
 model Vehicle {
-  id          String      @id @default(uuid())
-  driverId    String
-  driver      User        @relation(fields: [driverId], references: [id], onDelete: Cascade)
-  plateNumber String
-  vehicleType VehicleType
+  id              String           @id @default(uuid())
+  driverId        String
+  driver          User             @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  plateNumber     String
+  vehicleType     VehicleType
   // Exactly one vehicle per driver may be true at a time - enforced in
   // vehicles.service.ts via a transaction (unset-others-then-set), not a DB constraint,
   // same tradeoff as Company.status transitions being app-enforced rather than DB-level.
-  isDefault   Boolean     @default(false)
-  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
-  bookings    Booking[]
+  isDefault       Boolean          @default(false)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  bookings        Booking[]
   parkingSessions ParkingSession[]
 
   @@unique([driverId, plateNumber])
@@ -516,6 +519,7 @@ model Booking {
   session   ParkingSession?
   payments  Payment[]
   incidents Incident[]
+  review    Review?
 
   @@index([driverId, status])
   @@index([facilityId, startTime, endTime])
@@ -537,13 +541,13 @@ enum ParkingSessionStatus {
 // state machine, never reimplements it); a ParkingSession is the physical stay, which
 // exists for walk-ins that have no Booking at all.
 model ParkingSession {
-  id        String  @id @default(uuid())
+  id        String   @id @default(uuid())
   // Nullable - walk-ins won't have one. Unique - the booking state machine only ever
   // allows CONFIRMED -> CHECKED_IN once, so a booking can never legitimately open a
   // second session; the DB constraint is the backstop against a race between two
   // concurrent check-in attempts hitting the two-step (checkInBooking, then create this
   // row) sequence at the same time.
-  bookingId String? @unique
+  bookingId String?  @unique
   booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
 
   facilityId String
@@ -562,8 +566,8 @@ model ParkingSession {
   attendantId String
   attendant   User   @relation("AttendantSessions", fields: [attendantId], references: [id], onDelete: Restrict)
 
-  entryTime   DateTime  @db.Timestamptz(3)
-  exitTime    DateTime? @db.Timestamptz(3)
+  entryTime   DateTime             @db.Timestamptz(3)
+  exitTime    DateTime?            @db.Timestamptz(3)
   entryPhoto  String?
   damageNotes String?
   status      ParkingSessionStatus @default(ACTIVE)
@@ -605,9 +609,9 @@ enum PaymentStatus {
 // DB-enforced-invariant pattern as User_role_companyId_check - no cross-column @@check
 // DSL in this Prisma version).
 model Payment {
-  id        String  @id @default(uuid())
+  id        String          @id @default(uuid())
   bookingId String?
-  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  booking   Booking?        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   sessionId String?
   session   ParkingSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
 
@@ -749,32 +753,58 @@ enum IncidentStatus {
 }
 
 model Incident {
-  id               String         @id @default(uuid())
+  id               String          @id @default(uuid())
   reporterId       String
-  reporter         User           @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporter         User            @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Cascade)
   reporterRole     Role
   type             IncidentType
   facilityId       String
-  facility         Facility       @relation(fields: [facilityId], references: [id], onDelete: Cascade)
-  photoUrls        String[]       @default([])
+  facility         Facility        @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  photoUrls        String[]        @default([])
   notes            String
-  status           IncidentStatus @default(OPEN)
+  status           IncidentStatus  @default(OPEN)
   linkedBookingId  String?
-  linkedBooking    Booking?       @relation(fields: [linkedBookingId], references: [id], onDelete: SetNull)
+  linkedBooking    Booking?        @relation(fields: [linkedBookingId], references: [id], onDelete: SetNull)
   linkedSessionId  String?
   linkedSession    ParkingSession? @relation(fields: [linkedSessionId], references: [id], onDelete: SetNull)
   assignedToUserId String?
-  assignedToUser   User?          @relation("IncidentAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  assignedToUser   User?           @relation("IncidentAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
   resolutionNotes  String?
-  resolvedAt       DateTime?      @db.Timestamptz(3)
-  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  resolvedAt       DateTime?       @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
 
   @@index([facilityId, status])
   @@index([reporterId])
   @@index([assignedToUserId])
   @@index([linkedBookingId])
   @@index([linkedSessionId])
+}
+
+// A driver's post-stay rating of a facility - one per COMPLETED booking (bookingId
+// unique), never per driver/facility, so a driver who parks at the same facility twice
+// can review both stays independently. reply/repliedAt/repliedById are set once by the
+// facility's COMPANY_ADMIN (or SUPER_ADMIN) via the manager reply endpoint - there is no
+// public read/create for reply, matching Incident's single-mutator-per-field style.
+model Review {
+  id          String    @id @default(uuid())
+  bookingId   String    @unique
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  facilityId  String
+  facility    Facility  @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  driverId    String
+  driver      User      @relation("ReviewDriver", fields: [driverId], references: [id], onDelete: Cascade)
+  rating      Int
+  comment     String?
+  reply       String?
+  repliedAt   DateTime? @db.Timestamptz(3)
+  repliedById String?
+  repliedBy   User?     @relation("ReviewRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId])
+  @@index([driverId])
 }
 
 // Phase 12: one row per (facility, calendar date), written once nightly by
@@ -807,8 +837,8 @@ model DailyFacilityStats {
   // (clipped to the day's boundaries), against the facility's capacity at the time -
   // occupancyRate = occupancyMinutes / (totalCapacitySnapshot * 1440) is computed at
   // report-query time, not stored, so the formula can evolve without a backfill.
-  occupancyMinutes        Int @default(0)
-  totalCapacitySnapshot   Int @default(0)
+  occupancyMinutes      Int @default(0)
+  totalCapacitySnapshot Int @default(0)
 
   incidentsCount Int @default(0)
 

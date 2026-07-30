@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import {
   Users, UserPlus, Activity, Power, LogOut,
-  Search, Loader2, X, Copy, Check, AlertTriangle
+  Search, Loader2, X, Copy, Check, AlertTriangle, MapPin, Car, Clock, Mail, Phone, Calendar,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
+import { listMyFacilities } from '@/lib/facilities';
+import { listFacilitySessions, ParkingSession } from '@/lib/sessions';
 
 interface Attendant {
   id: string;
@@ -16,10 +18,11 @@ interface Attendant {
   createdAt: string;
 }
 
-const activeShifts = [
-  { id: 'SH-992', staff: 'John Davis', location: 'Downtown Garage', startedAt: '08:00 AM', status: 'On Duty' },
-  { id: 'SH-993', staff: 'Maria Garcia', location: 'Airport Terminal A', startedAt: '07:30 AM', status: 'On Duty' },
-];
+function elapsed(entryTime: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(entryTime).getTime()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
 
 export default function StaffManagementPage() {
   const [activeTab, setActiveTab] = useState<'roster' | 'shifts'>('roster');
@@ -29,6 +32,11 @@ export default function StaffManagementPage() {
   const [actingOn, setActingOn] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selected, setSelected] = useState<Attendant | null>(null);
+
+  const [activeSessions, setActiveSessions] = useState<ParkingSession[]>([]);
+  const [shiftsLoading, setShiftsLoading] = useState(false);
+  const [shiftsLoaded, setShiftsLoaded] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -43,11 +51,33 @@ export default function StaffManagementPage() {
     }
   }
 
+  async function loadActiveShifts() {
+    setShiftsLoading(true);
+    try {
+      const facRes = await listMyFacilities();
+      const sessionLists = await Promise.all(
+        facRes.facilities.map((f) => listFacilitySessions(f.id).catch(() => ({ sessions: [] }))),
+      );
+      setActiveSessions(sessionLists.flatMap((r) => r.sessions).filter((s) => s.status === 'ACTIVE'));
+    } catch (err) {
+      console.error('Failed loading active sessions', err);
+    } finally {
+      setShiftsLoading(false);
+      setShiftsLoaded(true);
+    }
+  }
+
   useEffect(() => {
     (async () => {
       await load();
     })();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'shifts' && !shiftsLoaded) {
+      loadActiveShifts();
+    }
+  }, [activeTab, shiftsLoaded]);
 
   async function deactivate(id: string) {
     if (!confirm('Deactivate this attendant? They will be signed out everywhere.')) return;
@@ -158,7 +188,7 @@ export default function StaffManagementPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {filtered.map((employee) => (
-                    <tr key={employee.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={employee.id} onClick={() => setSelected(employee)} className="hover:bg-slate-50/50 transition-colors cursor-pointer">
                       <td className="p-4 pl-6">
                         <div className="font-bold text-slate-900">{employee.name}</div>
                         <div className="text-xs text-slate-500 font-mono mt-0.5">{employee.id}</div>
@@ -179,7 +209,7 @@ export default function StaffManagementPage() {
                         <div className="flex justify-end gap-2">
                           <button
                             disabled={actingOn === employee.id}
-                            onClick={() => forceRelogin(employee.id)}
+                            onClick={(e) => { e.stopPropagation(); forceRelogin(employee.id); }}
                             title="Force re-login on all devices"
                             className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-lg disabled:opacity-50"
                           >
@@ -188,7 +218,7 @@ export default function StaffManagementPage() {
                           {employee.isActive && (
                             <button
                               disabled={actingOn === employee.id}
-                              onClick={() => deactivate(employee.id)}
+                              onClick={(e) => { e.stopPropagation(); deactivate(employee.id); }}
                               title="Deactivate"
                               className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 disabled:opacity-50"
                             >
@@ -212,37 +242,48 @@ export default function StaffManagementPage() {
 
         {activeTab === 'shifts' && (
           <div className="p-8">
-            <h3 className="text-lg font-bold text-slate-900 mb-6 flex items-center">
-              <Activity className="w-5 h-5 mr-2 text-emerald-600" /> Currently On Duty
+            <h3 className="text-lg font-bold text-slate-900 mb-6 flex items-center justify-between">
+              <span className="flex items-center"><Activity className="w-5 h-5 mr-2 text-emerald-600" /> Currently On Duty</span>
+              <button onClick={loadActiveShifts} className="text-xs font-bold text-emerald-600 hover:underline flex items-center gap-1">
+                <Loader2 className={`w-3.5 h-3.5 ${shiftsLoading ? 'animate-spin' : 'hidden'}`} /> Refresh
+              </button>
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {activeShifts.map(shift => (
-                <div key={shift.id} className="border border-slate-200 rounded-xl p-6 shadow-sm relative overflow-hidden group">
-                  <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
-                  <div className="flex justify-between items-start mb-4">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-lg">{shift.staff}</h4>
-                      <p className="text-sm text-slate-500 font-mono">{shift.id}</p>
+            {shiftsLoading ? (
+              <div className="flex items-center justify-center py-16 text-slate-400 gap-2">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading active sessions…
+              </div>
+            ) : activeSessions.length === 0 ? (
+              <p className="text-sm text-slate-400 text-center py-12">No attendant currently has a vehicle checked in. Sessions opened via Vehicle Entry will show here in real time.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {activeSessions.map((session) => (
+                  <div key={session.id} className="border border-slate-200 rounded-xl p-6 shadow-sm relative overflow-hidden group">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-lg">{session.attendant?.name ?? 'Attendant'}</h4>
+                        <p className="text-sm text-slate-500 font-mono flex items-center gap-1"><Car className="w-3.5 h-3.5" /> {session.plateNumber}</p>
+                      </div>
+                      <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-xs font-bold uppercase tracking-wider animate-pulse">Live</span>
                     </div>
-                    <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-xs font-bold uppercase tracking-wider animate-pulse">Live</span>
+                    <div className="space-y-2 mb-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-500 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> Facility</span>
+                        <span className="font-medium text-slate-900">{session.facility?.name ?? '—'}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-500 flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> Entered</span>
+                        <span className="font-medium text-slate-900">{new Date(session.entryTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({elapsed(session.entryTime)} ago)</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-500">Type</span>
+                        <span className="font-medium text-slate-900">{session.bookingId ? 'Reservation' : 'Walk-in'}</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-2 mb-6">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-slate-500">Location</span>
-                      <span className="font-medium text-slate-900">{shift.location}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-slate-500">Started At</span>
-                      <span className="font-medium text-slate-900">{shift.startedAt}</span>
-                    </div>
-                  </div>
-                  <button className="w-full py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-sm font-bold text-slate-700 transition-colors">
-                    View Activity Log
-                  </button>
-                </div>
-              ))}
-            </div>
-            <p className="text-xs text-slate-400 mt-6 text-center">Preview data - live shift tracking is not built yet.</p>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -256,6 +297,84 @@ export default function StaffManagementPage() {
           }}
         />
       )}
+
+      {selected && (
+        <EmployeeDetailModal
+          employee={selected}
+          activeSessionCount={activeSessions.filter((s) => s.attendant?.id === selected.id).length}
+          actingOn={actingOn}
+          onClose={() => setSelected(null)}
+          onForceRelogin={() => forceRelogin(selected.id)}
+          onDeactivate={() => { setSelected(null); deactivate(selected.id); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EmployeeDetailModal({
+  employee,
+  activeSessionCount,
+  actingOn,
+  onClose,
+  onForceRelogin,
+  onDeactivate,
+}: {
+  employee: Attendant;
+  activeSessionCount: number;
+  actingOn: string | null;
+  onClose: () => void;
+  onForceRelogin: () => void;
+  onDeactivate: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+          <div>
+            <h2 className="font-bold text-slate-900 text-lg">{employee.name}</h2>
+            <p className="text-xs text-slate-400 font-mono mt-0.5">{employee.id}</p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <span className={`px-2.5 py-1 text-xs font-bold rounded-md border ${employee.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+              {employee.isActive ? 'Active' : 'Deactivated'}
+            </span>
+            {activeSessionCount > 0 && (
+              <span className="px-2.5 py-1 text-xs font-bold rounded-md border bg-blue-50 text-blue-700 border-blue-200 flex items-center gap-1">
+                <Activity className="w-3 h-3" /> {activeSessionCount} active session{activeSessionCount > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+
+          <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-sm space-y-2">
+            <p className="flex items-center gap-2 text-slate-700"><Mail className="w-3.5 h-3.5 text-slate-400" /> {employee.email}</p>
+            {employee.phone && <p className="flex items-center gap-2 text-slate-700"><Phone className="w-3.5 h-3.5 text-slate-400" /> {employee.phone}</p>}
+            <p className="flex items-center gap-2 text-slate-700"><Calendar className="w-3.5 h-3.5 text-slate-400" /> Joined {new Date(employee.createdAt).toLocaleDateString()}</p>
+          </div>
+
+          <div className="flex gap-2 pt-2 border-t border-slate-100">
+            <button
+              disabled={actingOn === employee.id}
+              onClick={onForceRelogin}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-lg border border-slate-200 disabled:opacity-50"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Force Re-login
+            </button>
+            {employee.isActive && (
+              <button
+                disabled={actingOn === employee.id}
+                onClick={onDeactivate}
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-lg border border-red-200 disabled:opacity-50"
+              >
+                <Power className="w-3.5 h-3.5" /> Deactivate
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

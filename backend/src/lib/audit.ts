@@ -136,6 +136,8 @@ export const AUDIT_ACTIONS = [
   'incident.escalate',
   'incident.resolve',
   'incident.reopen',
+  'review.create',
+  'review.reply',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -155,6 +157,7 @@ export const AUDIT_ENTITY_TYPES = [
   'OfflineSync',
   'Notification',
   'Incident',
+  'Review',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

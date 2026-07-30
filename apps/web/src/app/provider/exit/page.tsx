@@ -5,13 +5,13 @@ import {
   LogOut, Search, Car, Clock, ShieldAlert, 
   CreditCard, Banknote, AlertTriangle
 } from 'lucide-react';
-import { checkOutSession, ParkingSession } from '@/lib/sessions';
+import { checkOutSession, CheckedOutSession } from '@/lib/sessions';
 
 export default function VehicleExitPage() {
   const [sessionIdInput, setSessionIdInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [loading, setLoading] = useState(false);
-  const [completedSession, setCompletedSession] = useState<ParkingSession | null>(null);
+  const [completedSession, setCompletedSession] = useState<CheckedOutSession | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleCheckOutSubmit = async (e: React.FormEvent) => {
@@ -117,15 +117,17 @@ export default function VehicleExitPage() {
                 <div className="flex justify-between">
                   <span className="text-slate-400">Time Out</span>
                   <span className="font-mono">
-                    {completedSession.checkOutTime ? new Date(completedSession.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}
+                    {completedSession.exitTime ? new Date(completedSession.exitTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}
                   </span>
                 </div>
-                {completedSession.totalPrice && (
-                  <div className="flex justify-between pt-2 border-t border-slate-700 text-base font-bold">
-                    <span>Total Paid</span>
-                    <span className="text-emerald-400">{completedSession.totalPrice} ETB</span>
-                  </div>
-                )}
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Duration</span>
+                  <span className="font-mono">{Math.round(completedSession.durationMinutes)} min</span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-slate-700 text-base font-bold">
+                  <span>Total Charged</span>
+                  <span className="text-emerald-400">{completedSession.charge} ETB</span>
+                </div>
               </div>
             ) : (
               <p className="text-slate-400 text-sm py-6 text-center">No completed check-out yet.</p>

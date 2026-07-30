@@ -127,6 +127,8 @@ export interface CreateFacilityInput {
   hasCctv?: boolean;
   allowsOvernight?: boolean;
   isAccessible?: boolean;
+  acceptedVehicleTypes?: string[];
+  gracePeriodMinutes?: number;
 }
 
 export function createFacility(input: CreateFacilityInput) {

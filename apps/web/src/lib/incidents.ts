@@ -43,6 +43,24 @@ export interface ListIncidentsQuery {
   pageSize?: number;
 }
 
+export interface FileIncidentInput {
+  facilityId: string;
+  type: IncidentType;
+  notes: string;
+  photoUrls?: string[];
+  linkedBookingId?: string;
+  linkedSessionId?: string;
+}
+
+// Same endpoint shape for all three filing routes (driver/attendant/manager) - only the
+// path and requireRole differ server-side. This is the manager's (COMPANY_ADMIN's) one.
+export function fileIncident(input: FileIncidentInput) {
+  return apiFetch<Incident>('/manager/incidents', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function listIncidents(query: ListIncidentsQuery = {}) {
   const params = new URLSearchParams();
   if (query.status) params.set('status', query.status);
