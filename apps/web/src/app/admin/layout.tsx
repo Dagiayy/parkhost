@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
+import { AiAssistantWidget } from '@/components/AiAssistantWidget';
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -220,6 +221,9 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* AI Assistant Floating Widget */}
+      <AiAssistantWidget role="admin" />
     </div>
   );
 }

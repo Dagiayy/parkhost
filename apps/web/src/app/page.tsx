@@ -3,6 +3,7 @@ import {
   ShieldCheck, MapPin, Zap, Smartphone, ArrowRight, CheckCircle2, 
   Activity, Radio, ScanLine, WalletCards, Server, Sparkles
 } from 'lucide-react';
+import { AiAssistantWidget } from '@/components/AiAssistantWidget';
 
 export default function Home() {
   return (
@@ -177,6 +178,9 @@ export default function Home() {
           <div>© 2026 ParkHost. Enterprise Smart Parking Infrastructure.</div>
         </div>
       </footer>
+
+      {/* AI Assistant Floating Widget */}
+      <AiAssistantWidget role="driver" />
     </div>
   );
 }
