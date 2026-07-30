@@ -84,6 +84,9 @@ const envSchema = z.object({
   // Sentry SDK no-ops without a DSN, so local dev needs nothing extra; errors still get
   // logged locally either way.
   SENTRY_DSN: z.string().optional(),
+
+  // Google Gemini LLM API Key for dynamic natural language intent & reasoning
+  GEMINI_API_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
