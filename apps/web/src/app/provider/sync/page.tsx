@@ -1,21 +1,88 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { 
   WifiOff, CloudOff, RefreshCw, CheckCircle, Smartphone, 
-  Database, DatabaseZap, Clock, AlertTriangle
+  DatabaseZap, Clock, AlertTriangle, Download
 } from 'lucide-react';
+import { listMyFacilities, Facility } from '@/lib/facilities';
+import {
+  batchOfflineSync,
+  getOfflineCache,
+  OfflineAction,
+  SyncActionResult,
+  OfflineCache,
+} from '@/lib/sync';
 
 export default function OfflineSyncPage() {
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
+  const [cache, setCache] = useState<OfflineCache | null>(null);
+  
+  // Pending queue state
+  const [queue, setQueue] = useState<OfflineAction[]>([]);
+  const [syncResults, setSyncResults] = useState<SyncActionResult[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [synced, setSynced] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSync = () => {
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await listMyFacilities();
+        setFacilities(res.facilities);
+        if (res.facilities.length > 0) {
+          setSelectedFacilityId(res.facilities[0].id);
+        }
+      } catch (err) {
+        console.error('Failed loading facilities', err);
+      }
+    })();
+  }, []);
+
+  const handleDownloadCache = async () => {
+    if (!selectedFacilityId) return;
+    setError(null);
+    try {
+      const res = await getOfflineCache(selectedFacilityId);
+      setCache(res);
+    } catch (err: any) {
+      setError(err.message ?? 'Failed to download offline cache');
+    }
+  };
+
+  useEffect(() => {
+    if (selectedFacilityId) {
+      handleDownloadCache();
+    }
+  }, [selectedFacilityId]);
+
+  const handleTriggerBatchSync = async () => {
+    if (queue.length === 0) {
+      alert('No queued offline actions to synchronize.');
+      return;
+    }
     setIsSyncing(true);
-    setTimeout(() => {
+    setError(null);
+    try {
+      const res = await batchOfflineSync(queue);
+      setSyncResults(res.results);
+      setQueue([]);
+    } catch (err: any) {
+      setError(err.message ?? 'Batch offline sync failed');
+    } finally {
       setIsSyncing(false);
-      setSynced(true);
-    }, 2500);
+    }
+  };
+
+  const addSampleOfflineAction = (type: 'CHECK_IN' | 'WALK_IN') => {
+    const action: OfflineAction = {
+      idempotencyKey: `OFFLINE-UUID-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      actionType: type,
+      facilityId: selectedFacilityId,
+      clientTimestamp: new Date().toISOString(),
+      payload: { plateNumber: 'ET-88392', vehicleType: 'SEDAN' },
+    };
+    setQueue((prev) => [...prev, action]);
   };
 
   return (
@@ -25,140 +92,154 @@ export default function OfflineSyncPage() {
           <WifiOff className="w-48 h-48" />
         </div>
         <div className="relative z-10 max-w-2xl">
-          <h1 className="text-3xl font-bold mb-2">Offline Sync Manager</h1>
+          <h1 className="text-3xl font-bold mb-2">Offline Sync Layer</h1>
           <p className="text-slate-300 text-lg leading-relaxed">
-            Monitor and manually synchronize cached operations recorded while your device was offline.
+            Batch-accept queued offline actions in clientTimestamp order with UUID idempotency key deduping.
           </p>
         </div>
-        <div className="relative z-10 mt-6 md:mt-0">
+        <div className="relative z-10 mt-6 md:mt-0 flex gap-2">
           <button 
-            onClick={handleSync}
-            disabled={isSyncing || synced}
-            className={`flex items-center px-6 py-3 font-bold rounded-xl shadow-lg transition-all border ${
-              synced ? 'bg-emerald-500 text-white border-emerald-400 opacity-50 cursor-not-allowed' : 
-              isSyncing ? 'bg-emerald-600 text-white border-emerald-500 animate-pulse' : 
-              'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'
-            }`}
+            onClick={handleDownloadCache}
+            className="flex items-center px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl border border-white/20 transition-all text-sm"
           >
-            {synced ? (
-              <><CheckCircle className="w-5 h-5 mr-2" /> Fully Synchronized</>
-            ) : (
-              <><RefreshCw className={`w-5 h-5 mr-2 ${isSyncing ? 'animate-spin' : ''}`} /> {isSyncing ? 'Syncing with Server...' : 'Force Manual Sync'}</>
-            )}
+            <Download className="w-4 h-4 mr-2" /> Download Cache
+          </button>
+          <button 
+            onClick={handleTriggerBatchSync}
+            disabled={isSyncing || queue.length === 0}
+            className="flex items-center px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg border border-emerald-400 disabled:opacity-50 text-sm"
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
+            {isSyncing ? 'Syncing...' : `Batch Sync (${queue.length})`}
           </button>
         </div>
       </div>
 
+      {/* Facility Selector */}
+      {facilities.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+          <label className="text-sm font-bold text-slate-700">Facility:</label>
+          <select
+            value={selectedFacilityId}
+            onChange={(e) => setSelectedFacilityId(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            {facilities.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.city})
+              </option>
+            ))}
+          </select>
+          <div className="ml-auto flex gap-2">
+            <button
+              onClick={() => addSampleOfflineAction('CHECK_IN')}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg"
+            >
+              + Queue Check-In Action
+            </button>
+            <button
+              onClick={() => addSampleOfflineAction('WALK_IN')}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg"
+            >
+              + Queue Walk-In Action
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl">
+          {error}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* Sync Status Overview */}
+        {/* Offline Cache Downloaded Info */}
         <div className="md:col-span-1 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <h3 className="font-bold text-slate-900 mb-6 flex items-center">
-              <Smartphone className="w-5 h-5 mr-2 text-slate-400" /> Device Cache Status
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <h3 className="font-bold text-slate-900 flex items-center">
+              <Smartphone className="w-5 h-5 mr-2 text-slate-400" /> Downloaded Offline Cache
             </h3>
             
-            <div className="space-y-4">
-              <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
-                <span className="text-sm font-medium text-slate-600">Pending Entries</span>
-                <span className={`font-bold ${synced ? 'text-emerald-600' : 'text-amber-600'}`}>
-                  {synced ? '0' : '14'}
-                </span>
+            {cache ? (
+              <div className="space-y-3 text-xs">
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-lg">
+                  <span className="text-slate-500">Cached Bookings</span>
+                  <span className="font-bold text-slate-900">{cache.bookings.length}</span>
+                </div>
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-lg">
+                  <span className="text-slate-500">Downloaded At</span>
+                  <span className="font-mono text-slate-800">{new Date(cache.downloadedAt).toLocaleTimeString()}</span>
+                </div>
+                <div className="pt-2">
+                  <span className="font-bold text-slate-700 block mb-1">Pre-cached Codes:</span>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {cache.bookings.map((b) => (
+                      <div key={b.id} className="p-1.5 bg-slate-100 rounded flex justify-between font-mono">
+                        <span>{b.verificationCode}</span>
+                        <span className="text-slate-500">{b.plateNumber}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
-                <span className="text-sm font-medium text-slate-600">Pending Exits</span>
-                <span className={`font-bold ${synced ? 'text-emerald-600' : 'text-amber-600'}`}>
-                  {synced ? '0' : '8'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
-                <span className="text-sm font-medium text-slate-600">Offline Cash Recorded</span>
-                <span className={`font-bold ${synced ? 'text-emerald-600' : 'text-amber-600'}`}>
-                  {synced ? '$0.00' : '$125.00'}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-6 border-t border-slate-100">
-              <div className="flex items-center text-sm">
-                <DatabaseZap className="w-4 h-4 mr-2 text-emerald-500" />
-                <span className="text-slate-600">Last Successful Sync:</span>
-              </div>
-              <div className="font-medium text-slate-900 ml-6 mt-1">
-                {synced ? 'Just now' : '42 minutes ago'}
-              </div>
-            </div>
+            ) : (
+              <p className="text-xs text-slate-400 text-center py-6">Click Download Cache to load offline verification data.</p>
+            )}
           </div>
         </div>
 
-        {/* Unsynchronized Log */}
+        {/* Unsynchronized Log Queue */}
         <div className="md:col-span-2">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden h-full flex flex-col">
             <div className="p-6 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
               <h3 className="font-bold text-slate-900 flex items-center">
                 <CloudOff className="w-5 h-5 mr-2 text-amber-500" /> 
-                Unsynchronized Activity Log
+                Queued Offline Actions ({queue.length})
               </h3>
-              <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                {synced ? '0 Items in Queue' : '22 Items in Queue'}
-              </span>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-0">
-              {synced ? (
-                <div className="h-64 flex flex-col items-center justify-center text-slate-400">
-                  <CheckCircle className="w-12 h-12 mb-4 text-emerald-200" />
-                  <p className="font-medium text-slate-500">All local operations have been synchronized.</p>
+            <div className="flex-1 overflow-y-auto p-0 text-sm">
+              {queue.length === 0 ? (
+                <div className="h-48 flex flex-col items-center justify-center text-slate-400">
+                  <CheckCircle className="w-10 h-10 mb-2 text-emerald-200" />
+                  <p className="font-medium text-slate-500 text-xs">No pending offline actions in queue.</p>
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-white border-b border-slate-100 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      <th className="p-4 pl-6">Timestamp</th>
-                      <th className="p-4">Operation</th>
-                      <th className="p-4">Target / ID</th>
-                      <th className="p-4 text-right pr-6">Metadata</th>
+                    <tr className="bg-white border-b border-slate-100 text-xs font-bold text-slate-400 uppercase">
+                      <th className="p-4 pl-6">Client Timestamp</th>
+                      <th className="p-4">Action</th>
+                      <th className="p-4">Idempotency Key</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    <tr className="hover:bg-slate-50 transition-colors">
-                      <td className="p-4 pl-6 text-sm text-slate-500 flex items-center"><Clock className="w-3 h-3 mr-1.5"/> 14:42:01</td>
-                      <td className="p-4"><span className="text-sm font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">VEHICLE_ENTRY</span></td>
-                      <td className="p-4 text-sm font-mono text-slate-900">BK-91823</td>
-                      <td className="p-4 pr-6 text-sm text-slate-500 text-right">Scanned QR</td>
-                    </tr>
-                    <tr className="hover:bg-slate-50 transition-colors">
-                      <td className="p-4 pl-6 text-sm text-slate-500 flex items-center"><Clock className="w-3 h-3 mr-1.5"/> 14:45:12</td>
-                      <td className="p-4"><span className="text-sm font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">VEHICLE_EXIT</span></td>
-                      <td className="p-4 text-sm font-mono text-slate-900">BK-11029</td>
-                      <td className="p-4 pr-6 text-sm text-slate-500 text-right">No Overstay</td>
-                    </tr>
-                    <tr className="hover:bg-slate-50 transition-colors">
-                      <td className="p-4 pl-6 text-sm text-slate-500 flex items-center"><Clock className="w-3 h-3 mr-1.5"/> 14:45:30</td>
-                      <td className="p-4"><span className="text-sm font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">CASH_PAYMENT</span></td>
-                      <td className="p-4 text-sm font-mono text-slate-900">BK-11029</td>
-                      <td className="p-4 pr-6 text-sm font-bold text-slate-900 text-right">$15.00</td>
-                    </tr>
-                    <tr className="hover:bg-slate-50 transition-colors">
-                      <td className="p-4 pl-6 text-sm text-slate-500 flex items-center"><Clock className="w-3 h-3 mr-1.5"/> 14:50:05</td>
-                      <td className="p-4"><span className="text-sm font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">WALKIN_ENTRY</span></td>
-                      <td className="p-4 text-sm font-mono text-slate-900">XY-9921</td>
-                      <td className="p-4 pr-6 text-sm text-slate-500 text-right">Expected: 2h</td>
-                    </tr>
+                  <tbody className="divide-y divide-slate-50 text-xs">
+                    {queue.map((act) => (
+                      <tr key={act.idempotencyKey}>
+                        <td className="p-4 pl-6 font-mono">{new Date(act.clientTimestamp).toLocaleTimeString()}</td>
+                        <td className="p-4"><span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{act.actionType}</span></td>
+                        <td className="p-4 font-mono text-slate-600">{act.idempotencyKey}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
+
+              {syncResults.length > 0 && (
+                <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
+                  <h4 className="font-bold text-slate-900 text-xs">Last Sync Results:</h4>
+                  {syncResults.map((r) => (
+                    <div key={r.idempotencyKey} className="text-xs p-2 rounded bg-white border flex justify-between">
+                      <span className="font-mono">{r.idempotencyKey}</span>
+                      <span className={`font-bold ${r.status === 'SUCCESS' ? 'text-emerald-700' : 'text-amber-700'}`}>{r.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            
-            {!synced && (
-              <div className="p-4 bg-amber-50 border-t border-amber-100 text-sm text-amber-800 flex items-center">
-                <AlertTriangle className="w-4 h-4 mr-2 text-amber-600" />
-                <strong>Warning:</strong> Duplicate check-ins will be automatically rejected during the synchronization process to prevent double billing.
-              </div>
-            )}
           </div>
         </div>
-
       </div>
     </div>
   );
