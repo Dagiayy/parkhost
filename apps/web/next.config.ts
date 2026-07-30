@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  experimental: {
+    optimizePackageImports: [],
+  },
   webpack: (config) => {
     config.resolve.alias = {
       ...config.resolve.alias,
