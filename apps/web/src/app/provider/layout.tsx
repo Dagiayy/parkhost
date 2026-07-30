@@ -31,11 +31,14 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
 import { AiAssistantWidget } from '@/components/AiAssistantWidget';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { useLanguage } from '@/context/LanguageContext';
 
 function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   async function handleLogout() {
@@ -44,30 +47,30 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   const mainNavItems = [
-    { name: 'Dashboard', href: '/provider', icon: LayoutDashboard },
-    { name: 'My Parking Spots', href: '/provider/spots', icon: MapPin },
-    { name: 'Availability Calendar', href: '/provider/calendar', icon: CalendarDays },
-    { name: 'Bookings', href: '/provider/bookings', icon: ListOrdered },
+    { name: t.providerNav.dashboard, href: '/provider', icon: LayoutDashboard },
+    { name: t.providerNav.spots, href: '/provider/spots', icon: MapPin },
+    { name: t.providerNav.calendar, href: '/provider/calendar', icon: CalendarDays },
+    { name: t.providerNav.bookings, href: '/provider/bookings', icon: ListOrdered },
   ];
 
   const operationsNavItems = [
-    { name: 'Vehicle Entry Gate', href: '/provider/entry', icon: ScanLine },
-    { name: 'Vehicle Exit Gate', href: '/provider/exit', icon: LogOut },
-    { name: 'Shift & Cash', href: '/provider/shift', icon: WalletCards },
-    { name: 'Staff Roster', href: '/provider/staff', icon: Users },
+    { name: t.providerNav.entryGate, href: '/provider/entry', icon: ScanLine },
+    { name: t.providerNav.exitGate, href: '/provider/exit', icon: LogOut },
+    { name: t.providerNav.shiftCash, href: '/provider/shift', icon: WalletCards },
+    { name: t.providerNav.staff, href: '/provider/staff', icon: Users },
   ];
 
   const moreNavItems = [
-    { name: 'Pricing Engine', href: '/provider/pricing', icon: Tag },
-    { name: 'Reports', href: '/provider/reports', icon: BarChart3 },
-    { name: 'Transactions Ledger', href: '/provider/transactions', icon: ReceiptText },
-    { name: 'Incidents', href: '/provider/incidents', icon: ShieldAlert },
-    { name: 'Offline Sync Queue', href: '/provider/sync', icon: CloudOff },
-    { name: 'Notifications', href: '/provider/notifications', icon: Bell },
-    { name: 'Reviews', href: '/provider/reviews', icon: Star },
-    { name: 'Support', href: '/provider/support', icon: LifeBuoy },
-    { name: 'Settings', href: '/provider/settings', icon: Settings },
-    { name: 'Commercial SLA', href: '/provider/commercial', icon: ShieldCheck },
+    { name: t.providerNav.pricing, href: '/provider/pricing', icon: Tag },
+    { name: t.providerNav.reports, href: '/provider/reports', icon: BarChart3 },
+    { name: t.providerNav.transactions, href: '/provider/transactions', icon: ReceiptText },
+    { name: t.providerNav.incidents, href: '/provider/incidents', icon: ShieldAlert },
+    { name: t.providerNav.syncQueue, href: '/provider/sync', icon: CloudOff },
+    { name: t.providerNav.notifications, href: '/provider/notifications', icon: Bell },
+    { name: t.providerNav.reviews, href: '/provider/reviews', icon: Star },
+    { name: t.providerNav.support, href: '/provider/support', icon: LifeBuoy },
+    { name: t.providerNav.settings, href: '/provider/settings', icon: Settings },
+    { name: t.providerNav.commercialSla, href: '/provider/commercial', icon: ShieldCheck },
   ];
 
   const closeSidebar = () => setIsSidebarOpen(false);
@@ -80,8 +83,8 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
             <span className="font-extrabold text-white text-lg">P</span>
           </div>
           <div>
-            <h2 className="text-lg font-black text-white tracking-tight leading-none">ParkHost</h2>
-            <span className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">Provider Workspace</span>
+            <h2 className="text-lg font-black text-white tracking-tight leading-none">{t.nav.brand}</h2>
+            <span className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">{t.nav.providerConsole}</span>
           </div>
         </div>
         <button className="md:hidden text-slate-400 hover:text-white transition-colors" onClick={closeSidebar}>
@@ -176,7 +179,7 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
               className="w-full flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-sm font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
             >
               <LogOut className="w-4 h-4 mr-3 text-rose-400" />
-              Sign Out
+              {t.nav.signOut}
             </button>
           </div>
         </div>
@@ -188,7 +191,7 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
           <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center font-bold text-xs">
             {user?.name ? user.name[0].toUpperCase() : 'P'}
           </div>
-          <div className="overflow-hidden text-xs">
+          <div className="overflow-hidden text-[11px]">
             <p className="font-bold text-slate-200 truncate">{user?.name ?? 'Facility Manager'}</p>
             <p className="text-slate-500 truncate">{user?.email ?? 'host@parkhost.com'}</p>
           </div>
@@ -236,13 +239,14 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
               <Search className="w-4 h-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search bookings, spots..."
+                placeholder={t.nav.searchPlaceholder}
                 className="bg-transparent text-slate-200 outline-none w-full text-xs placeholder:text-slate-500"
               />
             </div>
           </div>
 
           <div className="flex items-center space-x-3">
+            <LanguageToggle />
             <Link
               href="/provider/notifications"
               className="p-2 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-xl transition-colors relative"

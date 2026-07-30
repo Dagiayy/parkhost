@@ -25,11 +25,14 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
 import { AiAssistantWidget } from '@/components/AiAssistantWidget';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { useLanguage } from '@/context/LanguageContext';
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   async function handleLogout() {
@@ -38,21 +41,21 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   const mainNavItems = [
-    { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { name: 'Users', href: '/admin/users', icon: Users },
-    { name: 'Operators', href: '/admin/operators', icon: Briefcase },
-    { name: 'Facilities', href: '/admin/facilities', icon: MapPin },
-    { name: 'Bookings', href: '/admin/bookings', icon: CalendarCheck },
-    { name: 'Financials', href: '/admin/finance', icon: DollarSign },
+    { name: t.adminNav.dashboard, href: '/admin', icon: LayoutDashboard },
+    { name: t.adminNav.users, href: '/admin/users', icon: Users },
+    { name: t.adminNav.operators, href: '/admin/operators', icon: Briefcase },
+    { name: t.adminNav.facilities, href: '/admin/facilities', icon: MapPin },
+    { name: t.adminNav.bookings, href: '/admin/bookings', icon: CalendarCheck },
+    { name: t.adminNav.financials, href: '/admin/finance', icon: DollarSign },
   ];
 
   const moreNavItems = [
-    { name: 'Pricing Queue', href: '/admin/pricing', icon: Tags },
-    { name: 'Disputes & Support', href: '/admin/disputes', icon: AlertOctagon },
-    { name: 'Notifications', href: '/admin/notifications', icon: Bell },
-    { name: 'Analytics', href: '/admin/analytics', icon: PieChart },
-    ...(user?.role === 'SUPER_ADMIN' ? [{ name: 'Roles & RBAC', href: '/admin/roles', icon: Shield }] : []),
-    { name: 'Settings', href: '/admin/settings', icon: Settings },
+    { name: t.adminNav.pricing, href: '/admin/pricing', icon: Tags },
+    { name: t.adminNav.disputes, href: '/admin/disputes', icon: AlertOctagon },
+    { name: t.adminNav.notifications, href: '/admin/notifications', icon: Bell },
+    { name: t.adminNav.analytics, href: '/admin/analytics', icon: PieChart },
+    ...(user?.role === 'SUPER_ADMIN' ? [{ name: t.adminNav.roles, href: '/admin/roles', icon: Shield }] : []),
+    { name: t.adminNav.settings, href: '/admin/settings', icon: Settings },
   ];
 
   const closeSidebar = () => setIsSidebarOpen(false);
@@ -65,8 +68,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             <span className="font-extrabold text-white text-lg">P</span>
           </div>
           <div>
-            <h2 className="text-lg font-black text-white tracking-tight leading-none">ParkHost</h2>
-            <span className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">Admin Console</span>
+            <h2 className="text-lg font-black text-white tracking-tight leading-none">{t.nav.brand}</h2>
+            <span className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">{t.nav.adminConsole}</span>
           </div>
         </div>
         <button className="lg:hidden text-slate-400 hover:text-white transition-colors" onClick={closeSidebar}>
@@ -133,7 +136,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               className="w-full flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-sm font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
             >
               <LogOut className="w-4 h-4 mr-3 text-rose-400" />
-              Sign Out
+              {t.nav.signOut}
             </button>
           </div>
         </div>
@@ -193,13 +196,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               <Search className="w-4 h-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search facilities, users..."
+                placeholder={t.nav.searchPlaceholder}
                 className="bg-transparent text-slate-200 outline-none w-full text-xs placeholder:text-slate-500"
               />
             </div>
           </div>
 
           <div className="flex items-center space-x-3">
+            <LanguageToggle />
             <Link
               href="/admin/notifications"
               className="p-2 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-xl transition-colors relative"

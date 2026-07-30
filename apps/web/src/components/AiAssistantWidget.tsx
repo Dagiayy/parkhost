@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, MessageSquare, Send, X, Bot, Check, ArrowRight, Table, BarChart2, Calendar, MapPin } from 'lucide-react';
 import { queryAiAssistant, AiQueryResult } from '@/lib/ai';
+import { useLanguage } from '@/context/LanguageContext';
+import { LanguageToggle } from '@/components/LanguageToggle';
 
 interface AiAssistantWidgetProps {
   role?: 'driver' | 'provider' | 'admin';
@@ -11,15 +13,24 @@ interface AiAssistantWidgetProps {
 }
 
 export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime }: AiAssistantWidgetProps) {
+  const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<{ sender: 'user' | 'ai'; content: string; result?: AiQueryResult }[]>([
-    {
-      sender: 'ai',
-      content: `Hello! I am your AI Assistant. Ask me anything like:\n• "Find me parking near Bole Airport under 100 birr"\n• "I need parking from 8 AM to 5 PM tomorrow"\n• "How much revenue did we make this week?"\n• "Show operators with more than 20 complaints"`,
-    },
-  ]);
+  const [messages, setMessages] = useState<{ sender: 'user' | 'ai'; content: string; result?: AiQueryResult }[]>([]);
+
+  useEffect(() => {
+    const welcome = language === 'am'
+      ? `ሰላም! እኔ የእርስዎ ስማርት ኤአይ ረዳት ነኝ። የሚከተሉትን በጥያቄ መልክ መጠየቅ ይችላሉ፡\n• "ቦሌ አየር መንገድ አቅራቢያ ከ100 ብር በታች ማቆሚያ ፈልግልኝ"\n• "ነገ ከጠዋቱ 2 ሰዓት እስከ 11 ሰዓት ማቆሚያ ይያዝልኝ"\n• "የዚህ ሳምንት ገቢ ስንት ነው?"\n• "ከ20 በላይ አቤቱታ ያላቸውን ኦፐሬተሮች አሳይ"`
+      : `Hello! I am your AI Assistant. Ask me anything like:\n• "Find me parking near Bole Airport under 100 birr"\n• "I need parking from 8 AM to 5 PM tomorrow"\n• "How much revenue did we make this week?"\n• "Show operators with more than 20 complaints"`;
+
+    setMessages([
+      {
+        sender: 'ai',
+        content: welcome,
+      },
+    ]);
+  }, [language]);
 
   // Keyboard shortcut Cmd + K or Ctrl + K to toggle widget
   useEffect(() => {
@@ -54,7 +65,6 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
         },
       ]);
 
-      // Trigger automatic callbacks if available
       if (res.intent === 'PARSED_SEARCH' && res.searchFilter && onApplyFilters) {
         onApplyFilters(res.searchFilter);
       }
@@ -66,7 +76,7 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
         ...prev,
         {
           sender: 'ai',
-          content: 'Sorry, I encountered an issue parsing your request. Please try again.',
+          content: language === 'am' ? 'ይቅርታ፣ ጥያቄዎን ማስተናገድ አልተቻለም። እባክዎ ደግመው ይሞክሩ።' : 'Sorry, I encountered an issue parsing your request. Please try again.',
         },
       ]);
     } finally {
@@ -82,7 +92,9 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
         className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 text-white font-medium rounded-full shadow-[0_0_30px_rgba(16,185,129,0.35)] transition-all duration-300 hover:scale-105 group border border-white/20"
       >
         <Sparkles className="w-5 h-5 text-amber-300 animate-pulse group-hover:rotate-12 transition-transform" />
-        <span className="text-sm font-semibold tracking-wide">AI Assistant</span>
+        <span className="text-sm font-semibold tracking-wide">
+          {language === 'am' ? 'ኤአይ ረዳት' : 'AI Assistant'}
+        </span>
         <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-black/30 rounded border border-white/20">
           ⌘K
         </kbd>
@@ -100,51 +112,55 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    Smart AI Co-Pilot
+                    {t.aiWidget.title}
                     <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-500/10 rounded-full border border-emerald-500/20">
                       Live
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400">Ask in plain language • Real-time intent parser</p>
+                  <p className="text-xs text-slate-400">{t.aiWidget.subtitle}</p>
                 </div>
               </div>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              <div className="flex items-center gap-2">
+                <LanguageToggle />
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Quick Suggestion Pills */}
             <div className="px-4 py-2.5 bg-slate-950/40 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto scrollbar-none text-xs">
               <button
-                onClick={() => handleSend('Find me parking near Bole Airport under 100 birr')}
+                onClick={() => handleSend(t.aiWidget.chipBole)}
                 className="shrink-0 px-3 py-1.5 bg-slate-800/80 hover:bg-emerald-600/30 hover:border-emerald-500/50 text-slate-300 hover:text-emerald-300 rounded-full border border-slate-700/70 transition-all flex items-center gap-1.5"
               >
                 <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                Bole Airport under 100 ETB
+                {t.aiWidget.chipBole}
               </button>
               <button
-                onClick={() => handleSend('I need parking from 8 AM to 5 PM tomorrow')}
+                onClick={() => handleSend(t.aiWidget.chipTime)}
                 className="shrink-0 px-3 py-1.5 bg-slate-800/80 hover:bg-indigo-600/30 hover:border-indigo-500/50 text-slate-300 hover:text-indigo-300 rounded-full border border-slate-700/70 transition-all flex items-center gap-1.5"
               >
                 <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-                Tomorrow 8 AM - 5 PM
+                {t.aiWidget.chipTime}
               </button>
               <button
-                onClick={() => handleSend('How much revenue did we make this week?')}
+                onClick={() => handleSend(t.aiWidget.chipRevenue)}
                 className="shrink-0 px-3 py-1.5 bg-slate-800/80 hover:bg-teal-600/30 hover:border-teal-500/50 text-slate-300 hover:text-teal-300 rounded-full border border-slate-700/70 transition-all flex items-center gap-1.5"
               >
                 <BarChart2 className="w-3.5 h-3.5 text-teal-400" />
-                Weekly Revenue
+                {t.aiWidget.chipRevenue}
               </button>
               <button
-                onClick={() => handleSend('Show operators with more than 20 complaints')}
+                onClick={() => handleSend(t.aiWidget.chipAdmin)}
                 className="shrink-0 px-3 py-1.5 bg-slate-800/80 hover:bg-amber-600/30 hover:border-amber-500/50 text-slate-300 hover:text-amber-300 rounded-full border border-slate-700/70 transition-all flex items-center gap-1.5"
               >
                 <Table className="w-3.5 h-3.5 text-amber-400" />
-                Operators with &gt;20 Complaints
+                {t.aiWidget.chipAdmin}
               </button>
             </div>
 
@@ -174,13 +190,13 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                     {msg.result && msg.result.intent === 'PARSED_SEARCH' && msg.result.searchFilter && (
                       <div className="mt-3 p-3 bg-slate-900/90 rounded-xl border border-emerald-500/30 space-y-2 text-xs">
                         <div className="font-semibold text-emerald-400 flex items-center gap-1.5">
-                          <Check className="w-4 h-4" /> Search Filters Auto-Populated
+                          <Check className="w-4 h-4" /> {language === 'am' ? 'የፍለጋ ማጣሪያ ተሞልቷል' : 'Search Filters Auto-Populated'}
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-slate-300">
-                          <div><span className="text-slate-400">Location:</span> {msg.result.searchFilter.location}</div>
-                          <div><span className="text-slate-400">Max Price:</span> {msg.result.searchFilter.maxPrice} ETB</div>
-                          <div><span className="text-slate-400">Vehicle:</span> {msg.result.searchFilter.vehicleType}</div>
-                          <div><span className="text-slate-400">Sort By:</span> {msg.result.searchFilter.sortBy}</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'ቦታ:' : 'Location:'}</span> {msg.result.searchFilter.location}</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'ከፍተኛ ዋጋ:' : 'Max Price:'}</span> {msg.result.searchFilter.maxPrice} ETB</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'የመኪና አይነት:' : 'Vehicle:'}</span> {msg.result.searchFilter.vehicleType}</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'வரிሰት:' : 'Sort By:'}</span> {msg.result.searchFilter.sortBy}</div>
                         </div>
                       </div>
                     )}
@@ -188,11 +204,11 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                     {msg.result && msg.result.intent === 'PARSED_BOOKING_TIME' && msg.result.bookingTime && (
                       <div className="mt-3 p-3 bg-slate-900/90 rounded-xl border border-indigo-500/30 space-y-2 text-xs">
                         <div className="font-semibold text-indigo-400 flex items-center gap-1.5">
-                          <Calendar className="w-4 h-4" /> Reservation Schedule Auto-Filled
+                          <Calendar className="w-4 h-4" /> {language === 'am' ? 'የቆይታ ሰዓት ተዘጋጅቷል' : 'Reservation Schedule Auto-Filled'}
                         </div>
                         <div className="space-y-1 text-slate-300">
-                          <div><span className="text-slate-400">Arrival:</span> {msg.result.bookingTime.arrivalFormatted}</div>
-                          <div><span className="text-slate-400">Departure:</span> {msg.result.bookingTime.departureFormatted}</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'መግቢያ:' : 'Arrival:'}</span> {msg.result.bookingTime.arrivalFormatted}</div>
+                          <div><span className="text-slate-400">{language === 'am' ? 'መውጫ:' : 'Departure:'}</span> {msg.result.bookingTime.departureFormatted}</div>
                         </div>
                       </div>
                     )}
@@ -203,15 +219,15 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                         <div className="text-slate-400">{msg.result.managerReport.period}</div>
                         <div className="grid grid-cols-3 gap-2 py-2">
                           <div className="bg-slate-800/80 p-2 rounded-lg text-center">
-                            <div className="text-slate-400 text-[10px]">Total Revenue</div>
+                            <div className="text-slate-400 text-[10px]">{language === 'am' ? 'ጠቅላላ ገቢ' : 'Total Revenue'}</div>
                             <div className="font-bold text-emerald-400 text-sm">{msg.result.managerReport.totalRevenue.toLocaleString()} {msg.result.managerReport.currency}</div>
                           </div>
                           <div className="bg-slate-800/80 p-2 rounded-lg text-center">
-                            <div className="text-slate-400 text-[10px]">Bookings</div>
+                            <div className="text-slate-400 text-[10px]">{language === 'am' ? 'ይዞታዎች' : 'Bookings'}</div>
                             <div className="font-bold text-white text-sm">{msg.result.managerReport.totalBookings}</div>
                           </div>
                           <div className="bg-slate-800/80 p-2 rounded-lg text-center">
-                            <div className="text-slate-400 text-[10px]">Occupancy</div>
+                            <div className="text-slate-400 text-[10px]">{language === 'am' ? 'የቦታ አጠቃቀም' : 'Occupancy'}</div>
                             <div className="font-bold text-indigo-400 text-sm">{msg.result.managerReport.occupancyRate}%</div>
                           </div>
                         </div>
@@ -254,7 +270,7 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                   <div className="w-7 h-7 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 animate-spin">
                     <Sparkles className="w-3.5 h-3.5" />
                   </div>
-                  Thinking & parsing intent...
+                  {language === 'am' ? 'ጥያቄዎ እየተተነተነ ነው...' : 'Thinking & parsing intent...'}
                 </div>
               )}
             </div>
@@ -266,7 +282,7 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder="Ask anything (e.g. Find parking near Bole under 100 ETB)..."
+                placeholder={t.aiWidget.placeholder}
                 className="flex-1 bg-slate-950 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
               />
               <button
