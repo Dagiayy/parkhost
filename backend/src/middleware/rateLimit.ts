@@ -77,6 +77,24 @@ export const globalRateLimiter = rateLimit({
   keyGenerator: keyGenerator('global'),
 });
 
+// /auth/refresh fires automatically on every page load/tab (AuthContext's mount effect)
+// to exchange the httpOnly refresh cookie for a fresh access token - legitimate
+// multi-tab/multi-app usage can easily trigger it more often than a human types a
+// password. It was previously sharing authRateLimiter's 10/15min brute-force budget,
+// which meant normal reload traffic could exhaust it and silently bounce a real session
+// back to the login screen with no visible cause. Unlike /login, a refresh call requires
+// already possessing a valid refresh-token cookie, so it isn't a credential-guessing
+// vector - it only needs a ceiling against a runaway retry loop, not brute-force defense.
+export const refreshRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: redisStore(),
+  keyGenerator: keyGenerator('refresh'),
+  message: { error: 'TooManyRequests', message: 'Too many refresh attempts. Try again later.' },
+});
+
 // Phase 13: tighter than globalRateLimiter specifically for the fully-public,
 // unauthenticated facility-discovery endpoints (search, list, details, price-quote) -
 // these need no account at all to hit, so they're the cheapest possible target for a

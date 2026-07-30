@@ -134,7 +134,16 @@ export async function login(email: string, password: string, req: Request) {
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId, permissions },
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      companyId: user.companyId,
+      phone: user.phone,
+      phoneVerifiedAt: user.phoneVerifiedAt,
+      permissions,
+    },
   };
 }
 
@@ -236,6 +245,8 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
       email: existing.user.email,
       role: existing.user.role,
       companyId: existing.user.companyId,
+      phone: existing.user.phone,
+      phoneVerifiedAt: existing.user.phoneVerifiedAt,
       permissions,
     },
   };
@@ -276,7 +287,7 @@ async function assertEmailAvailable(email: string) {
 }
 
 async function issueSession(
-  user: { id: string; name: string; email: string; role: Role; companyId: string | null },
+  user: { id: string; name: string; email: string; role: Role; companyId: string | null; phone: string | null; phoneVerifiedAt: Date | null },
   req: Request,
 ) {
   const accessToken = signAccessToken(user);
@@ -300,7 +311,16 @@ async function issueSession(
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId, permissions },
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      companyId: user.companyId,
+      phone: user.phone,
+      phoneVerifiedAt: user.phoneVerifiedAt,
+      permissions,
+    },
   };
 }
 

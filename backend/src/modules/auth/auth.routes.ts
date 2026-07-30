@@ -26,7 +26,7 @@ import {
 } from './auth.schemas';
 import { validateBody } from '../../middleware/validate';
 import { requireAuth, requireRole } from '../../middleware/auth';
-import { authRateLimiter, otpRateLimiter, pinRateLimiter } from '../../middleware/rateLimit';
+import { authRateLimiter, otpRateLimiter, pinRateLimiter, refreshRateLimiter } from '../../middleware/rateLimit';
 import { idempotent } from '../../middleware/idempotency';
 import { asyncHandler } from '../../lib/asyncHandler';
 
@@ -50,7 +50,7 @@ authRouter.post(
   validateBody(providerSignupSchema),
   asyncHandler(signupProviderHandler),
 );
-authRouter.post('/refresh', authRateLimiter, asyncHandler(refreshHandler));
+authRouter.post('/refresh', refreshRateLimiter, asyncHandler(refreshHandler));
 authRouter.post('/logout', asyncHandler(logoutHandler));
 authRouter.get('/me', requireAuth, asyncHandler(meHandler));
 authRouter.patch('/me', requireAuth, validateBody(updateProfileSchema), asyncHandler(updateProfileHandler));
