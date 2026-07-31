@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, AlertCircle } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Building2, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 
@@ -11,7 +11,7 @@ type SignupRole = 'DRIVER' | 'COMPANY_ADMIN';
 export default function SignupPage() {
   const router = useRouter();
   const { signup } = useAuth();
-  const [role, setRole] = useState<SignupRole>('DRIVER');
+  const [role, setRole] = useState<SignupRole>('COMPANY_ADMIN');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,48 +46,55 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden my-8">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-tr from-emerald-600/20 via-indigo-600/10 to-transparent blur-[120px] pointer-events-none rounded-full" />
+      
+      <div className="max-w-md w-full bg-slate-900/80 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 shadow-2xl relative z-10">
         <div className="text-center mb-8">
-          <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Create your ParkSpot account</h1>
-          <p className="text-slate-500 mt-1 text-sm">Driver and Parking Manager signup</p>
+          <h1 className="text-2xl font-bold text-white">Create ParkHost Account</h1>
+          <p className="text-slate-400 mt-1 text-xs font-semibold">Operator Organization & Driver Registration</p>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-lg mb-6">
-          <button
-            type="button"
-            onClick={() => setRole('DRIVER')}
-            className={`flex-1 py-2 rounded-md text-sm font-semibold transition-colors ${
-              role === 'DRIVER' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            I&apos;m a Driver
-          </button>
+        {/* Role Toggle Tabs */}
+        <div className="flex bg-slate-950/60 p-1.5 rounded-2xl border border-white/10 mb-6">
           <button
             type="button"
             onClick={() => setRole('COMPANY_ADMIN')}
-            className={`flex-1 py-2 rounded-md text-sm font-semibold transition-colors ${
-              role === 'COMPANY_ADMIN' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+              role === 'COMPANY_ADMIN'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/20'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            I&apos;m a Parking Manager
+            <Building2 className="w-3.5 h-3.5" /> Parking Operator
+          </button>
+          <button
+            type="button"
+            onClick={() => setRole('DRIVER')}
+            className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+              role === 'DRIVER'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/20'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" /> Driver Account
           </button>
         </div>
 
         {error && (
-          <div className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-4 py-3">
-            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold p-4">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-slate-700 mb-1">
-              Full name
+            <label htmlFor="name" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Full Name
             </label>
             <input
               id="name"
@@ -96,15 +103,15 @@ export default function SignupPage() {
               autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+              className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               placeholder="Jane Doe"
             />
           </div>
 
           {role === 'COMPANY_ADMIN' && (
             <div>
-              <label htmlFor="companyName" className="block text-sm font-medium text-slate-700 mb-1">
-                Company name
+              <label htmlFor="companyName" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Organization / Company Name
               </label>
               <input
                 id="companyName"
@@ -112,15 +119,15 @@ export default function SignupPage() {
                 required
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
-                placeholder="Downtown Parking Co."
+                className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
+                placeholder="Downtown Parking Operations"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1">
-              Email
+            <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Email Address
             </label>
             <input
               id="email"
@@ -129,14 +136,14 @@ export default function SignupPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
-              placeholder="you@parkspot.com"
+              className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
+              placeholder="you@parkhost.com"
             />
           </div>
 
           <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-slate-700 mb-1">
-              Phone <span className="text-slate-400 font-normal">(optional)</span>
+            <label htmlFor="phone" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Phone Number <span className="text-slate-500 font-normal lowercase">(optional)</span>
             </label>
             <input
               id="phone"
@@ -144,13 +151,13 @@ export default function SignupPage() {
               autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+              className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               placeholder="+251 9XX XXX XXX"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
               Password
             </label>
             <input
@@ -161,14 +168,14 @@ export default function SignupPage() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+              className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               placeholder="At least 8 characters"
             />
           </div>
 
           <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-700 mb-1">
-              Confirm password
+            <label htmlFor="confirmPassword" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Confirm Password
             </label>
             <input
               id="confirmPassword"
@@ -177,7 +184,7 @@ export default function SignupPage() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-shadow"
+              className="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               placeholder="••••••••"
             />
           </div>
@@ -185,16 +192,16 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg transition-colors"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-60 text-white font-bold text-sm rounded-xl transition-all shadow-lg shadow-emerald-500/25"
           >
-            {submitting ? 'Creating account…' : 'Create account'}
+            {submitting ? 'Registering...' : 'Register Workspace'}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-500">
-          Already have an account?{' '}
-          <a href="/login" className="font-medium text-indigo-600 hover:text-indigo-700">
-            Sign in
+        <p className="mt-6 text-center text-xs text-slate-400 font-medium">
+          Already registered?{' '}
+          <a href="/login" className="font-bold text-emerald-400 hover:underline">
+            Sign In
           </a>
         </p>
       </div>

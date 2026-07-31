@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { 
-  ScanLine, QrCode, Search, Car, CheckCircle2, FileText, RefreshCw, AlertCircle
-} from 'lucide-react';
+import { ScanLine, FileText, AlertCircle, CheckCircle2, Sparkles, Car } from 'lucide-react';
 import { listMyFacilities, Facility } from '@/lib/facilities';
 import {
   checkInByCode,
@@ -11,8 +9,14 @@ import {
   registerWalkIn,
   ParkingSession,
 } from '@/lib/sessions';
+import { useLanguage } from '@/context/LanguageContext';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function VehicleEntryPage() {
+  const { t } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [facilityId, setFacilityId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'manual' | 'walk-in'>('manual');
@@ -86,72 +90,86 @@ export default function VehicleEntryPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center">
-        <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-          <ScanLine className="w-48 h-48" />
+    <div className={`max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-12 ${
+      isDark ? 'text-slate-100' : 'text-slate-900'
+    }`}>
+      {/* Header */}
+      <div className={`flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b pb-6 ${
+        isDark ? 'border-slate-800/80' : 'border-slate-200'
+      }`}>
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 uppercase tracking-widest">
+              Entry Gate Terminal
+            </span>
+          </div>
+          <h1 className={`text-3xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>Vehicle Check-In & Gate Verification</h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">Validate 6-digit reservation passcodes, plate lookups, or issue Rule #10 walk-in tickets.</p>
         </div>
-        <div className="relative z-10 max-w-2xl">
-          <h1 className="text-3xl font-bold mb-2">Gate Check-In & Entry</h1>
-          <p className="text-emerald-100/80 text-lg leading-relaxed">
-            Process reservation check-ins (by 6-digit code or plate) and register walk-in arrivals (Rule #10 single session).
-          </p>
-        </div>
+
+        {facilities.length > 0 && (
+          <div className={`border rounded-2xl p-2 px-4 flex items-center gap-3 ${
+            isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+          }`}>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Gate:</span>
+            <select
+              value={facilityId}
+              onChange={(e) => setFacilityId(e.target.value)}
+              className="bg-transparent text-xs font-bold outline-none cursor-pointer"
+            >
+              {facilities.map((f) => (
+                <option key={f.id} value={f.id} className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
+                  {f.name} ({f.city})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Facility Selector */}
-      {facilities.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
-          <label className="text-sm font-bold text-slate-700">Gate Facility:</label>
-          <select
-            value={facilityId}
-            onChange={(e) => setFacilityId(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            {facilities.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} ({f.city})
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       {error && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl flex items-center gap-2">
-          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+        <div className="bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold p-4 rounded-2xl flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="flex border-b border-slate-100 bg-slate-50">
+          <div className={`border rounded-3xl shadow-xl overflow-hidden ${
+            isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl' : 'bg-white border-slate-200'
+          }`}>
+            <div className={`flex border-b p-1.5 gap-2 ${
+              isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-100 bg-slate-50'
+            }`}>
               <button 
                 onClick={() => setActiveTab('manual')}
-                className={`flex-1 py-4 font-bold text-sm tracking-wide transition-all ${
-                  activeTab === 'manual' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500'
+                className={`flex-1 py-3 rounded-2xl font-bold text-xs tracking-wider uppercase transition-all ${
+                  activeTab === 'manual' 
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/20' 
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Code / Plate Search
+                Reservation Code / Plate
               </button>
               <button 
                 onClick={() => setActiveTab('walk-in')}
-                className={`flex-1 py-4 font-bold text-sm tracking-wide transition-all ${
-                  activeTab === 'walk-in' ? 'bg-white text-emerald-700 border-b-2 border-emerald-600' : 'text-slate-500'
+                className={`flex-1 py-3 rounded-2xl font-bold text-xs tracking-wider uppercase transition-all ${
+                  activeTab === 'walk-in' 
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/20' 
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Walk-In Entry
+                Walk-In Ticket
               </button>
             </div>
 
             <div className="p-8">
               {activeTab === 'manual' && (
-                <div className="max-w-md mx-auto py-4 space-y-6">
+                <div className="max-w-md mx-auto py-2 space-y-6">
                   {/* Code Check-In */}
                   <form onSubmit={handleCodeCheckIn} className="space-y-3">
-                    <label className="block text-sm font-bold text-slate-700">Check-In by 6-Digit Code</label>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">6-Digit Passcode Verification</label>
                     <div className="relative flex gap-2">
                       <input 
                         required
@@ -159,27 +177,29 @@ export default function VehicleEntryPage() {
                         placeholder="e.g. 849201" 
                         value={code}
                         onChange={(e) => setCode(e.target.value)}
-                        className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
+                        className={`flex-1 px-4 py-3.5 border rounded-2xl font-mono text-xl font-bold text-emerald-500 focus:border-emerald-500 outline-none tracking-widest text-center ${
+                          isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                        }`} 
                       />
                       <button
                         type="submit"
                         disabled={loading}
-                        className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md disabled:opacity-50"
+                        className="px-6 py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/20 disabled:opacity-50 text-xs uppercase tracking-wider"
                       >
-                        {loading ? 'Processing...' : 'Check In'}
+                        {loading ? 'Validating...' : 'Verify Passcode'}
                       </button>
                     </div>
                   </form>
 
                   <div className="flex items-center">
-                    <div className="flex-1 h-px bg-slate-200"></div>
-                    <span className="px-4 text-xs font-bold text-slate-400 uppercase">OR</span>
-                    <div className="flex-1 h-px bg-slate-200"></div>
+                    <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}></div>
+                    <span className="px-4 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">OR</span>
+                    <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}></div>
                   </div>
 
                   {/* Plate Check-In */}
                   <form onSubmit={handlePlateCheckIn} className="space-y-3">
-                    <label className="block text-sm font-bold text-slate-700">Check-In by License Plate</label>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">License Plate Lookup</label>
                     <div className="relative flex gap-2">
                       <input 
                         required
@@ -187,14 +207,18 @@ export default function VehicleEntryPage() {
                         placeholder="e.g. AA-12345" 
                         value={plate}
                         onChange={(e) => setPlate(e.target.value)}
-                        className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase" 
+                        className={`flex-1 px-4 py-3.5 border rounded-2xl font-mono text-xl font-bold focus:border-emerald-500 outline-none uppercase tracking-wider text-center ${
+                          isDark ? 'bg-slate-950/60 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`} 
                       />
                       <button
                         type="submit"
                         disabled={loading}
-                        className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-md disabled:opacity-50"
+                        className={`px-6 py-3.5 font-bold rounded-2xl shadow-md disabled:opacity-50 text-xs uppercase tracking-wider ${
+                          isDark ? 'bg-slate-800 hover:bg-slate-700 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'
+                        }`}
                       >
-                        {loading ? 'Processing...' : 'Search Plate'}
+                        {loading ? 'Searching...' : 'Search Plate'}
                       </button>
                     </div>
                   </form>
@@ -202,25 +226,27 @@ export default function VehicleEntryPage() {
               )}
 
               {activeTab === 'walk-in' && (
-                <form onSubmit={handleWalkInSubmit} className="space-y-6 max-w-md mx-auto py-4">
+                <form onSubmit={handleWalkInSubmit} className="space-y-6 max-w-md mx-auto py-2">
                   <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-2">License Plate Number</label>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">License Plate Number</label>
                     <input
                       required
                       type="text"
                       placeholder="e.g. ET-98765"
                       value={walkinPlate}
                       onChange={(e) => setWalkinPlate(e.target.value)}
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-lg font-bold focus:ring-2 focus:ring-emerald-500 outline-none uppercase"
+                      className={`w-full px-4 py-3.5 border rounded-2xl font-mono text-xl font-bold focus:border-emerald-500 outline-none uppercase tracking-wider text-center ${
+                        isDark ? 'bg-slate-950/60 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center justify-center text-base disabled:opacity-50"
+                    className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center text-xs uppercase tracking-wider disabled:opacity-50"
                   >
-                    <FileText className="w-5 h-5 mr-2" />
-                    {loading ? 'Registering...' : 'Register Walk-In & Start Session'}
+                    <FileText className="w-4 h-4 mr-2" />
+                    {loading ? 'Processing...' : 'Register Walk-In & Open Gate'}
                   </button>
                 </form>
               )}
@@ -230,34 +256,40 @@ export default function VehicleEntryPage() {
 
         {/* Sidebar: Last Checked-In Session */}
         <div className="space-y-6">
-          <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl shadow-sm p-6 text-white relative overflow-hidden">
-            <h3 className="font-bold text-lg mb-6 relative z-10">Last Active Gate Entry</h3>
+          <div className={`border rounded-3xl shadow-xl p-6 relative overflow-hidden ${
+            isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl' : 'bg-white border-slate-200'
+          }`}>
+            <h3 className={`font-bold text-sm mb-6 flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Recent Gate Admission
+            </h3>
             
             {lastSession ? (
-              <div className="space-y-4 relative z-10 text-sm">
-                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+              <div className="space-y-4 text-xs font-semibold">
+                <div className={`flex justify-between items-center pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
                   <span className="text-slate-400">Status</span>
-                  <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-bold uppercase">
+                  <span className="bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">
                     {lastSession.status}
                   </span>
                 </div>
-                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
-                  <span className="text-slate-400">Plate</span>
-                  <span className="font-mono font-bold text-lg">{lastSession.plateNumber}</span>
+                <div className={`flex justify-between items-center pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
+                  <span className="text-slate-400">Vehicle Plate</span>
+                  <span className="font-mono font-black text-lg text-emerald-500">{lastSession.plateNumber}</span>
                 </div>
-                <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+                <div className={`flex justify-between items-center pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
                   <span className="text-slate-400">Entry Type</span>
-                  <span className="font-medium text-slate-200">{lastSession.bookingId ? 'Reservation' : 'Walk-In'}</span>
+                  <span className="font-medium">{lastSession.bookingId ? 'Reservation' : 'Walk-In'}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-400">Time In</span>
-                  <span className="font-medium text-slate-200">
-                    {new Date(lastSession.entryTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  <span className="font-medium">
+                    {new Date((lastSession as any).entryTime || (lastSession as any).checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
               </div>
             ) : (
-              <p className="text-slate-400 text-sm py-8 text-center">No recent entry processed yet.</p>
+              <div className="text-slate-400 text-xs py-10 text-center font-semibold">
+                No recent gate entry registered.
+              </div>
             )}
           </div>
         </div>

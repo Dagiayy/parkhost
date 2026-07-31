@@ -24,6 +24,7 @@ import { notificationsRouter } from './modules/notifications/notifications.route
 import { syncRouter } from './modules/sync/sync.routes';
 import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
+import aiRouter from './modules/ai/ai.routes';
 import { reviewsRouter } from './modules/reviews/reviews.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -75,6 +76,7 @@ export function createApp() {
   app.use('/api', syncRouter);
   app.use('/api', incidentsRouter);
   app.use('/api', reportsRouter);
+  app.use('/api/v1/ai', aiRouter);
   app.use('/api', reviewsRouter);
 
   app.use(notFoundHandler);
