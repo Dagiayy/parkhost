@@ -36,9 +36,14 @@ export default function PricingManagement() {
   }, []);
 
   const handleReview = async (id: string, status: 'APPROVED' | 'REJECTED') => {
-    const notes = prompt(`Enter ${status.toLowerCase()} notes (optional):`) ?? undefined;
+    let rejectionReason: string | undefined;
+    if (status === 'REJECTED') {
+      const reason = prompt('Reason for rejecting this price change (required):');
+      if (!reason || !reason.trim()) return;
+      rejectionReason = reason.trim();
+    }
     try {
-      await reviewPriceChangeRequest(id, status, notes);
+      await reviewPriceChangeRequest(id, status, rejectionReason);
       await loadQueue();
     } catch (err: any) {
       alert(err.message ?? 'Action failed');
@@ -105,9 +110,6 @@ export default function PricingManagement() {
                   <div className="flex justify-between items-start">
                     <div>
                       <h3 className="font-bold text-slate-900 text-base">{req.facility?.name ?? 'Facility'}</h3>
-                      <p className="text-slate-400 text-xs flex items-center gap-1 mt-0.5">
-                        <MapPin className="w-3 h-3" /> {req.facility?.city ?? 'Location'}
-                      </p>
                     </div>
                     <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full uppercase">
                       {req.status}
@@ -119,7 +121,7 @@ export default function PricingManagement() {
                     <pre className="text-slate-800 font-mono text-[11px] whitespace-pre-wrap">
                       {JSON.stringify(req.requestedChanges, null, 2)}
                     </pre>
-                    {req.reason && <p className="text-slate-500 italic mt-2">Reason: "{req.reason}"</p>}
+                    {req.note && <p className="text-slate-500 italic mt-2">Note: &quot;{req.note}&quot;</p>}
                   </div>
 
                   <div className="text-xs text-slate-500 flex justify-between">
@@ -150,19 +152,25 @@ export default function PricingManagement() {
 
       {activeTab === 'global' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
-          <h3 className="font-bold text-slate-800 text-base">Platform Wide Rate Constraints</h3>
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 rounded-xl">
+            These aren&apos;t global platform constraints — grace period, commission rate, and overstay charge are all
+            configured per-facility (see each facility&apos;s <code className="font-mono text-xs">FacilityPricing</code> row
+            and <code className="font-mono text-xs">Facility.gracePeriodMinutes</code>), not a single platform-wide value.
+            The numbers below are illustrative defaults, not live data — check <a href="/admin/facilities" className="font-bold underline">Facilities</a> for a specific location&apos;s actual configuration.
+          </div>
+          <h3 className="font-bold text-slate-800 text-base">Typical Defaults</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-slate-500 text-xs font-semibold block">Grace Period Policy</span>
+              <span className="text-slate-500 text-xs font-semibold block">Default Grace Period</span>
               <span className="font-bold text-slate-900 text-lg">30 Minutes</span>
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-slate-500 text-xs font-semibold block">Standard Platform Commission</span>
-              <span className="font-bold text-slate-900 text-lg">15%</span>
+              <span className="text-slate-500 text-xs font-semibold block">Default Platform Commission</span>
+              <span className="font-bold text-slate-900 text-lg">10%</span>
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
               <span className="text-slate-500 text-xs font-semibold block">Overstay Billing Penalty</span>
-              <span className="font-bold text-slate-900 text-lg">1.5x Hourly Rate</span>
+              <span className="font-bold text-slate-900 text-lg">Set per-facility</span>
             </div>
           </div>
         </div>

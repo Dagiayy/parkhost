@@ -75,12 +75,18 @@ export default function OfflineSyncPage() {
   };
 
   const addSampleOfflineAction = (type: 'CHECK_IN' | 'WALK_IN') => {
+    if (!selectedFacilityId) return;
+    // idempotencyKey must be a real UUID (offlineActionSchema requires .uuid()) -
+    // crypto.randomUUID() is what a real offline-capable client would generate at
+    // queue-time, before it ever has network access to ask a server for one.
     const action: OfflineAction = {
-      idempotencyKey: `OFFLINE-UUID-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      idempotencyKey: crypto.randomUUID(),
       actionType: type,
-      facilityId: selectedFacilityId,
       clientTimestamp: new Date().toISOString(),
-      payload: { plateNumber: 'ET-88392', vehicleType: 'SEDAN' },
+      // CHECK_IN dispatches by plateNumber+facilityId when there's no code (see
+      // sync.service.ts::executeOfflineAction) - no vehicleType field exists on either
+      // action's real payload shape (checkInByPlateSchema / walkInRegistrationSchema).
+      payload: { plateNumber: `ET-${Math.floor(10000 + Math.random() * 90000)}`, facilityId: selectedFacilityId },
     };
     setQueue((prev) => [...prev, action]);
   };
@@ -164,22 +170,26 @@ export default function OfflineSyncPage() {
             {cache ? (
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-lg">
-                  <span className="text-slate-500">Cached Bookings</span>
-                  <span className="font-bold text-slate-900">{cache.bookings.length}</span>
+                  <span className="text-slate-500">Cached Bookings (today, CONFIRMED)</span>
+                  <span className="font-bold text-slate-900">{cache.confirmedBookings.length}</span>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-lg">
-                  <span className="text-slate-500">Downloaded At</span>
-                  <span className="font-mono text-slate-800">{new Date(cache.downloadedAt).toLocaleTimeString()}</span>
+                  <span className="text-slate-500">Synced At</span>
+                  <span className="font-mono text-slate-800">{new Date(cache.syncedAt).toLocaleTimeString()}</span>
                 </div>
                 <div className="pt-2">
                   <span className="font-bold text-slate-700 block mb-1">Pre-cached Codes:</span>
                   <div className="space-y-1 max-h-40 overflow-y-auto">
-                    {cache.bookings.map((b) => (
-                      <div key={b.id} className="p-1.5 bg-slate-100 rounded flex justify-between font-mono">
-                        <span>{b.verificationCode}</span>
-                        <span className="text-slate-500">{b.plateNumber}</span>
-                      </div>
-                    ))}
+                    {cache.confirmedBookings.length === 0 ? (
+                      <p className="text-slate-400 text-center py-3">No confirmed bookings today.</p>
+                    ) : (
+                      cache.confirmedBookings.map((b) => (
+                        <div key={b.id} className="p-1.5 bg-slate-100 rounded flex justify-between font-mono">
+                          <span>{b.numericCode ?? b.bookingNumber}</span>
+                          <span className="text-slate-500">{b.vehicle.plateNumber}</span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -230,9 +240,12 @@ export default function OfflineSyncPage() {
                 <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
                   <h4 className="font-bold text-slate-900 text-xs">Last Sync Results:</h4>
                   {syncResults.map((r) => (
-                    <div key={r.idempotencyKey} className="text-xs p-2 rounded bg-white border flex justify-between">
-                      <span className="font-mono">{r.idempotencyKey}</span>
-                      <span className={`font-bold ${r.status === 'SUCCESS' ? 'text-emerald-700' : 'text-amber-700'}`}>{r.status}</span>
+                    <div key={r.idempotencyKey} className="text-xs p-2 rounded bg-white border space-y-1">
+                      <div className="flex justify-between">
+                        <span className="font-mono text-slate-600">{r.actionType} · {r.idempotencyKey.slice(0, 8)}...</span>
+                        <span className={`font-bold ${r.success ? 'text-emerald-700' : 'text-rose-700'}`}>{r.status}</span>
+                      </div>
+                      {r.conflictReason && <p className="text-rose-600">{r.conflictReason}</p>}
                     </div>
                   ))}
                 </div>

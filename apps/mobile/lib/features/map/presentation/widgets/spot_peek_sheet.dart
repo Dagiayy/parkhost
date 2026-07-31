@@ -1,39 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:park_spot/core/constants/mock_data.dart';
-import 'package:park_spot/core/theme/app_theme.dart';
+import 'package:park_spot/features/facilities/data/facility_models.dart';
 import 'package:park_spot/features/spot_details/presentation/spot_details_sheet.dart';
 
+/// Real FacilitySearchResult fields - no fake rating/reviewCount/imageUrls (search
+/// results don't carry photos; those only exist on the full facility detail fetch).
 class SpotPeekSheet extends StatelessWidget {
-  final ParkingSpot spot;
+  final FacilitySearchResult spot;
   final VoidCallback onClose;
 
-  const SpotPeekSheet({
-    super.key,
-    required this.spot,
-    required this.onClose,
-  });
+  const SpotPeekSheet({super.key, required this.spot, required this.onClose});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onVerticalDragEnd: (details) {
-        if (details.primaryVelocity! > 0) {
-          onClose();
-        }
+        if (details.primaryVelocity! > 0) onClose();
       },
       child: Container(
         margin: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.15),
-              blurRadius: 30,
-              offset: const Offset(0, 15),
-            ),
-          ],
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 30, offset: const Offset(0, 15))],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
@@ -45,24 +34,21 @@ class SpotPeekSheet extends StatelessWidget {
                   context: context,
                   isScrollControlled: true,
                   backgroundColor: Colors.transparent,
-                  builder: (context) => SpotDetailsSheet(spot: spot),
+                  builder: (context) => SpotDetailsSheet(facilityId: spot.id),
                 );
               },
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Hero(
-                      tag: 'spot_image_${spot.id}',
-                      child: ClipRRect(
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).primaryColor.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(16),
-                        child: Image.network(
-                          spot.imageUrls.first,
-                          width: 80,
-                          height: 80,
-                          fit: BoxFit.cover,
-                        ),
                       ),
+                      child: Icon(LucideIcons.parkingCircle, color: Theme.of(context).primaryColor, size: 32),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -74,22 +60,14 @@ class SpotPeekSheet extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
-                                child: Text(
-                                  spot.title,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                child: Text(spot.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
-                              GestureDetector(
-                                onTap: onClose,
-                                child: Icon(LucideIcons.x, size: 20, color: Colors.grey),
-                              ),
+                              GestureDetector(onTap: onClose, child: Icon(LucideIcons.x, size: 20, color: Colors.grey)),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            spot.address,
+                            spot.landmarks ?? spot.address,
                             style: TextStyle(color: Theme.of(context).textTheme.bodyMedium?.color, fontSize: 13),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -100,21 +78,20 @@ class SpotPeekSheet extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.secondary.withOpacity(0.1),
+                                  color: (spot.availableReservableSpaces > 0 ? Colors.green : Colors.orange).withOpacity(0.15),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Icon(LucideIcons.star, size: 12, color: Theme.of(context).colorScheme.secondary),
-                                    const SizedBox(width: 4),
-                                    Text('${spot.rating}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary)),
-                                  ],
+                                child: Text(
+                                  spot.availableReservableSpaces > 0 ? '${spot.availableReservableSpaces} spots left' : 'Full',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: spot.availableReservableSpaces > 0 ? Colors.green : Colors.orange),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Icon(LucideIcons.mapPin, size: 12, color: Theme.of(context).primaryColor),
-                              const SizedBox(width: 4),
-                              Text('${spot.distance} mi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                              if (spot.distanceKm != null) ...[
+                                const SizedBox(width: 12),
+                                Icon(LucideIcons.mapPin, size: 12, color: Theme.of(context).primaryColor),
+                                const SizedBox(width: 4),
+                                Text('${spot.distanceKm!.toStringAsFixed(1)} km', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                              ],
                             ],
                           ),
                         ],

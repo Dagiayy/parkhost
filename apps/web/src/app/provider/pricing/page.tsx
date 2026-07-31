@@ -18,9 +18,11 @@ export default function PricingPage() {
   const [history, setHistory] = useState<PriceChangeRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Form state
+  // Form state - hourlyRate and overstayChargePerHour are required on every request
+  // (see upsertFacilityPricingSchema), so both are editable, pre-filled from current pricing.
   const [proposedRate, setProposedRate] = useState('');
-  const [reason, setReason] = useState('Market Adjustment');
+  const [proposedOverstayRate, setProposedOverstayRate] = useState('');
+  const [reasonPreset, setReasonPreset] = useState('Market Adjustment');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -49,6 +51,10 @@ export default function PricingPage() {
       ]);
       setPricing(pricingRes.pricing);
       setHistory(historyRes.requests);
+      if (pricingRes.pricing) {
+        setProposedRate(pricingRes.pricing.hourlyRate);
+        setProposedOverstayRate(pricingRes.pricing.overstayChargePerHour);
+      }
     } catch (err) {
       console.error('Failed loading facility pricing data', err);
     }
@@ -64,15 +70,23 @@ export default function PricingPage() {
     e.preventDefault();
     setMessage(null);
     const rateNum = parseFloat(proposedRate);
+    const overstayNum = parseFloat(proposedOverstayRate);
     if (isNaN(rateNum) || rateNum <= 0) {
       setMessage({ type: 'error', text: 'Please enter a valid positive proposed hourly rate.' });
       return;
     }
+    if (isNaN(overstayNum) || overstayNum < 0) {
+      setMessage({ type: 'error', text: 'Please enter a valid overstay charge per hour.' });
+      return;
+    }
     setSubmitting(true);
     try {
-      await createPriceChangeRequest(selectedFacilityId, { hourlyRate: rateNum }, reason);
+      await createPriceChangeRequest(
+        selectedFacilityId,
+        { hourlyRate: rateNum, overstayChargePerHour: overstayNum },
+        reasonPreset,
+      );
       setMessage({ type: 'success', text: 'Price change request submitted to Super Admin (Rule #4).' });
-      setProposedRate('');
       await loadFacilityData(selectedFacilityId);
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message ?? 'Submission failed' });
@@ -151,9 +165,9 @@ export default function PricingPage() {
                 </p>
               </div>
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                <p className="text-xs font-medium text-slate-500 mb-1">Daily Max Rate</p>
+                <p className="text-xs font-medium text-slate-500 mb-1">Daily Rate</p>
                 <p className="text-3xl font-bold text-slate-900">
-                  {pricing?.dailyMaxRate ?? '150'} ETB
+                  {pricing?.dailyRate ?? 'Not set'} {pricing?.dailyRate && 'ETB'}
                 </p>
               </div>
               <div className="p-4 bg-rose-50 border border-rose-100 rounded-xl">
@@ -169,13 +183,14 @@ export default function PricingPage() {
             {/* Request Form */}
             <form onSubmit={handleSubmitRequest} className="border-t border-slate-100 pt-6 space-y-4">
               <h3 className="font-bold text-slate-900 text-base">Request Price Change</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Proposed Hourly Rate (ETB)</label>
                   <input
                     required
                     type="number"
                     step="0.01"
+                    min="0.01"
                     placeholder="e.g. 25.00"
                     value={proposedRate}
                     onChange={(e) => setProposedRate(e.target.value)}
@@ -183,10 +198,23 @@ export default function PricingPage() {
                   />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Overstay Charge (ETB/hr)</label>
+                  <input
+                    required
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="e.g. 30.00"
+                    value={proposedOverstayRate}
+                    onChange={(e) => setProposedOverstayRate(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
+                  />
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Reason for Change</label>
                   <select
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    value={reasonPreset}
+                    onChange={(e) => setReasonPreset(e.target.value)}
                     className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-medium"
                   >
                     <option value="Market Adjustment">Market Adjustment</option>
@@ -195,6 +223,7 @@ export default function PricingPage() {
                   </select>
                 </div>
               </div>
+              <p className="text-xs text-slate-400">Both the hourly rate and overstay charge are required on every request, even if you&apos;re only changing one.</p>
               <button
                 type="submit"
                 disabled={submitting}
@@ -223,7 +252,7 @@ export default function PricingPage() {
                   <div key={req.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1 text-xs">
                     <div className="flex justify-between font-bold">
                       <span className="text-slate-800">
-                        Hourly: {String((req.requestedChanges as any)?.hourlyRate ?? '-')} ETB
+                        Hourly: {String(req.requestedChanges?.hourlyRate ?? '-')} ETB
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] uppercase ${
@@ -237,7 +266,10 @@ export default function PricingPage() {
                         {req.status}
                       </span>
                     </div>
-                    {req.reason && <p className="text-slate-500 italic">"{req.reason}"</p>}
+                    {req.note && <p className="text-slate-500 italic">&quot;{req.note}&quot;</p>}
+                    {req.status === 'REJECTED' && req.rejectionReason && (
+                      <p className="text-rose-600">Rejected: &quot;{req.rejectionReason}&quot;</p>
+                    )}
                     <p className="text-slate-400 text-[10px]">{new Date(req.createdAt).toLocaleDateString()}</p>
                   </div>
                 ))}

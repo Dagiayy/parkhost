@@ -24,7 +24,7 @@ class OfflineBanner extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'OFFLINE MODE — Transactions queued: ${syncState.pendingQueueCount}',
+                    'OFFLINE MODE — Transactions queued: ${syncState.queue.length}',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -40,7 +40,7 @@ class OfflineBanner extends ConsumerWidget {
               ],
             ),
           ),
-        if (syncState.isOnline && syncState.pendingQueueCount > 0)
+        if (syncState.isOnline && syncState.queue.isNotEmpty)
           Container(
             color: AttendantTheme.info,
             width: double.infinity,
@@ -51,10 +51,16 @@ class OfflineBanner extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Syncing ${syncState.pendingQueueCount} offline transactions...',
+                    syncState.syncing ? 'Syncing ${syncState.queue.length} offline transactions...' : '${syncState.queue.length} transactions pending sync',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.bold),
                   ),
                 ),
+                if (!syncState.syncing)
+                  TextButton(
+                    onPressed: () => ref.read(syncControllerProvider.notifier).syncQueuedTransactions(),
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: Text('SYNC NOW', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.w800)),
+                  ),
               ],
             ),
           ),

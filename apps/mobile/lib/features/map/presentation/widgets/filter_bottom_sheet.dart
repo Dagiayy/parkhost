@@ -1,36 +1,45 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:park_spot/providers/app_providers.dart';
 
-class FilterBottomSheet extends StatefulWidget {
+const _amenityLabels = {
+  'isCovered': 'Covered Parking',
+  'hasSecurityGuard': 'Security Guard',
+  'hasCctv': 'CCTV',
+  'allowsOvernight': 'Overnight Parking',
+  'isAccessible': 'Accessible (Disabled)',
+};
+
+const _sortLabels = {'nearest': 'Nearest', 'price_asc': 'Lowest Price', 'availability_desc': 'Highest Availability'};
+
+/// Real filters - every control here writes to a provider the map screen's search call
+/// actually reads (SearchFacilitiesParams' real minPrice/maxPrice/sort/amenity params).
+/// The old version's sliders/chips updated only local widget state that nothing consumed.
+class FilterBottomSheet extends ConsumerStatefulWidget {
   const FilterBottomSheet({super.key});
 
   @override
-  State<FilterBottomSheet> createState() => _FilterBottomSheetState();
+  ConsumerState<FilterBottomSheet> createState() => _FilterBottomSheetState();
 }
 
-class _FilterBottomSheetState extends State<FilterBottomSheet> {
-  double _maxPrice = 10.0;
-  double _maxDistance = 5.0;
-  String _sortBy = 'Nearest';
-  final List<String> _selectedAmenities = [];
+class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
+  late double _maxPrice;
+  late String? _sortBy;
+  late Set<String> _selectedAmenities;
 
-  void _toggleAmenity(String amenity) {
-    setState(() {
-      if (_selectedAmenities.contains(amenity)) {
-        _selectedAmenities.remove(amenity);
-      } else {
-        _selectedAmenities.add(amenity);
-      }
-    });
+  @override
+  void initState() {
+    super.initState();
+    _maxPrice = ref.read(maxPriceFilterProvider) ?? 200;
+    _sortBy = ref.read(sortFilterProvider);
+    _selectedAmenities = {...ref.read(activeAmenityFiltersProvider)};
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -42,10 +51,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('Filters & Sorting', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  IconButton(
-                    icon: Icon(LucideIcons.x),
-                    onPressed: () => Navigator.pop(context),
-                  )
+                  IconButton(icon: Icon(LucideIcons.x), onPressed: () => Navigator.pop(context)),
                 ],
               ),
             ),
@@ -59,14 +65,14 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: ['Nearest', 'Lowest Price', 'Highest Availability'].map((sort) {
-                        final isSelected = _sortBy == sort;
+                      children: _sortLabels.entries.map((entry) {
+                        final isSelected = _sortBy == entry.key;
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: FilterChip(
-                            label: Text(sort),
+                            label: Text(entry.value),
                             selected: isSelected,
-                            onSelected: (_) => setState(() => _sortBy = sort),
+                            onSelected: (_) => setState(() => _sortBy = entry.key),
                             selectedColor: Theme.of(context).primaryColor.withOpacity(0.2),
                             checkmarkColor: Theme.of(context).primaryColor,
                           ),
@@ -79,44 +85,28 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Max Price / Hour', style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text('\$${_maxPrice.toStringAsFixed(2)}', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
+                      Text('${_maxPrice.toStringAsFixed(0)} ETB', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
                     ],
                   ),
-                  Slider(
-                    value: _maxPrice,
-                    min: 1,
-                    max: 50,
-                    divisions: 49,
-                    onChanged: (val) => setState(() => _maxPrice = val),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Max Walking Distance', style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text('${_maxDistance.toStringAsFixed(1)} km', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  Slider(
-                    value: _maxDistance,
-                    min: 0.1,
-                    max: 10,
-                    onChanged: (val) => setState(() => _maxDistance = val),
-                  ),
+                  Slider(value: _maxPrice, min: 10, max: 500, divisions: 49, onChanged: (val) => setState(() => _maxPrice = val)),
                   const SizedBox(height: 16),
                   Text('Amenities & Security', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: [
-                      'Covered Parking', 'Security Guard', 'CCTV', 'Overnight Parking', 'Accessible (Disabled)'
-                    ].map((amenity) {
-                      final isSelected = _selectedAmenities.contains(amenity);
+                    children: _amenityLabels.entries.map((entry) {
+                      final isSelected = _selectedAmenities.contains(entry.key);
                       return FilterChip(
-                        label: Text(amenity),
+                        label: Text(entry.value),
                         selected: isSelected,
-                        onSelected: (_) => _toggleAmenity(amenity),
+                        onSelected: (_) => setState(() {
+                          if (isSelected) {
+                            _selectedAmenities.remove(entry.key);
+                          } else {
+                            _selectedAmenities.add(entry.key);
+                          }
+                        }),
                         selectedColor: Theme.of(context).primaryColor.withOpacity(0.2),
                         checkmarkColor: Theme.of(context).primaryColor,
                       );
@@ -132,7 +122,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () {
+                        ref.read(maxPriceFilterProvider.notifier).state = null;
+                        ref.read(sortFilterProvider.notifier).state = null;
+                        ref.read(activeAmenityFiltersProvider.notifier).state = {};
+                        Navigator.pop(context);
+                      },
                       style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
                       child: Text('Clear All'),
                     ),
@@ -141,7 +136,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   Expanded(
                     flex: 2,
                     child: FilledButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () {
+                        ref.read(maxPriceFilterProvider.notifier).state = _maxPrice;
+                        ref.read(sortFilterProvider.notifier).state = _sortBy;
+                        ref.read(activeAmenityFiltersProvider.notifier).state = _selectedAmenities;
+                        Navigator.pop(context);
+                      },
                       style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
                       child: Text('Apply Filters'),
                     ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
@@ -12,6 +11,11 @@ import 'package:park_spot_attendant/features/auth/application/auth_controller.da
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
 import 'package:park_spot_attendant/features/security/presentation/active_sessions_screen.dart';
 
+/// Real identity (authState.user) instead of the old mock's fake ShiftState fields -
+/// the account name/email/facility come from the actual logged-in session. Performance
+/// badges (99.4% scan accuracy, 142 shifts, etc.) were pure fiction with no backend
+/// counterpart - removed rather than faked. Device prefs (printer/haptics/beep/contrast)
+/// are legitimate local-only settings with no backend equivalent expected - left as-is.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -23,32 +27,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _hapticFeedback = true;
   bool _scanBeepSound = true;
   bool _highContrastOutdoor = true;
-  final String _selectedPrinter = 'Bluetooth POS-58 (Connected)';
+
+  void _logout() {
+    ref.read(shiftControllerProvider.notifier).resetForLogout();
+    ref.read(authControllerProvider.notifier).logout();
+    Navigator.popUntil(context, (route) => route.isFirst);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final shiftState = ref.watch(shiftControllerProvider);
+    final user = ref.watch(authControllerProvider).user;
+    final facility = ref.watch(shiftControllerProvider).selectedFacility;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.profileTitle),
-        actions: [
-          IconButton(
-            icon: Icon(LucideIcons.logOut, color: Theme.of(context).colorScheme.error),
-            onPressed: () {
-              ref.read(shiftControllerProvider.notifier).resetForLogout();
-              ref.read(authControllerProvider.notifier).logout();
-              Navigator.popUntil(context, (route) => route.isFirst);
-            },
-          ),
-        ],
+        actions: [IconButton(icon: Icon(LucideIcons.logOut, color: Theme.of(context).colorScheme.error), onPressed: _logout)],
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Profile Card Header
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
@@ -57,60 +57,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 36,
-                          backgroundColor: Theme.of(context).primaryColor.withOpacity(0.15),
-                          child: Icon(LucideIcons.userCheck, color: Theme.of(context).primaryColor, size: 36),
-                        ),
+                        CircleAvatar(radius: 36, backgroundColor: Theme.of(context).primaryColor.withOpacity(0.15), child: Icon(LucideIcons.userCheck, color: Theme.of(context).primaryColor, size: 36)),
                         SizedBox(width: 20),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(shiftState.attendantName, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                              Text(user?.name ?? '', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
                               SizedBox(height: 4),
-                              Text(AppLocalizations.of(context)!.employeeId(shiftState.employeeCode), style: Theme.of(context).textTheme.bodySmall),
+                              Text(user?.email ?? '', style: Theme.of(context).textTheme.bodySmall),
                               SizedBox(height: 12),
-                              StatusBadge(
-                                label: shiftState.isClockedIn ? AppLocalizations.of(context)!.activeOnShift : AppLocalizations.of(context)!.offDuty,
-                                color: shiftState.isClockedIn ? AttendantTheme.success : AttendantTheme.warning,
-                              ),
+                              StatusBadge(label: AppLocalizations.of(context)!.activeOnShift, color: AttendantTheme.success),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    Divider(height: 32, color: Theme.of(context).dividerColor),
-                    Row(
-                      children: [
-                        Icon(LucideIcons.building, size: 20, color: AttendantTheme.info),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(shiftState.assignedFacility, style: Theme.of(context).textTheme.titleMedium),
-                        ),
-                      ],
-                    ),
+                    if (facility != null) ...[
+                      Divider(height: 32, color: Theme.of(context).dividerColor),
+                      Row(
+                        children: [
+                          Icon(LucideIcons.building, size: 20, color: AttendantTheme.info),
+                          SizedBox(width: 12),
+                          Expanded(child: Text(facility.name, style: Theme.of(context).textTheme.titleMedium)),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
             SizedBox(height: 32),
 
-            // Performance Badges & Stats Row
-            Text(AppLocalizations.of(context)!.performanceBenchmarks, style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(height: 16),
-            Row(
-              children: [
-                _buildStatBadge('99.4%', AppLocalizations.of(context)!.scanAccuracy, LucideIcons.checkCheck, AttendantTheme.success),
-                SizedBox(width: 12),
-                _buildStatBadge('142', AppLocalizations.of(context)!.shiftsWorked, LucideIcons.calendar, Theme.of(context).primaryColor),
-                SizedBox(width: 12),
-                _buildStatBadge('0', AppLocalizations.of(context)!.safetyEscs, LucideIcons.shieldCheck, AttendantTheme.info),
-              ],
-            ),
-            SizedBox(height: 32),
-
-            // Operational Preferences
             Text(AppLocalizations.of(context)!.gateOperationalSettings, style: Theme.of(context).textTheme.titleMedium),
             SizedBox(height: 16),
             Card(
@@ -167,42 +145,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             SizedBox(height: 32),
 
-            // Bluetooth Hardware Setup
-            Text(AppLocalizations.of(context)!.hardwarePrinter, style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(height: 16),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.printer, color: AttendantTheme.info, size: 28),
-                    SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(AppLocalizations.of(context)!.activeMobilePrinter, style: Theme.of(context).textTheme.labelSmall),
-                          SizedBox(height: 4),
-                          Text(_selectedPrinter, style: Theme.of(context).textTheme.titleMedium),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(LucideIcons.refreshCw, size: 20, color: Theme.of(context).primaryColor),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Scanning for paired Bluetooth printers...')),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(height: 32),
-
-            // Account & Security
             Text(AppLocalizations.of(context)!.accountSecurity, style: Theme.of(context).textTheme.titleMedium),
             SizedBox(height: 16),
             Card(
@@ -212,78 +154,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 leading: Icon(LucideIcons.shieldCheck, color: Theme.of(context).primaryColor),
                 title: Text(AppLocalizations.of(context)!.activeSessions, style: Theme.of(context).textTheme.titleSmall),
                 trailing: Icon(LucideIcons.chevronRight, size: 20),
-                onTap: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen()));
-                },
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen())),
               ),
             ),
             SizedBox(height: 32),
 
-            // Emergency & Direct Contact
-            Text(AppLocalizations.of(context)!.supervisorSupport, style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AttendantTheme.info,
-                  side: BorderSide(color: AttendantTheme.info, width: 1.5),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                icon: Icon(LucideIcons.phoneCall),
-                label: Text(AppLocalizations.of(context)!.callManager, style: TextStyle(fontWeight: FontWeight.w700)),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Initiating direct call to Lot Supervisor...')),
-                  );
-                },
-              ),
-            ),
-            SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               height: 60,
-              child: AttendantButton(
-                label: AppLocalizations.of(context)!.logout,
-                backgroundColor: Theme.of(context).colorScheme.error,
-                icon: LucideIcons.logOut,
-                onPressed: () {
-                  ref.read(shiftControllerProvider.notifier).resetForLogout();
-                  ref.read(authControllerProvider.notifier).logout();
-                  Navigator.popUntil(context, (route) => route.isFirst);
-                },
-              ),
+              child: AttendantButton(label: AppLocalizations.of(context)!.logout, backgroundColor: Theme.of(context).colorScheme.error, icon: LucideIcons.logOut, onPressed: _logout),
             ),
             SizedBox(height: 32),
-            Center(
-              child: Text(
-                AppLocalizations.of(context)!.appVersion,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.textDim),
-              ),
-            ),
+            Center(child: Text(AppLocalizations.of(context)!.appVersion, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.textDim))),
             SizedBox(height: 24),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatBadge(String val, String label, IconData icon, Color color) {
-    return Expanded(
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 20, horizontal: 8),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 24),
-              SizedBox(height: 8),
-              Text(val, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: color)),
-              SizedBox(height: 4),
-              Text(label, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
-            ],
-          ),
         ),
       ),
     );

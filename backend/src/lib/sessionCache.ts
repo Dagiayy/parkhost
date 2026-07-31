@@ -31,3 +31,10 @@ export async function getCachedSession(accessToken: string): Promise<CachedSessi
 export async function setCachedSession(accessToken: string, session: CachedSession): Promise<void> {
   await redis.set(sessionKey(hashToken(accessToken)), JSON.stringify(session), 'EX', TTL_SECONDS);
 }
+
+// A self-service profile edit changes what /auth/me should return for the *current*
+// access token immediately, not up to TTL_SECONDS later - drop the cached copy so the
+// next /me read falls through to Postgres.
+export async function invalidateCachedSession(accessToken: string): Promise<void> {
+  await redis.del(sessionKey(hashToken(accessToken)));
+}

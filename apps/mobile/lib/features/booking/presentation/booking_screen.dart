@@ -2,16 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:park_spot/core/constants/mock_data.dart';
-import 'package:park_spot/core/theme/app_theme.dart';
+import 'package:park_spot/core/network/api_client.dart';
+import 'package:park_spot/features/bookings/data/bookings_api.dart';
+import 'package:park_spot/features/facilities/data/facilities_api.dart';
+import 'package:park_spot/features/facilities/data/facility_models.dart';
+import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
+import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
+import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
 import 'package:park_spot/providers/app_providers.dart';
 import 'package:park_spot/shared/widgets/primary_button.dart';
 import 'package:park_spot/features/booking/presentation/active_booking_screen.dart';
 
-class BookingScreen extends ConsumerStatefulWidget {
-  final ParkingSpot spot;
+const _paymentMethodLabels = {'MOBILE_MONEY': 'Mobile Money', 'BANK': 'Bank Transfer'};
 
-  const BookingScreen({super.key, required this.spot});
+/// Real POST /driver/bookings + POST /bookings/:id/confirm-mock - was a hardcoded
+/// vehicle, a hardcoded "•••• 4242" card, and a Future.delayed(2s) fake payment that
+/// never created a real booking at all. The price shown before reserving is a real
+/// GET /facilities/:id/price-quote estimate; the exact subtotal/fees/total only become
+/// final once the real booking exists (server-computed), same two-step reality this
+/// backend actually has - both calls just happen back-to-back on one "Pay" tap.
+class BookingScreen extends ConsumerStatefulWidget {
+  final FacilityDetail facility;
+
+  const BookingScreen({super.key, required this.facility});
 
   @override
   ConsumerState<BookingScreen> createState() => _BookingScreenState();
@@ -19,6 +32,92 @@ class BookingScreen extends ConsumerStatefulWidget {
 
 class _BookingScreenState extends ConsumerState<BookingScreen> {
   bool _isLoading = false;
+  bool _loadingQuote = false;
+  String? _error;
+  List<Vehicle> _vehicles = [];
+  Vehicle? _selectedVehicle;
+  String _paymentMethod = 'MOBILE_MONEY';
+  FacilityPriceQuote? _quote;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVehicles();
+    _loadQuote();
+  }
+
+  Future<void> _loadVehicles() async {
+    try {
+      final vehicles = await ref.read(vehiclesApiProvider).list();
+      if (!mounted) return;
+      setState(() {
+        _vehicles = vehicles;
+        _selectedVehicle = vehicles.where((v) => v.isDefault).isNotEmpty ? vehicles.firstWhere((v) => v.isDefault) : (vehicles.isNotEmpty ? vehicles.first : null);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _loadQuote() async {
+    setState(() => _loadingQuote = true);
+    final start = ref.read(selectedDateProvider);
+    final end = start.add(Duration(hours: ref.read(selectedDurationHoursProvider)));
+    try {
+      final quote = await ref.read(facilitiesApiProvider).getPriceQuote(widget.facility.id, start, end);
+      if (mounted) setState(() => _quote = quote);
+    } catch (_) {
+      if (mounted) setState(() => _quote = null);
+    } finally {
+      if (mounted) setState(() => _loadingQuote = false);
+    }
+  }
+
+  Future<void> _pickStartTime() async {
+    final current = ref.read(selectedDateProvider);
+    final date = await showDatePicker(context: context, initialDate: current, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 90)));
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(current));
+    if (time == null) return;
+    ref.read(selectedDateProvider.notifier).state = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    _loadQuote();
+  }
+
+  Future<void> _addVehicle() async {
+    final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddEditVehicleScreen()));
+    if (created == true) _loadVehicles();
+  }
+
+  Future<void> _pay() async {
+    if (_selectedVehicle == null) {
+      setState(() => _error = 'Add a vehicle before reserving.');
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    final start = ref.read(selectedDateProvider);
+    final end = start.add(Duration(hours: ref.read(selectedDurationHoursProvider)));
+
+    final bookingTypeWire = switch (ref.read(selectedBookingTypeProvider)) {
+      BookingType.onRoute => 'INSTANT',
+      BookingType.early => 'EARLY',
+      BookingType.veryEarly => 'VERY_EARLY',
+    };
+
+    try {
+      final created = await ref.read(bookingsApiProvider).create(facilityId: widget.facility.id, vehicleId: _selectedVehicle!.id, startTime: start, endTime: end, bookingType: bookingTypeWire);
+      final confirmed = await ref.read(bookingsApiProvider).confirmPayment(created.id, _paymentMethod);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => ActiveBookingScreen(booking: confirmed)), (route) => route.isFirst);
+    } catch (err) {
+      setState(() {
+        _isLoading = false;
+        _error = err is ApiException ? err.message : 'Failed to complete booking';
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,113 +125,60 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final hours = ref.watch(selectedDurationHoursProvider);
     final selectedDate = ref.watch(selectedDateProvider);
     final bookingType = ref.watch(selectedBookingTypeProvider);
-    
-    const serviceFee = 2.00;
-    double bookingFee = 0;
-    double deposit = 0;
-    
-    if (bookingType == BookingType.early) {
-      bookingFee = 3.00;
-    } else if (bookingType == BookingType.veryEarly) {
-      deposit = 5.00;
-    }
-
-    final subtotal = (widget.spot.pricePerHour * hours);
-    final total = subtotal + serviceFee + bookingFee;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Checkout'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
+      appBar: AppBar(title: Text('Checkout'), backgroundColor: Colors.transparent, elevation: 0),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Spot info summary
             Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    widget.spot.imageUrls.first,
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
-                  ),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                  child: Icon(LucideIcons.parkingCircle, color: theme.primaryColor),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.spot.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      Text(widget.facility.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       const SizedBox(height: 4),
-                      Text(widget.spot.address, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 14)),
+                      Text(widget.facility.address, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 14)),
                     ],
                   ),
-                )
+                ),
               ],
             ),
-            
             const SizedBox(height: 32),
             Text('Booking Type', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             Row(
               children: [
-                Expanded(
-                  child: _BookingTypeCard(
-                    title: 'On Route',
-                    subtitle: 'Standard',
-                    isSelected: bookingType == BookingType.onRoute,
-                    onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.onRoute,
-                  ),
-                ),
+                Expanded(child: _BookingTypeCard(title: 'On Route', subtitle: 'Standard', isSelected: bookingType == BookingType.onRoute, onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.onRoute)),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: _BookingTypeCard(
-                    title: 'Early',
-                    subtitle: '+\$3 Fee',
-                    isSelected: bookingType == BookingType.early,
-                    onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.early,
-                  ),
-                ),
+                Expanded(child: _BookingTypeCard(title: 'Early', subtitle: 'Reserve ahead', isSelected: bookingType == BookingType.early, onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.early)),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: _BookingTypeCard(
-                    title: 'Pre-book',
-                    subtitle: '\$5 Deposit',
-                    isSelected: bookingType == BookingType.veryEarly,
-                    onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.veryEarly,
-                  ),
-                ),
+                Expanded(child: _BookingTypeCard(title: 'Pre-book', subtitle: 'Far ahead', isSelected: bookingType == BookingType.veryEarly, onTap: () => ref.read(selectedBookingTypeProvider.notifier).state = BookingType.veryEarly)),
               ],
             ),
-            
             const SizedBox(height: 32),
             Text('Select Time', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            
-            // Date & Time Selector (Simplified for UI)
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
+              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
               child: Column(
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Start', style: TextStyle(fontSize: 16)),
-                      TextButton.icon(
-                        icon: Icon(LucideIcons.calendar),
-                        label: Text(DateFormat('MMM dd, h:mm a').format(selectedDate)),
-                        onPressed: () {},
-                      ),
+                      TextButton.icon(icon: Icon(LucideIcons.calendar), label: Text(DateFormat('MMM dd, h:mm a').format(selectedDate)), onPressed: _pickStartTime),
                     ],
                   ),
                   const Divider(),
@@ -144,165 +190,104 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         children: [
                           IconButton(
                             icon: Icon(LucideIcons.minusCircle),
-                            onPressed: hours > 1 ? () => ref.read(selectedDurationHoursProvider.notifier).state-- : null,
+                            onPressed: hours > 1
+                                ? () {
+                                    ref.read(selectedDurationHoursProvider.notifier).state--;
+                                    _loadQuote();
+                                  }
+                                : null,
                           ),
                           Text('$hours hrs', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                           IconButton(
                             icon: Icon(LucideIcons.plusCircle),
-                            onPressed: () => ref.read(selectedDurationHoursProvider.notifier).state++,
+                            onPressed: () {
+                              ref.read(selectedDurationHoursProvider.notifier).state++;
+                              _loadQuote();
+                            },
                           ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ],
               ),
-
             ),
-
             const SizedBox(height: 32),
-            Text('Select Vehicle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.car, color: Theme.of(context).primaryColor),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('AA 12345 (Car)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-                        Text('Default', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                      ],
-                    ),
-                  ),
-                  TextButton(onPressed: () {}, child: Text('Change')),
-                ],
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Select Vehicle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                TextButton.icon(onPressed: _addVehicle, icon: Icon(LucideIcons.plus, size: 16), label: Text('Add')),
+              ],
             ),
-
+            const SizedBox(height: 8),
+            if (_vehicles.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+                child: Text('No vehicles on your account yet. Add one to reserve.', style: TextStyle(color: Colors.grey)),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<Vehicle>(
+                    value: _selectedVehicle,
+                    isExpanded: true,
+                    items: _vehicles.map((v) => DropdownMenuItem(value: v, child: Text('${v.plateNumber} (${v.vehicleType.label})'))).toList(),
+                    onChanged: (v) => setState(() => _selectedVehicle = v),
+                  ),
+                ),
+              ),
             const SizedBox(height: 32),
             Text('Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            
             Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.creditCard, color: Theme.of(context).primaryColor),
-                  const SizedBox(width: 12),
-                  Text('•••• 4242', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-                  const Spacer(),
-                  TextButton(onPressed: () {}, child: Text('Change')),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _paymentMethod,
+                  isExpanded: true,
+                  items: _paymentMethodLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+                  onChanged: (v) => setState(() => _paymentMethod = v!),
+                ),
               ),
             ),
-
             const SizedBox(height: 32),
-            
-            // Price Breakdown Card
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: theme.cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.dividerColor.withOpacity(0.1)),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('\$${widget.spot.pricePerHour} x $hours hours', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
-                      Text('\$${subtotal.toStringAsFixed(2)}'),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Service Fee', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
-                      Text('\$${serviceFee.toStringAsFixed(2)}'),
-                    ],
-                  ),
-                  if (bookingFee > 0) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Early Booking Fee', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
-                        Text('\$${bookingFee.toStringAsFixed(2)}'),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  const SizedBox(height: 16),
-                  if (bookingType == BookingType.veryEarly) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Due Now (Deposit)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text('\$${deposit.toStringAsFixed(2)}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Due Later', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
-                        Text('\$${(total - deposit).toStringAsFixed(2)}'),
-                      ],
-                    ),
-                  ] else ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Total', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text('\$${total.toStringAsFixed(2)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: theme.dividerColor.withOpacity(0.1))),
+              child: _loadingQuote
+                  ? const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+                  : _quote == null
+                      ? Text('Pricing not configured for this facility yet.', style: TextStyle(color: Colors.grey))
+                      : Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('Estimated total ($hours hrs, ${_quote!.strategy} rate)', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
+                                Text('${_quote!.subtotal.toStringAsFixed(2)} ETB'),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text('Final amount is computed by the server when your reservation is created.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          ],
+                        ),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
           ],
         ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: PrimaryButton(
-            text: bookingType == BookingType.veryEarly ? 'Pay \$${deposit.toStringAsFixed(2)} Deposit' : 'Pay \$${total.toStringAsFixed(2)}',
-            isLoading: _isLoading,
-            onPressed: () async {
-              setState(() => _isLoading = true);
-              await Future.delayed(const Duration(seconds: 2));
-              if (!mounted) return;
-              setState(() => _isLoading = false);
-              
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ActiveBookingScreen(
-                    spot: widget.spot,
-                    endTime: selectedDate.add(Duration(hours: hours)),
-                  ),
-                ),
-                (route) => route.isFirst,
-              );
-            },
-          ),
+          child: PrimaryButton(text: 'Reserve & Pay', isLoading: _isLoading, onPressed: _vehicles.isEmpty ? null : _pay),
         ),
       ),
     );
@@ -315,12 +300,7 @@ class _BookingTypeCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _BookingTypeCard({
-    required this.title,
-    required this.subtitle,
-    required this.isSelected,
-    required this.onTap,
-  });
+  const _BookingTypeCard({required this.title, required this.subtitle, required this.isSelected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

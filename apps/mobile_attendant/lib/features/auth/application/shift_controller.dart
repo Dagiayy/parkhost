@@ -1,149 +1,112 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:park_spot_attendant/features/auth/data/auth_api.dart';
 import 'package:park_spot_attendant/features/auth/data/auth_models.dart';
+import 'package:park_spot_attendant/features/facilities/data/facilities_api.dart';
+import 'package:park_spot_attendant/features/facilities/data/facility_models.dart';
 
+/// Shift-start gate + this-session's facility selection. There is no backend Shift
+/// model (confirmed against schema.prisma) and no "assignedFacility" on User - every
+/// real endpoint takes an explicit facilityId, so the attendant picks one here after
+/// PIN verification and every other screen reads it from this same state.
 class ShiftState {
   final bool isPinVerified;
-  final String attendantName;
-  final String employeeCode;
-  final String assignedFacility;
-  final bool isClockedIn;
   final DateTime? shiftStartTime;
-  final double openingCashFloat;
-  final double closingCashTotal;
-  final double cashCollectedDuringShift;
-  final int vehiclesProcessedIn;
-  final int vehiclesProcessedOut;
-  final int walkInsRegistered;
-  final int incidentsReported;
+  final List<AttendantFacility> facilities;
+  final String? selectedFacilityId;
+  final bool loadingFacilities;
+  final String? facilitiesError;
 
   const ShiftState({
     required this.isPinVerified,
-    required this.attendantName,
-    required this.employeeCode,
-    required this.assignedFacility,
-    required this.isClockedIn,
     this.shiftStartTime,
-    required this.openingCashFloat,
-    required this.closingCashTotal,
-    required this.cashCollectedDuringShift,
-    required this.vehiclesProcessedIn,
-    required this.vehiclesProcessedOut,
-    required this.walkInsRegistered,
-    required this.incidentsReported,
+    this.facilities = const [],
+    this.selectedFacilityId,
+    this.loadingFacilities = false,
+    this.facilitiesError,
   });
+
+  AttendantFacility? get selectedFacility {
+    for (final f in facilities) {
+      if (f.id == selectedFacilityId) return f;
+    }
+    return null;
+  }
 
   ShiftState copyWith({
     bool? isPinVerified,
-    String? attendantName,
-    String? employeeCode,
-    String? assignedFacility,
-    bool? isClockedIn,
     DateTime? shiftStartTime,
-    double? openingCashFloat,
-    double? closingCashTotal,
-    double? cashCollectedDuringShift,
-    int? vehiclesProcessedIn,
-    int? vehiclesProcessedOut,
-    int? walkInsRegistered,
-    int? incidentsReported,
+    List<AttendantFacility>? facilities,
+    String? selectedFacilityId,
+    bool? loadingFacilities,
+    String? facilitiesError,
+    bool clearFacilitiesError = false,
   }) {
     return ShiftState(
       isPinVerified: isPinVerified ?? this.isPinVerified,
-      attendantName: attendantName ?? this.attendantName,
-      employeeCode: employeeCode ?? this.employeeCode,
-      assignedFacility: assignedFacility ?? this.assignedFacility,
-      isClockedIn: isClockedIn ?? this.isClockedIn,
       shiftStartTime: shiftStartTime ?? this.shiftStartTime,
-      openingCashFloat: openingCashFloat ?? this.openingCashFloat,
-      closingCashTotal: closingCashTotal ?? this.closingCashTotal,
-      cashCollectedDuringShift: cashCollectedDuringShift ?? this.cashCollectedDuringShift,
-      vehiclesProcessedIn: vehiclesProcessedIn ?? this.vehiclesProcessedIn,
-      vehiclesProcessedOut: vehiclesProcessedOut ?? this.vehiclesProcessedOut,
-      walkInsRegistered: walkInsRegistered ?? this.walkInsRegistered,
-      incidentsReported: incidentsReported ?? this.incidentsReported,
+      facilities: facilities ?? this.facilities,
+      selectedFacilityId: selectedFacilityId ?? this.selectedFacilityId,
+      loadingFacilities: loadingFacilities ?? this.loadingFacilities,
+      facilitiesError: clearFacilitiesError ? null : (facilitiesError ?? this.facilitiesError),
     );
   }
 }
 
 class ShiftController extends StateNotifier<ShiftState> {
-  ShiftController(this._api)
-      : super(const ShiftState(
-          isPinVerified: false,
-          attendantName: 'Alex Mercer (ID: #4092)',
-          employeeCode: '1234',
-          assignedFacility: 'Grand Central Multi-Level Garage - North Gate',
-          isClockedIn: false,
-          openingCashFloat: 100.0,
-          closingCashTotal: 0.0,
-          cashCollectedDuringShift: 245.0,
-          vehiclesProcessedIn: 18,
-          vehiclesProcessedOut: 12,
-          walkInsRegistered: 5,
-          incidentsReported: 1,
-        ));
+  ShiftController(this._authApi, this._facilitiesApi) : super(const ShiftState(isPinVerified: false));
 
-  final AuthApi _api;
+  final AuthApi _authApi;
+  final FacilitiesApi _facilitiesApi;
 
-  /// Shift-start gate, not an auth step - the user already authenticated with
-  /// their real account before ever reaching this screen (see AuthController),
-  /// and `accessToken` is that same session's token. The backend requires it
-  /// (requireAuth runs before PIN verification) - this can never establish a
-  /// session on its own, only confirm one that already exists.
+  /// Shift-start gate, not an auth step - the user already authenticated with their
+  /// real account before ever reaching this screen (see AuthController), and
+  /// accessToken is that same session's token. The backend requires it (requireAuth
+  /// runs before PIN verification) - this can never establish a session on its own,
+  /// only confirm one that already exists.
   Future<bool> verifyPin(String pin, String accessToken) async {
     try {
-      await _api.verifyPin(pin, accessToken);
-      state = state.copyWith(isPinVerified: true);
+      await _authApi.verifyPin(pin, accessToken);
+      state = state.copyWith(isPinVerified: true, shiftStartTime: DateTime.now());
+      await loadFacilities();
       return true;
     } on AuthException {
       return false;
     }
   }
 
-  void clockIn(double openingFloat) {
-    state = state.copyWith(
-      isClockedIn: true,
-      shiftStartTime: DateTime.now(),
-      openingCashFloat: openingFloat,
+  Future<void> loadFacilities() async {
+    state = state.copyWith(loadingFacilities: true, clearFacilitiesError: true);
+    try {
+      final facilities = await _facilitiesApi.listMyFacilities();
+      state = state.copyWith(
+        facilities: facilities,
+        loadingFacilities: false,
+        selectedFacilityId: state.selectedFacilityId ?? (facilities.length == 1 ? facilities.first.id : null),
+      );
+    } catch (err) {
+      state = state.copyWith(loadingFacilities: false, facilitiesError: err.toString());
+    }
+  }
+
+  void selectFacility(String facilityId) {
+    state = state.copyWith(selectedFacilityId: facilityId);
+  }
+
+  void clearFacilitySelection() {
+    state = ShiftState(
+      isPinVerified: state.isPinVerified,
+      shiftStartTime: state.shiftStartTime,
+      facilities: state.facilities,
     );
   }
 
-  void clockOut(double closingCash) {
-    state = state.copyWith(
-      isClockedIn: false,
-      closingCashTotal: closingCash,
-    );
-  }
-
-  void recordCashPayment(double amount) {
-    state = state.copyWith(
-      cashCollectedDuringShift: state.cashCollectedDuringShift + amount,
-    );
-  }
-
-  void incrementEntry() {
-    state = state.copyWith(vehiclesProcessedIn: state.vehiclesProcessedIn + 1);
-  }
-
-  void incrementExit() {
-    state = state.copyWith(vehiclesProcessedOut: state.vehiclesProcessedOut + 1);
-  }
-
-  void incrementWalkIn() {
-    state = state.copyWith(walkInsRegistered: state.walkInsRegistered + 1);
-  }
-
-  void incrementIncident() {
-    state = state.copyWith(incidentsReported: state.incidentsReported + 1);
-  }
-
-  /// Called when the real account session ends, so the next login requires
-  /// the shift PIN again rather than dropping straight into the shift portal.
+  /// Called when the real account session ends, so the next login requires the shift
+  /// PIN again rather than dropping straight into the shift portal.
   void resetForLogout() {
-    state = state.copyWith(isPinVerified: false, isClockedIn: false);
+    state = const ShiftState(isPinVerified: false);
   }
 }
 
 final shiftControllerProvider = StateNotifierProvider<ShiftController, ShiftState>((ref) {
-  return ShiftController(AuthApi());
+  return ShiftController(AuthApi(), ref.read(facilitiesApiProvider));
 });

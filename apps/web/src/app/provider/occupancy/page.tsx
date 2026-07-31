@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Activity, Car, AlertTriangle, Navigation, RefreshCw } from 'lucide-react';
 import { listMyFacilities, Facility, updateOperationalStatus } from '@/lib/facilities';
-import { listAdminBookings, Booking } from '@/lib/bookings';
+import { listFacilityBookings, Booking } from '@/lib/bookings';
 
 export default function LiveOccupancy() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
@@ -17,17 +17,21 @@ export default function LiveOccupancy() {
     setLoading(true);
     setError(null);
     try {
-      const [facRes, bookRes] = await Promise.all([
-        listMyFacilities().catch(() => ({ facilities: [] })),
-        listAdminBookings().catch(() => ({ bookings: [] })),
-      ]);
+      const facRes = await listMyFacilities().catch(() => ({ facilities: [] }));
       setFacilities(facRes.facilities);
+      let facilityId = selectedFacilityId;
       if (facRes.facilities.length > 0) {
         const fac = facRes.facilities.find((f) => f.id === selectedFacilityId) ?? facRes.facilities[0];
+        facilityId = fac.id;
         setSelectedFacilityId(fac.id);
         setSelectedFacility(fac);
       }
-      setBookings(bookRes.bookings);
+      if (facilityId) {
+        const bookRes = await listFacilityBookings(facilityId).catch(() => ({ bookings: [] }));
+        setBookings(bookRes.bookings);
+      } else {
+        setBookings([]);
+      }
     } catch (err: any) {
       setError(err.message ?? 'Failed to load live occupancy');
     } finally {
@@ -138,7 +142,7 @@ export default function LiveOccupancy() {
               activeSessions.map((session) => (
                 <div key={session.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-3">
                   <div className="flex justify-between items-center border-b pb-2">
-                    <span className="text-xs font-mono font-bold text-slate-500">{session.verificationCode}</span>
+                    <span className="text-xs font-mono font-bold text-slate-500">{session.numericCode ?? session.bookingNumber}</span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
                       CHECKED IN
                     </span>
@@ -150,7 +154,7 @@ export default function LiveOccupancy() {
                     </div>
                     <div className="text-right">
                       <p className="text-xs text-slate-400">Plate Number</p>
-                      <p className="font-mono font-bold text-slate-900">{session.plateNumber ?? 'N/A'}</p>
+                      <p className="font-mono font-bold text-slate-900">{session.vehicle?.plateNumber ?? 'N/A'}</p>
                     </div>
                   </div>
                 </div>
@@ -171,10 +175,10 @@ export default function LiveOccupancy() {
               upcomingArrivals.map((arr) => (
                 <div key={arr.id} className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs">
                   <div className="flex justify-between font-mono font-bold text-slate-800">
-                    <span>{arr.verificationCode}</span>
-                    <span className="text-emerald-600">{new Date(arr.scheduledArrival).toLocaleTimeString()}</span>
+                    <span>{arr.numericCode ?? arr.bookingNumber}</span>
+                    <span className="text-emerald-600">{new Date(arr.startTime).toLocaleTimeString()}</span>
                   </div>
-                  <p className="text-slate-500 font-mono">Plate: {arr.plateNumber ?? 'N/A'}</p>
+                  <p className="text-slate-500 font-mono">Plate: {arr.vehicle?.plateNumber ?? 'N/A'}</p>
                 </div>
               ))
             )}

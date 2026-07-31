@@ -79,6 +79,16 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Merges a freshly-fetched/updated AuthUser into state - used after PATCH /auth/me
+  /// or a successful phone-OTP verify, so the UI reflects the change immediately
+  /// without a full token refresh.
+  void setUser(AuthUser user) {
+    final current = state;
+    if (current.status == AuthStatus.authenticated && current.accessToken != null) {
+      state = AuthState.authenticated(user, current.accessToken!);
+    }
+  }
+
   Future<void> logout() async {
     final refreshToken = await _storage.readRefreshToken();
     if (refreshToken != null) {

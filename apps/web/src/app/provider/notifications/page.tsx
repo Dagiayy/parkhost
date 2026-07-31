@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
+import { Bell, CheckCheck, RefreshCw, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
 import {
   listNotifications,
   markNotificationRead,
   markAllNotificationsRead,
   AppNotification,
 } from '@/lib/notifications';
+
+function notificationLink(payload: Record<string, unknown>): { href: string; label: string } | null {
+  if (typeof payload.incidentId === 'string') return { href: '/provider/incidents', label: 'View Incident' };
+  if (typeof payload.bookingId === 'string') return { href: '/provider/bookings', label: 'View Booking' };
+  if (typeof payload.facilityId === 'string') return { href: '/provider/spots', label: 'View Facility' };
+  if (typeof payload.deviceSessionId === 'string') return { href: '/provider/settings', label: 'Review Sessions' };
+  return null;
+}
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -99,35 +108,43 @@ export default function NotificationsPage() {
           ) : notifications.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-sm font-medium">No notifications in your inbox.</div>
           ) : (
-            notifications.map((notif) => (
-              <div
-                key={notif.id}
-                className={`p-6 flex justify-between items-start transition-colors ${
-                  notif.isRead ? 'bg-white' : 'bg-emerald-50/40'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${notif.isRead ? 'bg-slate-300' : 'bg-emerald-500'}`} />
-                    <h4 className="font-bold text-slate-900 text-base">{notif.title}</h4>
-                    <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
-                      {notif.type}
-                    </span>
+            notifications.map((notif) => {
+              const link = notificationLink(notif.payload ?? {});
+              return (
+                <div
+                  key={notif.id}
+                  className={`p-6 flex justify-between items-start transition-colors ${
+                    notif.readAt ? 'bg-white' : 'bg-emerald-50/40'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full ${notif.readAt ? 'bg-slate-300' : 'bg-emerald-500'}`} />
+                      <h4 className="font-bold text-slate-900 text-base">{notif.title}</h4>
+                      <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
+                        {notif.type}
+                      </span>
+                    </div>
+                    <p className="text-slate-600 text-sm pl-4.5">{notif.body}</p>
+                    <p className="text-xs text-slate-400 pl-4.5">{new Date(notif.createdAt).toLocaleString()}</p>
+                    {link && (
+                      <Link href={link.href} className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline pl-4.5 pt-1">
+                        {link.label} <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
-                  <p className="text-slate-600 text-sm pl-4.5">{notif.message}</p>
-                  <p className="text-xs text-slate-400 pl-4.5">{new Date(notif.createdAt).toLocaleString()}</p>
-                </div>
 
-                {!notif.isRead && (
-                  <button
-                    onClick={() => handleMarkRead(notif.id)}
-                    className="text-xs font-bold text-emerald-700 hover:underline"
-                  >
-                    Mark Read
-                  </button>
-                )}
-              </div>
-            ))
+                  {!notif.readAt && (
+                    <button
+                      onClick={() => handleMarkRead(notif.id)}
+                      className="text-xs font-bold text-emerald-700 hover:underline shrink-0 ml-4"
+                    >
+                      Mark Read
+                    </button>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       </div>

@@ -17,6 +17,7 @@ import 'package:park_spot_attendant/features/entry/presentation/entry_screen.dar
 import 'package:park_spot_attendant/features/exit/presentation/exit_screen.dart';
 import 'package:park_spot_attendant/features/facility_status/presentation/facility_status_screen.dart';
 import 'package:park_spot_attendant/features/incidents/presentation/incidents_screen.dart';
+import 'package:park_spot_attendant/features/offline/presentation/offline_sync_screen.dart';
 import 'package:park_spot_attendant/features/payments/presentation/payments_screen.dart';
 import 'package:park_spot_attendant/features/profile/presentation/profile_screen.dart';
 import 'package:park_spot_attendant/features/reports/presentation/reports_screen.dart';
@@ -228,6 +229,13 @@ class AttendantToolsMenu extends ConsumerWidget {
             subtitle: AppLocalizations.of(context)!.gateAlertsSubtitle,
             icon: LucideIcons.bell,
             destination: const AlertsScreen(),
+          ),
+          _buildToolCard(
+            context,
+            title: AppLocalizations.of(context)!.offlineSyncTitle,
+            subtitle: AppLocalizations.of(context)!.offlineSyncSubtitle,
+            icon: LucideIcons.refreshCw,
+            destination: const OfflineSyncScreen(),
           ),
           _buildToolCard(
             context,

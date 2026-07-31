@@ -158,6 +158,8 @@ interface SearchFacilityRow {
   address: string;
   city: string;
   landmarks: string | null;
+  latitude: number;
+  longitude: number;
   operatingHours: Prisma.JsonValue | null;
   pricePerHour: number;
   reservableCapacity: number;
@@ -333,6 +335,7 @@ export async function searchFacilities(params: SearchFacilitiesQuery) {
   const rows = await prisma.$queryRaw<SearchFacilityRow[]>(Prisma.sql`
     SELECT
       f."id", f."name", f."address", f."city", f."landmarks", f."operatingHours",
+      f."latitude", f."longitude",
       f."pricePerHour"::float8 AS "pricePerHour",
       f."reservableCapacity", f."reservableOccupied",
       f."isCovered", f."hasSecurityGuard", f."hasCctv", f."allowsOvernight", f."isAccessible",
@@ -353,6 +356,8 @@ export async function searchFacilities(params: SearchFacilitiesQuery) {
       address: row.address,
       city: row.city,
       landmarks: row.landmarks,
+      latitude: row.latitude,
+      longitude: row.longitude,
       company: row.companyId ? { id: row.companyId, name: row.companyName } : null,
       distanceKm: row.distanceKm !== null ? Math.round(row.distanceKm * 100) / 100 : null,
       estimatedPricePerHour: row.pricePerHour,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -20,7 +20,9 @@ import {
   CalendarCheck,
   Shield,
   Search,
-  Sparkles
+  Sparkles,
+  UserCircle,
+  CheckCheck
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -29,6 +31,23 @@ import { LanguageToggle } from '@/components/LanguageToggle';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
+import { listNotifications, markAllNotificationsRead, AppNotification } from '@/lib/notifications';
+
+const ROLE_LABELS: Record<string, string> = {
+  SUPER_ADMIN: 'Super Administrator',
+  OPS_ADMIN: 'Operations Administrator',
+  FINANCE_ADMIN: 'Finance Administrator',
+  SUPPORT_AGENT: 'Customer Support Agent',
+  ONBOARDING_OFFICER: 'Parking Onboarding Officer',
+  REPORTING_ONLY: 'Reporting-only User',
+};
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -37,12 +56,52 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === 'dark';
 
   async function handleLogout() {
     await logout();
     router.replace('/login');
+  }
+
+  async function refreshNotifications() {
+    try {
+      const res = await listNotifications();
+      setNotifications(res.notifications.slice(0, 6));
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // Header widget error suppressor
+    }
+  }
+
+  useEffect(() => {
+    refreshNotifications();
+    const interval = setInterval(refreshNotifications, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setIsProfileOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setIsNotifOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  async function handleMarkAllRead() {
+    try {
+      await markAllNotificationsRead();
+      await refreshNotifications();
+    } catch {
+      // Best-effort
+    }
   }
 
   const mainNavItems = [
@@ -236,18 +295,109 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           <div className="flex items-center space-x-3">
             <ThemeToggle />
             <LanguageToggle />
-            <Link
-              href="/admin/notifications"
-              className="p-2 text-slate-400 hover:text-emerald-500 rounded-xl transition-colors relative"
-            >
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>
-            </Link>
-            <div className={`h-6 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}></div>
-            <div className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              {user?.role ?? 'SUPER_ADMIN'}
+
+            {/* Notification Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => setIsNotifOpen((v) => !v)}
+                className="relative p-2 text-slate-400 hover:text-emerald-500 rounded-xl transition-colors"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              {isNotifOpen && (
+                <div className={`absolute right-0 mt-2 w-80 rounded-xl shadow-xl border overflow-hidden animate-in fade-in z-50 ${
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                  <div className={`px-4 py-3 border-b flex items-center justify-between ${
+                    isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50'
+                  }`}>
+                    <span className="font-bold text-sm">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button onClick={handleMarkAllRead} className="flex items-center gap-1 text-[11px] font-bold text-emerald-500 hover:underline">
+                        <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/40">
+                    {notifications.length === 0 ? (
+                      <div className="text-center py-8 text-slate-400 text-xs">No notifications yet.</div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div key={n.id} className={`px-4 py-3 ${n.readAt ? '' : 'bg-emerald-500/10'}`}>
+                          <div className="flex items-center gap-2">
+                            <span className={`w-1.5 h-1.5 rounded-full ${n.readAt ? 'bg-slate-500' : 'bg-emerald-500'}`} />
+                            <p className="text-xs font-bold truncate">{n.title}</p>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5 pl-3.5 line-clamp-2">{n.body}</p>
+                          <p className="text-[10px] text-slate-500 mt-0.5 pl-3.5">{new Date(n.createdAt).toLocaleString()}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <Link
+                    href="/admin/notifications"
+                    onClick={() => setIsNotifOpen(false)}
+                    className="block text-center py-2.5 text-xs font-bold text-emerald-500 hover:bg-slate-800/50 border-t border-slate-800/50"
+                  >
+                    View all notifications
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            {/* User Profile Pill */}
+            <div className="relative" ref={profileRef}>
+              <button
+                onClick={() => setIsProfileOpen((v) => !v)}
+                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-800/40 transition-colors"
+              >
+                <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white text-xs font-bold shadow-sm border border-emerald-700">
+                  {user ? initialsOf(user.name) : 'A'}
+                </div>
+                <span className="hidden md:block text-sm font-semibold max-w-[140px] truncate">
+                  {user?.name ?? 'Super Admin'}
+                </span>
+              </button>
+              {isProfileOpen && (
+                <div className={`absolute right-0 mt-2 w-64 rounded-xl shadow-xl border overflow-hidden animate-in fade-in z-50 ${
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                  <div className={`px-4 py-3 border-b ${isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50'}`}>
+                    <p className="font-bold text-sm truncate">{user?.name}</p>
+                    <p className="text-xs text-slate-400 truncate">{user?.email}</p>
+                    <span className="inline-block mt-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                      {user ? (ROLE_LABELS[user.role] ?? user.role) : ''}
+                    </span>
+                  </div>
+                  <div className="py-1">
+                    <Link
+                      href="/admin/settings?tab=profile"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-slate-800/50"
+                    >
+                      <UserCircle className="w-4 h-4 text-slate-400" /> My Profile
+                    </Link>
+                    <Link
+                      href="/admin/settings"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-slate-800/50"
+                    >
+                      <Settings className="w-4 h-4 text-slate-400" /> Settings
+                    </Link>
+                    <button
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-500 hover:bg-rose-500/10 border-t border-slate-800/50"
+                    >
+                      <LogOut className="w-4 h-4" /> Logout
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -14,7 +14,6 @@ import {
   Settings,
   ShieldCheck,
   Bell,
-  Search,
   Menu,
   X,
   LogOut,
@@ -26,7 +25,8 @@ import {
   ShieldAlert,
   CloudOff,
   Building2,
-  Sparkles
+  Sparkles,
+  CheckCheck
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -35,6 +35,7 @@ import { LanguageToggle } from '@/components/LanguageToggle';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
+import { listNotifications, markAllNotificationsRead, AppNotification } from '@/lib/notifications';
 
 function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -43,12 +44,49 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === 'dark';
 
   async function handleLogout() {
     await logout();
     router.replace('/login');
+  }
+
+  async function refreshNotifications() {
+    try {
+      const res = await listNotifications({ pageSize: 6 });
+      setNotifications(res.notifications);
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // Header widget
+    }
+  }
+
+  useEffect(() => {
+    refreshNotifications();
+    const interval = setInterval(refreshNotifications, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setIsNotifOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  async function handleMarkAllRead() {
+    try {
+      await markAllNotificationsRead();
+      await refreshNotifications();
+    } catch {
+      // Best effort
+    }
   }
 
   const mainNavItems = [
@@ -272,29 +310,66 @@ function ProviderLayoutInner({ children }: { children: React.ReactNode }) {
             >
               <Menu className="w-6 h-6" />
             </button>
-            <div className={`hidden sm:flex items-center gap-2 border rounded-xl px-3 py-1.5 w-64 text-xs ${
-              isDark ? 'bg-slate-800/60 border-slate-700/50 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'
-            }`}>
-              <Search className="w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder={t.nav.searchPlaceholder}
-                className="bg-transparent outline-none w-full text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
-              />
-            </div>
           </div>
 
           <div className="flex items-center space-x-3">
             <ThemeToggle />
             <LanguageToggle />
-            <Link
-              href="/provider/notifications"
-              className="p-2 text-slate-400 hover:text-emerald-500 rounded-xl transition-colors relative"
-            >
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full"></span>
-            </Link>
+
+            {/* Notification Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => setIsNotifOpen((v) => !v)}
+                className="relative p-2 text-slate-400 hover:text-emerald-500 rounded-xl transition-colors"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              {isNotifOpen && (
+                <div className={`absolute right-0 mt-2 w-80 rounded-xl shadow-xl border overflow-hidden animate-in fade-in z-50 ${
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                  <div className={`px-4 py-3 border-b flex items-center justify-between ${
+                    isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50'
+                  }`}>
+                    <span className="font-bold text-sm">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button onClick={handleMarkAllRead} className="flex items-center gap-1 text-[11px] font-bold text-emerald-500 hover:underline">
+                        <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/40">
+                    {notifications.length === 0 ? (
+                      <div className="text-center py-8 text-slate-400 text-xs">No notifications yet.</div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div key={n.id} className={`px-4 py-3 ${n.readAt ? '' : 'bg-emerald-500/10'}`}>
+                          <div className="flex items-center gap-2">
+                            <span className={`w-1.5 h-1.5 rounded-full ${n.readAt ? 'bg-slate-500' : 'bg-emerald-500'}`} />
+                            <p className="text-xs font-bold truncate">{n.title}</p>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5 pl-3.5 line-clamp-2">{n.body}</p>
+                          <p className="text-[10px] text-slate-500 mt-0.5 pl-3.5">{new Date(n.createdAt).toLocaleString()}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <Link
+                    href="/provider/notifications"
+                    onClick={() => setIsNotifOpen(false)}
+                    className="block text-center py-2.5 text-xs font-bold text-emerald-500 hover:bg-slate-800/50 border-t border-slate-800/50"
+                  >
+                    View all notifications
+                  </Link>
+                </div>
+              )}
+            </div>
+
             <div className={`h-6 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}></div>
             <div className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5" />

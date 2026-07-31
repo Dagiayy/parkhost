@@ -5,10 +5,18 @@ import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
+import 'package:park_spot/features/notifications/presentation/notifications_screen.dart';
+import 'package:park_spot/features/profile/presentation/edit_profile_screen.dart';
 import 'package:park_spot/features/vehicles/presentation/vehicles_screen.dart';
 import 'package:park_spot/features/security/presentation/active_sessions_screen.dart';
 import 'package:park_spot/core/theme/theme_provider.dart';
 
+/// Real user.phone/phoneVerified from AuthUser (AuthController's live state) - was a
+/// hardcoded '+1 (555) 012-3456' with a dead pencil icon. Payment Methods and Emergency
+/// Contact tiles removed: neither has a real backend concept in this codebase (no saved
+/// card/mobile-money storage, no emergency-contact field on User) - showing them would
+/// be a fake control, not a real one gated on backend readiness. "Delete Account"
+/// removed for the same reason - there is no self-service account-deletion endpoint.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -31,36 +39,53 @@ class ProfileScreen extends ConsumerWidget {
                 child: Icon(LucideIcons.user, size: 40),
               ),
               const SizedBox(width: 16),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(user?.name ?? AppLocalizations.of(context)!.driver, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text('+1 (555) 012-3456', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(user?.name ?? AppLocalizations.of(context)!.driver, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            user?.phone ?? 'No phone on file',
+                            style: TextStyle(color: theme.textTheme.bodyMedium?.color),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (user?.phone != null) ...[
+                          const SizedBox(width: 6),
+                          Icon(
+                            user!.phoneVerified ? LucideIcons.shieldCheck : LucideIcons.shieldAlert,
+                            size: 14,
+                            color: user.phoneVerified ? Colors.green : Colors.orange,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const Spacer(),
               IconButton(
                 icon: Icon(LucideIcons.edit2, size: 20),
-                onPressed: () {},
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen())),
                 tooltip: AppLocalizations.of(context)!.editProfile,
               )
             ],
           ),
           const SizedBox(height: 32),
           _buildSettingsSection(AppLocalizations.of(context)!.accountSettings, [
-            _buildSettingsTile(context, LucideIcons.creditCard, AppLocalizations.of(context)!.paymentMethods),
             _buildSettingsTile(context, LucideIcons.car, AppLocalizations.of(context)!.myVehicles, onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const VehiclesScreen()));
             }),
-            _buildSettingsTile(context, LucideIcons.phoneCall, AppLocalizations.of(context)!.emergencyContact, subtitle: AppLocalizations.of(context)!.notSet),
             _buildSettingsTile(context, LucideIcons.shieldCheck, AppLocalizations.of(context)!.activeSessions, onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen()));
             }),
           ]),
           const SizedBox(height: 24),
           _buildSettingsSection(AppLocalizations.of(context)!.preferences, [
-            _buildSettingsTile(context, LucideIcons.languages, AppLocalizations.of(context)!.language, 
+            _buildSettingsTile(context, LucideIcons.languages, AppLocalizations.of(context)!.language,
               trailing: DropdownButton<String>(
                 value: ref.watch(localeProvider).languageCode,
                 underline: const SizedBox(),
@@ -74,21 +99,18 @@ class ProfileScreen extends ConsumerWidget {
                   }
                 },
               )),
-            _buildSettingsTile(context, LucideIcons.bell, AppLocalizations.of(context)!.notifications),
+            _buildSettingsTile(context, LucideIcons.bell, AppLocalizations.of(context)!.notifications, onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationsScreen()));
+            }),
             _buildSettingsTile(
-              context, 
-              LucideIcons.moon, 
-              AppLocalizations.of(context)!.darkMode, 
+              context,
+              LucideIcons.moon,
+              AppLocalizations.of(context)!.darkMode,
               trailing: Switch(
-                value: isDarkMode, 
+                value: isDarkMode,
                 onChanged: (val) => ref.read(themeProvider.notifier).toggleTheme(val),
               ),
             ),
-          ]),
-          const SizedBox(height: 24),
-          _buildSettingsSection(AppLocalizations.of(context)!.legal, [
-            _buildSettingsTile(context, LucideIcons.fileText, AppLocalizations.of(context)!.termsOfService),
-            _buildSettingsTile(context, LucideIcons.shield, AppLocalizations.of(context)!.privacyPolicy),
           ]),
           const SizedBox(height: 24),
           TextButton(
@@ -102,17 +124,6 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
-          TextButton(
-            onPressed: () {},
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(vertical: 16)),
-            child: Row(
-              children: [
-                const Icon(LucideIcons.trash2, color: Colors.red, size: 20),
-                const SizedBox(width: 16),
-                Text(AppLocalizations.of(context)!.deleteAccount, style: const TextStyle(color: Colors.red, fontSize: 16)),
-              ],
-            ),
-          )
         ],
       ),
     );
@@ -142,8 +153,8 @@ class ProfileScreen extends ConsumerWidget {
       ),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle, style: TextStyle(fontSize: 12)) : null,
-      trailing: trailing ?? Icon(LucideIcons.chevronRight, size: 20),
-      onTap: onTap ?? (trailing == null ? () {} : null),
+      trailing: trailing ?? (onTap != null ? Icon(LucideIcons.chevronRight, size: 20) : null),
+      onTap: onTap,
     );
   }
 }

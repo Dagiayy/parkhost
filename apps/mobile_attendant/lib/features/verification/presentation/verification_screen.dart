@@ -2,12 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/widgets/attendant_button.dart';
-import 'package:park_spot_attendant/core/widgets/status_badge.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
-import 'package:park_spot_attendant/features/verification/application/verification_controller.dart';
+import 'package:park_spot_attendant/features/sessions/data/session_models.dart';
+import 'package:park_spot_attendant/features/sessions/data/sessions_api.dart';
 
+/// Verification IS entry for a reservation - the backend's checkInByCode/checkInByPhone
+/// atomically verifies and opens the session in one call (there is no "peek" endpoint
+/// that checks a code without committing). A driver whose code doesn't resolve gets a
+/// real, actionable error message telling them to use walk-in registration instead
+/// (sessions.service.ts's own wording, matching Rule #2: never silently fall back
+/// across capacity pools).
 class VerificationScreen extends ConsumerStatefulWidget {
   const VerificationScreen({super.key});
 
@@ -17,32 +25,90 @@ class VerificationScreen extends ConsumerStatefulWidget {
 
 class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _loading = false;
+  ParkingSession? _result;
+  String? _error;
   bool _isScanning = false;
-  BookingReservation? _verifiedResult;
+  bool _scanHandled = false;
+  MobileScannerController? _scannerController;
 
-  void _performSearch(String query) {
-    if (query.isEmpty) return;
-    final result = ref.read(verificationControllerProvider.notifier).searchBooking(query);
+  @override
+  void dispose() {
+    _scannerController?.dispose();
+    super.dispose();
+  }
+
+  void _toggleScanning() {
     setState(() {
-      _verifiedResult = result;
-      _isScanning = false;
+      _isScanning = !_isScanning;
+      _scanHandled = false;
+      if (_isScanning) {
+        _scannerController = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
+      } else {
+        _scannerController?.dispose();
+        _scannerController = null;
+      }
     });
   }
 
-  void _simulateScan(String sampleCode) {
-    _searchController.text = sampleCode;
-    _performSearch(sampleCode);
+  void _onQrDetected(BarcodeCapture capture) {
+    if (_scanHandled) return;
+    final code = capture.barcodes.isNotEmpty ? capture.barcodes.first.rawValue : null;
+    if (code == null || code.isEmpty) return;
+    _scanHandled = true;
+    _searchController.text = code;
+    setState(() {
+      _isScanning = false;
+      _scannerController?.dispose();
+      _scannerController = null;
+    });
+    _performSearch(code);
+  }
+
+  // Numeric booking codes are exactly 6 digits (bookings.service.ts's numeric-code
+  // generator) - a phone number is either +-prefixed or a locally-formatted number with
+  // considerably more digits, so requiring 9+ digits (or a leading +) keeps a 6-digit
+  // code from being misread as a phone number.
+  bool _looksLikePhone(String q) => RegExp(r'^(\+[0-9][0-9\s-]{7,}|0[0-9\s-]{8,})$').hasMatch(q);
+
+  Future<void> _performSearch(String rawQuery) async {
+    final query = rawQuery.trim();
+    if (query.isEmpty) return;
+    final facilityId = ref.read(shiftControllerProvider).selectedFacilityId;
+    if (facilityId == null) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _result = null;
+    });
+
+    try {
+      final api = ref.read(sessionsApiProvider);
+      final session = _looksLikePhone(query) ? await api.checkInByPhone(query, facilityId) : await api.checkInByCode(query, facilityId);
+      setState(() {
+        _result = session;
+        _loading = false;
+      });
+    } catch (err) {
+      setState(() {
+        _error = err is ApiException ? err.message : AppLocalizations.of(context)!.somethingWentWrong;
+        _loading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final facility = ref.watch(shiftControllerProvider).selectedFacility;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.verifyReservation),
         actions: [
           IconButton(
-            icon: Icon(_isScanning ? LucideIcons.search : LucideIcons.qrCode, color: Theme.of(context).primaryColor),
-            onPressed: () => setState(() => _isScanning = !_isScanning),
+            icon: Icon(_isScanning ? LucideIcons.x : LucideIcons.qrCode, color: Theme.of(context).primaryColor),
+            onPressed: _toggleScanning,
           ),
         ],
       ),
@@ -52,60 +118,44 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_isScanning) ...[
-              // QR Code Field Scanner Simulator
               Container(
-                height: 220,
+                height: 280,
                 width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.black, // Camera feed is black
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Theme.of(context).primaryColor, width: 2),
-                ),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: Theme.of(context).primaryColor, width: 2)),
                 child: Stack(
-                  alignment: Alignment.center,
+                  fit: StackFit.expand,
                   children: [
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(LucideIcons.scan, size: 80, color: Theme.of(context).primaryColor),
-                        SizedBox(height: 12),
-                        Text(AppLocalizations.of(context)!.pointCameraAtDriver, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
-                      ],
-                    ),
-                    Positioned(
-                      bottom: 12,
-                      child: Row(
-                        children: [
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: AttendantTheme.success),
-                            icon: Icon(LucideIcons.checkCircle, size: 16),
-                            label: Text(AppLocalizations.of(context)!.scanValidQr, style: TextStyle(fontSize: 11)),
-                            onPressed: () => _simulateScan('PS-8921'),
-                          ),
-                          SizedBox(width: 8),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: AttendantTheme.warning),
-                            icon: Icon(LucideIcons.alertTriangle, size: 16),
-                            label: Text(AppLocalizations.of(context)!.scanExpired, style: TextStyle(fontSize: 11)),
-                            onPressed: () => _simulateScan('PS-3104'),
-                          ),
-                          SizedBox(width: 8),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: AttendantTheme.danger),
-                            icon: Icon(LucideIcons.xCircle, size: 16),
-                            label: Text(AppLocalizations.of(context)!.wrongLot, style: TextStyle(fontSize: 11)),
-                            onPressed: () => _simulateScan('PS-4411'),
-                          ),
-                        ],
+                    MobileScanner(controller: _scannerController, onDetect: _onQrDetected),
+                    IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          width: 200,
+                          height: 200,
+                          decoration: BoxDecoration(border: Border.all(color: AttendantTheme.success, width: 3), borderRadius: BorderRadius.circular(16)),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              SizedBox(height: 12),
+              Text(AppLocalizations.of(context)!.pointCameraAtDriver, style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
               SizedBox(height: 24),
             ],
 
-            // Manual Search Inputs (Code, Plate, Phone)
+            if (facility != null)
+              Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.building, size: 16, color: Theme.of(context).textTheme.bodyMedium?.color),
+                    SizedBox(width: 8),
+                    Text(facility.name, style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+
             Text(AppLocalizations.of(context)!.manualLookup, style: Theme.of(context).textTheme.titleMedium),
             SizedBox(height: 12),
             Row(
@@ -119,14 +169,8 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                       filled: true,
                       fillColor: Theme.of(context).cardColor,
                       contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: Theme.of(context).dividerColor),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: Theme.of(context).dividerColor),
-                      ),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
                     ),
                     onSubmitted: _performSearch,
                   ),
@@ -136,48 +180,35 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                   label: AppLocalizations.of(context)!.verify,
                   isFullWidth: false,
                   height: 54,
-                  onPressed: () => _performSearch(_searchController.text),
+                  onPressed: _loading ? null : () => _performSearch(_searchController.text),
                 ),
               ],
             ),
-            SizedBox(height: 20),
-
-            // Quick Samples Bar
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Text(AppLocalizations.of(context)!.quickTest, style: Theme.of(context).textTheme.bodyMedium),
-                  ActionChip(
-                    label: Text('PS-8921' + AppLocalizations.of(context)!.validStatus, style: TextStyle(fontSize: 12)),
-                    backgroundColor: AttendantTheme.success.withOpacity(0.2),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.transparent)),
-                    onPressed: () => _simulateScan('PS-8921'),
-                  ),
-                  SizedBox(width: 8),
-                  ActionChip(
-                    label: Text('PS-3104' + AppLocalizations.of(context)!.expiredStatus, style: TextStyle(fontSize: 12)),
-                    backgroundColor: AttendantTheme.warning.withOpacity(0.2),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.transparent)),
-                    onPressed: () => _simulateScan('PS-3104'),
-                  ),
-                  SizedBox(width: 8),
-                  ActionChip(
-                    label: Text('PS-4411' + AppLocalizations.of(context)!.wrongLotStatus, style: TextStyle(fontSize: 12)),
-                    backgroundColor: AttendantTheme.danger.withOpacity(0.2),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.transparent)),
-                    onPressed: () => _simulateScan('PS-4411'),
-                  ),
-                ],
-              ),
-            ),
+            SizedBox(height: 8),
+            Text(AppLocalizations.of(context)!.codeOrPhoneHint, style: Theme.of(context).textTheme.bodySmall),
             SizedBox(height: 32),
 
-            // Verification Result Card
-            if (_verifiedResult != null) _buildResultCard(_verifiedResult!),
+            if (_loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+
+            if (_error != null)
+              Card(
+                margin: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Theme.of(context).colorScheme.error, width: 2)),
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.xCircle, color: Theme.of(context).colorScheme.error),
+                      SizedBox(width: 12),
+                      Expanded(child: Text(_error!, style: Theme.of(context).textTheme.bodyMedium)),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (_result != null) _buildResultCard(_result!),
 
             SizedBox(height: 24),
-            // Phase 2 Tag
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
@@ -186,12 +217,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                   children: [
                     Icon(LucideIcons.camera, color: AttendantTheme.info, size: 20),
                     SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        AppLocalizations.of(context)!.anprCameraPhase2,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
+                    Expanded(child: Text(AppLocalizations.of(context)!.anprCameraPhase2, style: Theme.of(context).textTheme.bodyMedium)),
                   ],
                 ),
               ),
@@ -203,159 +229,48 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     );
   }
 
-  Widget _buildResultCard(BookingReservation res) {
-    final bool isValid = res.status == 'valid';
-    final bool isExpired = res.status == 'expired';
-    final bool isMismatch = res.status == 'mismatch';
-
-    Color cardBorderColor = AttendantTheme.success;
-    IconData statusIcon = LucideIcons.checkCircle;
-    String statusTitle = AppLocalizations.of(context)!.matchVerified;
-
-    if (isExpired) {
-      cardBorderColor = AttendantTheme.warning;
-      statusIcon = LucideIcons.clock;
-      statusTitle = AppLocalizations.of(context)!.reservationExpired;
-    } else if (isMismatch) {
-      cardBorderColor = AttendantTheme.danger;
-      statusIcon = LucideIcons.alertOctagon;
-      statusTitle = AppLocalizations.of(context)!.facilityVehicleMismatch;
-    } else if (res.status == 'not_found') {
-      cardBorderColor = AttendantTheme.danger;
-      statusIcon = LucideIcons.xCircle;
-      statusTitle = AppLocalizations.of(context)!.noBookingFound;
-    }
-
+  Widget _buildResultCard(ParkingSession session) {
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: cardBorderColor, width: 2),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: AttendantTheme.success, width: 2)),
       child: Column(
         children: [
-          // Banner
           Container(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            color: cardBorderColor.withOpacity(0.15),
+            color: AttendantTheme.success.withOpacity(0.15),
             child: Row(
               children: [
-                Icon(statusIcon, color: cardBorderColor, size: 24),
+                Icon(LucideIcons.checkCircle, color: AttendantTheme.success, size: 24),
                 SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    statusTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(color: cardBorderColor),
-                  ),
-                ),
-                StatusBadge(
-                  label: res.spaceType,
-                  color: AttendantTheme.info,
-                ),
+                Expanded(child: Text(AppLocalizations.of(context)!.matchVerified, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AttendantTheme.success))),
               ],
             ),
           ),
-
           Padding(
             padding: EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(res.plateNumber, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-                        SizedBox(height: 4),
-                        Text(res.vehicleType, style: Theme.of(context).textTheme.bodyMedium),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(AppLocalizations.of(context)!.codeLabel(res.bookingCode), style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).primaryColor)),
-                        SizedBox(height: 4),
-                        Text(AppLocalizations.of(context)!.paidLabel(res.amountPaid.toStringAsFixed(2)), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: AttendantTheme.success)),
-                      ],
-                    ),
-                  ],
-                ),
+                Text(session.plateNumber, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+                if (session.vehicle != null) Text(session.vehicle!.vehicleType, style: Theme.of(context).textTheme.bodyMedium),
                 Divider(height: 32, color: Theme.of(context).dividerColor),
-                Row(
-                  children: [
-                    Icon(LucideIcons.user, size: 18, color: Theme.of(context).textTheme.bodyMedium?.color),
-                    SizedBox(width: 12),
-                    Text(AppLocalizations.of(context)!.driverLabel(res.driverName, res.driverPhone), style: Theme.of(context).textTheme.bodyLarge),
-                  ],
-                ),
+                if (session.booking != null)
+                  Row(
+                    children: [
+                      Icon(LucideIcons.hash, size: 18, color: Theme.of(context).textTheme.bodyMedium?.color),
+                      SizedBox(width: 12),
+                      Text(session.booking!.bookingNumber, style: Theme.of(context).textTheme.bodyLarge),
+                    ],
+                  ),
                 SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(LucideIcons.building, size: 18, color: Theme.of(context).textTheme.bodyMedium?.color),
+                    Icon(LucideIcons.clock, size: 18, color: Theme.of(context).textTheme.bodyMedium?.color),
                     SizedBox(width: 12),
-                    Expanded(child: Text(AppLocalizations.of(context)!.assignedLabel(res.facilityName), style: Theme.of(context).textTheme.bodyLarge)),
+                    Text(AppLocalizations.of(context)!.sessionOpenedMessage(session.plateNumber), style: Theme.of(context).textTheme.bodyLarge),
                   ],
                 ),
-
-                if (res.mismatchReason != null) ...[
-                  SizedBox(height: 20),
-                  Container(
-                    padding: EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBorderColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(LucideIcons.info, color: cardBorderColor, size: 20),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            res.mismatchReason!,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cardBorderColor, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                SizedBox(height: 32),
-                if (isValid) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: AttendantButton(
-                      label: AppLocalizations.of(context)!.confirmEntryOpenSession,
-                      backgroundColor: AttendantTheme.success,
-                      icon: LucideIcons.key,
-                      onPressed: () {
-                        ref.read(verificationControllerProvider.notifier).openSessionForReservation(res);
-                        ref.read(shiftControllerProvider.notifier).incrementEntry();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(AppLocalizations.of(context)!.sessionOpenedMessage(res.plateNumber))),
-                        );
-                        setState(() => _verifiedResult = null);
-                      },
-                    ),
-                  ),
-                ] else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: AttendantButton(
-                      label: AppLocalizations.of(context)!.convertToWalkInRate,
-                      backgroundColor: AttendantTheme.warning,
-                      icon: LucideIcons.refreshCw,
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(AppLocalizations.of(context)!.redirectingWalkIn)),
-                        );
-                      },
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

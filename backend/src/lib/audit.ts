@@ -21,6 +21,9 @@ export const AUDIT_ACTIONS = [
   'auth.refresh',
   'auth.refresh_failed',
   'auth.refresh_reuse_detected',
+  'auth.profile_update',
+  'auth.password_change',
+  'auth.password_change_failed',
   'session.revoke',
   // Reserved for a future generic admin-creates-user flow (Phase 13) - the one place a
   // user gets created today outside signup (manager-creates-attendant) uses the more
@@ -133,6 +136,8 @@ export const AUDIT_ACTIONS = [
   'incident.escalate',
   'incident.resolve',
   'incident.reopen',
+  'review.create',
+  'review.reply',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -152,6 +157,7 @@ export const AUDIT_ENTITY_TYPES = [
   'OfflineSync',
   'Notification',
   'Incident',
+  'Review',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

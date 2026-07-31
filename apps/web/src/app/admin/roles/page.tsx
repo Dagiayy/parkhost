@@ -70,27 +70,58 @@ function RolesManagementInner() {
   const [draft, setDraft] = useState<Set<string>>(new Set());
   const [loadingPerms, setLoadingPerms] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [roleDraft, setRoleDraft] = useState<string>('');
+  const [changingRole, setChangingRole] = useState(false);
+
+  const loadStaff = async () => {
+    setLoadingStaff(true);
+    setError(null);
+    try {
+      const results = await Promise.all(
+        ADMIN_DASHBOARD_ROLES.map((role) =>
+          apiFetch<{ users: StaffUser[] }>(`/admin/users?role=${role}&pageSize=50`),
+        ),
+      );
+      const all = results.flatMap((r) => r.users);
+      setStaff(all);
+      return all;
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load administrative staff');
+      return [];
+    } finally {
+      setLoadingStaff(false);
+    }
+  };
 
   useEffect(() => {
     (async () => {
-      setLoadingStaff(true);
-      setError(null);
-      try {
-        const results = await Promise.all(
-          ADMIN_DASHBOARD_ROLES.map((role) =>
-            apiFetch<{ users: StaffUser[] }>(`/admin/users?role=${role}&pageSize=50`),
-          ),
-        );
-        const all = results.flatMap((r) => r.users);
-        setStaff(all);
-        if (all.length > 0) setSelected(all[0]);
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Failed to load administrative staff');
-      } finally {
-        setLoadingStaff(false);
-      }
+      const all = await loadStaff();
+      if (all.length > 0) setSelected(all[0]);
     })();
   }, []);
+
+  useEffect(() => {
+    setRoleDraft(selected?.role ?? '');
+  }, [selected]);
+
+  async function changeRole() {
+    if (!selected || !roleDraft || roleDraft === selected.role) return;
+    setChangingRole(true);
+    setError(null);
+    try {
+      await apiFetch(`/admin/users/${selected.id}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: roleDraft }),
+      });
+      const all = await loadStaff();
+      const updated = all.find((u) => u.id === selected.id) ?? null;
+      setSelected(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to change role');
+    } finally {
+      setChangingRole(false);
+    }
+  }
 
   useEffect(() => {
     if (!selected) return;
@@ -204,6 +235,30 @@ function RolesManagementInner() {
                 {isSuperAdmin && (
                   <p className="text-xs font-semibold text-amber-600 mt-2">Super Admins always hold every permission and can&apos;t be edited here.</p>
                 )}
+
+                <div className="mt-4 flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase">Role</label>
+                  <select
+                    value={roleDraft}
+                    onChange={(e) => setRoleDraft(e.target.value)}
+                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {ADMIN_DASHBOARD_ROLES.map((r) => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={changeRole}
+                    disabled={changingRole || roleDraft === selected.role}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-lg disabled:opacity-40 transition-colors"
+                  >
+                    {changingRole && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Change Role
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1.5">
+                  Changing role resets this user&apos;s permissions to the new role&apos;s defaults (CLAUDE.md §5 — this is the one privilege-escalation-sensitive action, Super Admin only).
+                </p>
               </div>
 
               <div className="flex-1 overflow-y-auto p-6">

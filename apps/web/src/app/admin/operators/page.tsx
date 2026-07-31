@@ -4,26 +4,11 @@ import { useEffect, useState } from 'react';
 import {
   Briefcase, Search, ShieldCheck,
   Clock, FileText, CheckCircle, XCircle,
-  Building2, Banknote, Loader2
+  Building2, Banknote, Loader2, X, Settings2, MapPin
 } from 'lucide-react';
-import { apiFetch, ApiError } from '@/lib/api';
-
-type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED';
-
-interface Company {
-  id: string;
-  name: string;
-  status: CompanyStatus;
-  createdAt: string;
-  owner: { id: string; name: string; email: string };
-}
-
-interface CompaniesResponse {
-  companies: Company[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
+import { ApiError } from '@/lib/api';
+import { listCompanies, updateCompanyStatus, updateCompanyDetails, Company, CompanyStatus } from '@/lib/companies';
+import { listAdminFacilities, Facility } from '@/lib/facilities';
 
 export default function OperatorManagement() {
   const [activeTab, setActiveTab] = useState<'operators' | 'applications'>('operators');
@@ -32,12 +17,14 @@ export default function OperatorManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actingOn, setActingOn] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Company | null>(null);
+  const [viewing, setViewing] = useState<Company | null>(null);
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<CompaniesResponse>('/admin/companies?pageSize=100');
+      const data = await listCompanies();
       setCompanies(data.companies);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load operators');
@@ -52,13 +39,10 @@ export default function OperatorManagement() {
     })();
   }, []);
 
-  async function updateStatus(id: string, status: CompanyStatus) {
+  async function changeStatus(id: string, status: CompanyStatus) {
     setActingOn(id);
     try {
-      await apiFetch(`/admin/companies/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
+      await updateCompanyStatus(id, status);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to update operator status');
@@ -127,6 +111,7 @@ export default function OperatorManagement() {
                 <tr>
                   <th className="px-6 py-4">Operator Info</th>
                   <th className="px-6 py-4">Owner</th>
+                  <th className="px-6 py-4">Commission</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4">Created</th>
                   <th className="px-6 py-4 text-right">Actions</th>
@@ -134,7 +119,7 @@ export default function OperatorManagement() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[...active, ...suspended, ...pending].map((op) => (
-                  <tr key={op.id} className="hover:bg-slate-50 transition-colors group">
+                  <tr key={op.id} onClick={() => setViewing(op)} className="hover:bg-slate-50 transition-colors group cursor-pointer">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold shadow-sm bg-indigo-500">
@@ -150,8 +135,11 @@ export default function OperatorManagement() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="text-sm font-semibold text-slate-700">{op.owner.name}</div>
-                      <div className="text-xs text-slate-400">{op.owner.email}</div>
+                      <div className="text-sm font-semibold text-slate-700">{op.owner?.name}</div>
+                      <div className="text-xs text-slate-400">{op.owner?.email}</div>
+                    </td>
+                    <td className="px-6 py-4 text-sm font-mono text-slate-700">
+                      {(parseFloat(op.commissionRate) * 100).toFixed(0)}%
                     </td>
                     <td className="px-6 py-4">
                       <StatusBadge status={op.status} />
@@ -161,10 +149,16 @@ export default function OperatorManagement() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setEditing(op); }}
+                          className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-bold rounded-lg transition-colors flex items-center gap-1"
+                        >
+                          <Settings2 className="w-3.5 h-3.5" /> Manage
+                        </button>
                         {op.status !== 'ACTIVE' && (
                           <button
                             disabled={actingOn === op.id}
-                            onClick={() => updateStatus(op.id, 'ACTIVE')}
+                            onClick={(e) => { e.stopPropagation(); changeStatus(op.id, 'ACTIVE'); }}
                             className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
                           >
                             {op.status === 'PENDING' ? 'Approve' : 'Reactivate'}
@@ -173,7 +167,7 @@ export default function OperatorManagement() {
                         {op.status !== 'SUSPENDED' && (
                           <button
                             disabled={actingOn === op.id}
-                            onClick={() => updateStatus(op.id, 'SUSPENDED')}
+                            onClick={(e) => { e.stopPropagation(); changeStatus(op.id, 'SUSPENDED'); }}
                             className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
                           >
                             Suspend
@@ -185,7 +179,7 @@ export default function OperatorManagement() {
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-6 py-10 text-center text-slate-400 text-sm">No operators found.</td>
+                    <td colSpan={6} className="px-6 py-10 text-center text-slate-400 text-sm">No operators found.</td>
                   </tr>
                 )}
               </tbody>
@@ -204,21 +198,21 @@ export default function OperatorManagement() {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-lg">{app.name}</h3>
-                  <div className="text-sm text-slate-500 font-medium">Owner: {app.owner.name} ({app.owner.email})</div>
+                  <div className="text-sm text-slate-500 font-medium">Owner: {app.owner?.name} ({app.owner?.email})</div>
                   <div className="text-xs text-slate-400 mt-1">Submitted {new Date(app.createdAt).toLocaleString()}</div>
                 </div>
               </div>
               <div className="flex gap-2">
                 <button
                   disabled={actingOn === app.id}
-                  onClick={() => updateStatus(app.id, 'SUSPENDED')}
+                  onClick={() => changeStatus(app.id, 'SUSPENDED')}
                   className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-semibold text-sm rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
                 >
                   Reject
                 </button>
                 <button
                   disabled={actingOn === app.id}
-                  onClick={() => updateStatus(app.id, 'ACTIVE')}
+                  onClick={() => changeStatus(app.id, 'ACTIVE')}
                   className="px-4 py-2 bg-emerald-600 text-white font-semibold text-sm rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-50"
                 >
                   Approve
@@ -233,6 +227,233 @@ export default function OperatorManagement() {
           )}
         </div>
       )}
+
+      {editing && (
+        <ManageOperatorModal
+          company={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            await load();
+          }}
+        />
+      )}
+
+      {viewing && (
+        <OperatorDetailModal
+          company={viewing}
+          onClose={() => setViewing(null)}
+          onManage={() => {
+            setEditing(viewing);
+            setViewing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function OperatorDetailModal({ company, onClose, onManage }: { company: Company; onClose: () => void; onManage: () => void }) {
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await listAdminFacilities();
+        setFacilities(res.facilities.filter((f) => f.companyId === company.id));
+      } catch {
+        // Detail panel - a failed facilities fetch just shows an empty list below.
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [company.id]);
+
+  const bank = (company.settlementBankDetails ?? {}) as Record<string, string>;
+  const mobile = (company.settlementMobileMoney ?? {}) as Record<string, string>;
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold shadow-sm bg-indigo-500">
+              <Building2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="font-bold text-slate-900 text-lg leading-tight">{company.name}</h2>
+              <StatusBadge status={company.status} />
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Owner</p>
+              <p className="font-semibold text-slate-800">{company.owner?.name}</p>
+              <p className="text-xs text-slate-500">{company.owner?.email}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Commission Rate</p>
+              <p className="font-semibold text-slate-800">{(parseFloat(company.commissionRate) * 100).toFixed(0)}%</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Team Members</p>
+              <p className="font-semibold text-slate-800">{company._count?.members ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Registered</p>
+              <p className="font-semibold text-slate-800">{new Date(company.createdAt).toLocaleDateString()}</p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-1">Settlement Details</p>
+            {bank.bankName || mobile.provider ? (
+              <div className="text-xs text-slate-600 space-y-1 bg-slate-50 border border-slate-100 rounded-lg p-3">
+                {bank.bankName && <p>Bank: {bank.bankName} · {bank.accountNumber}</p>}
+                {mobile.provider && <p>Mobile Money: {mobile.provider} · {mobile.phoneNumber}</p>}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">Not configured yet.</p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" /> Facilities ({facilities.length})
+            </p>
+            {loading ? (
+              <div className="flex items-center justify-center py-6 text-slate-400 text-xs gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+              </div>
+            ) : facilities.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">No facilities registered under this operator.</p>
+            ) : (
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {facilities.map((f) => (
+                  <div key={f.id} className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-bold text-slate-800">{f.name}</p>
+                      <p className="text-slate-400">{f.city}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 text-slate-600 border border-slate-200">
+                      {f.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 p-5 border-t border-slate-100">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-lg">Close</button>
+          <button onClick={onManage} className="px-4 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-2">
+            <Settings2 className="w-4 h-4" /> Manage
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ManageOperatorModal({ company, onClose, onSaved }: { company: Company; onClose: () => void; onSaved: () => void }) {
+  const bank = (company.settlementBankDetails ?? {}) as Record<string, string>;
+  const mobile = (company.settlementMobileMoney ?? {}) as Record<string, string>;
+
+  const [commissionPct, setCommissionPct] = useState(String(Math.round(parseFloat(company.commissionRate) * 100)));
+  const [bankName, setBankName] = useState(bank.bankName ?? '');
+  const [accountNumber, setAccountNumber] = useState(bank.accountNumber ?? '');
+  const [mobileProvider, setMobileProvider] = useState(mobile.provider ?? '');
+  const [mobileNumber, setMobileNumber] = useState(mobile.phoneNumber ?? '');
+  const [licenseDocs, setLicenseDocs] = useState(company.licenseDocs.join(', '));
+  const [contractDocs, setContractDocs] = useState(company.contractDocs.join(', '));
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const parseUrlList = (s: string) => s.split(',').map((u) => u.trim()).filter(Boolean);
+
+  async function handleSave() {
+    setSaving(true);
+    setErr(null);
+    try {
+      const rate = parseFloat(commissionPct) / 100;
+      if (!Number.isNaN(rate) && rate !== parseFloat(company.commissionRate)) {
+        await updateCompanyStatus(company.id, company.status, rate);
+      }
+      await updateCompanyDetails(company.id, {
+        licenseDocs: parseUrlList(licenseDocs),
+        contractDocs: parseUrlList(contractDocs),
+        settlementBankDetails: bankName || accountNumber ? { bankName, accountNumber } : undefined,
+        settlementMobileMoney: mobileProvider || mobileNumber ? { provider: mobileProvider, phoneNumber: mobileNumber } : undefined,
+      });
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Failed to save operator details');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+          <h2 className="font-bold text-slate-900 text-lg">Manage {company.name}</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-5 space-y-5">
+          {err && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg">{err}</div>}
+
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase">Commission Rate (%)</label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={commissionPct}
+              onChange={(e) => setCommissionPct(e.target.value)}
+              className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold text-slate-500 uppercase mb-2">Settlement — Bank</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <input placeholder="Bank name" value={bankName} onChange={(e) => setBankName(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input placeholder="Account number" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold text-slate-500 uppercase mb-2">Settlement — Mobile Money</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <input placeholder="Provider (e.g. Telebirr)" value={mobileProvider} onChange={(e) => setMobileProvider(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input placeholder="Phone number" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase">License Docs (comma-separated URLs)</label>
+            <input value={licenseDocs} onChange={(e) => setLicenseDocs(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase">Contract Docs (comma-separated URLs)</label>
+            <input value={contractDocs} onChange={(e) => setContractDocs(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 p-5 border-t border-slate-100">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-lg">Cancel</button>
+          <button onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg flex items-center gap-2">
+            {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save Changes
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
