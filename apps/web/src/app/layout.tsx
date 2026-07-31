@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "@/context/AuthContext";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,9 +19,11 @@ export default function RootLayout({
       lang="en"
       className="h-full antialiased selection:bg-emerald-500 selection:text-white"
     >
-      <body className="min-h-full flex flex-col font-sans bg-slate-950 text-slate-100 antialiased">
+      <body className="min-h-full flex flex-col font-sans bg-slate-950 text-slate-100 dark:bg-slate-950 dark:text-slate-100 antialiased">
         <AuthProvider>
-          <LanguageProvider>{children}</LanguageProvider>
+          <LanguageProvider>
+            <ThemeProvider>{children}</ThemeProvider>
+          </LanguageProvider>
         </AuthProvider>
       </body>
     </html>
