@@ -321,7 +321,9 @@ Output strictly JSON:
     });
 
     if (!response.ok) return null;
-    const data = await response.json();
+    const data = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
     const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!candidateText) return null;
 
