@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
+import 'package:park_spot/features/navigation/presentation/in_app_navigation_screen.dart';
 import 'package:park_spot/features/spot_details/presentation/spot_details_sheet.dart';
+import 'package:park_spot/providers/app_providers.dart';
 
 /// Real FacilitySearchResult fields - no fake rating/reviewCount/imageUrls (search
 /// results don't carry photos; those only exist on the full facility detail fetch).
@@ -87,11 +90,36 @@ class SpotPeekSheet extends StatelessWidget {
                                 ),
                               ),
                               if (spot.distanceKm != null) ...[
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 8),
                                 Icon(LucideIcons.mapPin, size: 12, color: Theme.of(context).primaryColor),
-                                const SizedBox(width: 4),
-                                Text('${spot.distanceKm!.toStringAsFixed(1)} km', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                                const SizedBox(width: 2),
+                                Text('${spot.distanceKm!.toStringAsFixed(1)} km', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
                               ],
+                              const Spacer(),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => InAppNavigationScreen(
+                                        spotName: spot.name,
+                                        spotLocation: LatLng(spot.latitude, spot.longitude),
+                                        originLocation: kDefaultMapCenter,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(LucideIcons.navigation, size: 14),
+                                label: const Text('Direct Me', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
                             ],
                           ),
                         ],

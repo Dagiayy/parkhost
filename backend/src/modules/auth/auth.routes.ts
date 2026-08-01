@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import {
   changePasswordHandler,
+  googleLoginHandler,
   listSessionsHandler,
   loginHandler,
   logoutHandler,
@@ -33,6 +34,7 @@ import { asyncHandler } from '../../lib/asyncHandler';
 export const authRouter = Router();
 
 authRouter.post('/login', authRateLimiter, validateBody(loginSchema), asyncHandler(loginHandler));
+authRouter.post('/google', authRateLimiter, asyncHandler(googleLoginHandler));
 // Idempotency-Key matters here specifically: without it, a client that retries after a
 // dropped response gets a confusing 409 "email already exists" on its own successful
 // signup instead of a replay of the original 201 + session.

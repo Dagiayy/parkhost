@@ -63,6 +63,122 @@ async function registerFailedLogin(user: { id: string; failedLoginCount: number 
   }
 }
 
+export async function loginWithGoogle(
+  data: { email: string; name?: string; avatarUrl?: string; accessToken?: string; requestedRole?: Role },
+  req: Request
+) {
+  let user = await prisma.user.findUnique({ where: { email: data.email } });
+
+  if (!user) {
+    const role = data.requestedRole || Role.DRIVER;
+    user = await prisma.user.create({
+      data: {
+        email: data.email,
+        name: data.name || data.email.split('@')[0],
+        passwordHash: await bcrypt.hash(randomUUID(), 12),
+        role,
+        isActive: true,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    await setDefaultPermissions(prisma, user.id, user.role);
+
+    if (role === Role.COMPANY_ADMIN) {
+      await prisma.company.create({
+        data: {
+          name: `${user.name}'s Parking Operations`,
+          ownerId: user.id,
+          status: CompanyStatus.ACTIVE,
+        },
+      });
+    }
+
+    await AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.signup.driver',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { email: user.email, provider: 'google', role: user.role },
+      req,
+    });
+  } else {
+    if (data.requestedRole && user.role !== data.requestedRole) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { role: data.requestedRole },
+      });
+      await setDefaultPermissions(prisma, user.id, user.role);
+
+      if (data.requestedRole === Role.COMPANY_ADMIN) {
+        const existingComp = await prisma.company.findUnique({ where: { ownerId: user.id } });
+        if (!existingComp) {
+          await prisma.company.create({
+            data: {
+              name: `${user.name}'s Parking Operations`,
+              ownerId: user.id,
+              status: CompanyStatus.ACTIVE,
+            },
+          });
+        }
+      }
+    }
+    
+    // Safety check: Ensure user permissions exist in DB
+    const existingPerms = await prisma.userPermission.count({ where: { userId: user.id } });
+    if (existingPerms === 0) {
+      await setDefaultPermissions(prisma, user.id, user.role);
+    }
+
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null },
+      });
+    }
+  }
+
+  const accessToken = signAccessToken(user);
+  const { token: refreshToken, hash } = generateRefreshToken();
+  const expiresAt = refreshTokenExpiry();
+  const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hash,
+      expiresAt,
+      userAgent: req.get('user-agent') ?? undefined,
+      ip: req.ip,
+      deviceSessionId,
+    },
+  });
+
+  await AuditLogger.record({
+    actor: { id: user.id, role: user.role },
+    action: 'auth.login',
+    entityType: 'User',
+    entityId: user.id,
+    companyId: user.companyId,
+    req,
+  });
+
+  const permissions = Array.from(await getUserPermissions(user.id));
+
+  return {
+    accessToken,
+    refreshToken,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      companyId: user.companyId,
+      permissions,
+    },
+  };
+}
+
 export async function login(email: string, password: string, req: Request) {
   const user = await prisma.user.findUnique({ where: { email } });
 
