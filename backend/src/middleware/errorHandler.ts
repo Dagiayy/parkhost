@@ -31,7 +31,9 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   // without this, a validation failure there fell through to the generic 500 branch
   // below instead of a proper 400.
   if (err instanceof ZodError) {
-    return res.status(400).json({ error: 'ValidationError', details: err.flatten().fieldErrors });
+    const details = err.flatten().fieldErrors;
+    const message = Object.values(details).flat().find((m): m is string => !!m) ?? 'Invalid request';
+    return res.status(400).json({ error: 'ValidationError', message, details });
   }
 
   logger.error({ err, path: req.path }, 'Unhandled error');

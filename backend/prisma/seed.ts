@@ -148,7 +148,7 @@ async function main() {
   if (provider && companyId) {
     const facilitiesData = [
       {
-        id: 'fac-101',
+        id: 'a1a1a1a1-0000-4000-8000-000000000101',
         name: 'Bole Medhanealem Plaza Parking',
         description: 'Prime underground and outdoor parking near Bole Medhanealem Church.',
         address: 'Bole Road, Sub City Bole',
@@ -163,7 +163,7 @@ async function main() {
         operationalStatus: 'ACTIVE' as const,
       },
       {
-        id: 'fac-102',
+        id: 'a1a1a1a1-0000-4000-8000-000000000102',
         name: 'Meskel Square Hub Lot',
         description: 'Large surface parking lot in central Addis Ababa.',
         address: 'Meskel Square, Kirkos',
@@ -178,7 +178,7 @@ async function main() {
         operationalStatus: 'ACTIVE' as const,
       },
       {
-        id: 'fac-103',
+        id: 'a1a1a1a1-0000-4000-8000-000000000103',
         name: 'Piazza Central Garage',
         description: 'Multi-story secure garage with 24/7 security guard.',
         address: 'Piazza, Arada',

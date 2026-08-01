@@ -86,7 +86,9 @@ services:
       - ./backend/.env
     environment:
       APP_ENV: local
-      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      # DATABASE_URL/DIRECT_URL (Supabase) come from env_file above, not hardcoded here -
+      # they contain the DB password, which must never land in a committed file. See
+      # schema.prisma's datasource comment for why there are two separate URLs.
       REDIS_URL: "redis://redis:6379"
       CORS_ORIGINS: "http://localhost:3000"
       PORT: 4000
@@ -117,7 +119,8 @@ services:
       - ./backend/.env
     environment:
       APP_ENV: local
-      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      # DATABASE_URL/DIRECT_URL (Supabase) come from env_file above - see the backend
+      # service's comment for why they're not hardcoded here.
       REDIS_URL: "redis://redis:6379"
     depends_on:
       postgres:
