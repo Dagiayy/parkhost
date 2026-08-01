@@ -58,17 +58,13 @@ async function upsertCompanyAdmin(user: Omit<SeedUser, 'companyId'>, companyName
   await prisma.$transaction(async (tx) => {
     const created = await tx.user.upsert({
       where: { email: user.email },
-      update: { passwordHash, name: user.name, role: user.role, isActive: true },
-      create: { email: user.email, passwordHash, name: user.name, role: user.role, companyId: null },
+      update: { passwordHash, name: user.name, role: user.role, companyId, isActive: true },
+      create: { email: user.email, passwordHash, name: user.name, role: user.role, companyId },
     });
     await tx.company.upsert({
       where: { id: companyId },
       update: { name: companyName },
       create: { id: companyId, name: companyName, ownerId: created.id },
-    });
-    await tx.user.update({
-      where: { id: created.id },
-      data: { companyId },
     });
     await setDefaultPermissions(tx, created.id, user.role);
   });

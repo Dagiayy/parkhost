@@ -1,7 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { Request } from 'express';
-import { createClient } from '@supabase/supabase-js';
 import { CompanyStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
@@ -64,31 +63,51 @@ async function registerFailedLogin(user: { id: string; failedLoginCount: number 
   }
 }
 
-const supabaseAuthClient =
-  env.SUPABASE_URL && env.SUPABASE_ANON_KEY ? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY) : null;
+// A plain REST call to Supabase's own token-verification endpoint - deliberately not
+// @supabase/supabase-js's createClient(), which eagerly constructs a Realtime client
+// requiring a native WebSocket global (Node 22+); we only ever need GET /auth/v1/user,
+// so pulling in the full client (and its Node-version floor) buys nothing here.
+async function verifySupabaseAccessToken(accessToken: string): Promise<{ email: string; name?: string } | null> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
+
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: env.SUPABASE_ANON_KEY,
+    },
+  });
+  if (!res.ok) return null;
+
+  const body = (await res.json()) as { email?: string; user_metadata?: Record<string, unknown> };
+  if (!body.email) return null;
+
+  const metadata = body.user_metadata ?? {};
+  const name =
+    (typeof metadata.full_name === 'string' && metadata.full_name) ||
+    (typeof metadata.name === 'string' && metadata.name) ||
+    undefined;
+
+  return { email: body.email, name };
+}
 
 export async function loginWithGoogle(data: { accessToken?: string }, req: Request) {
   if (!data.accessToken) {
     throw new AuthError('Google access token is required', 400);
   }
-  if (!supabaseAuthClient) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     throw new AuthError('Google login is not configured', 500);
   }
 
   // The access token is opaque to us until Supabase confirms it belongs to a real,
   // signed-in session - this is what stops a caller from just POSTing an arbitrary
   // email/role in the request body and walking into any account, admin or not.
-  const { data: supabaseResult, error: supabaseError } = await supabaseAuthClient.auth.getUser(data.accessToken);
-  const verifiedEmail = supabaseResult?.user?.email;
-  if (supabaseError || !verifiedEmail) {
+  const verified = await verifySupabaseAccessToken(data.accessToken);
+  if (!verified) {
     throw new AuthError('Invalid or expired Google session', 401);
   }
 
-  const metadata = (supabaseResult.user.user_metadata ?? {}) as Record<string, unknown>;
-  const name =
-    (typeof metadata.full_name === 'string' && metadata.full_name) ||
-    (typeof metadata.name === 'string' && metadata.name) ||
-    verifiedEmail.split('@')[0];
+  const verifiedEmail = verified.email;
+  const name = verified.name || verifiedEmail.split('@')[0];
 
   let user = await prisma.user.findUnique({ where: { email: verifiedEmail } });
 
