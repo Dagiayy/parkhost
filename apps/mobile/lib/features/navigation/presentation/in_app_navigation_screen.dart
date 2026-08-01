@@ -152,7 +152,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                     children: [
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.slate[900]?.withOpacity(0.85) ?? Colors.black87,
+                          color: const Color(0xFF0F172A).withOpacity(0.85),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: IconButton(
@@ -165,7 +165,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: Colors.slate[900]?.withOpacity(0.85) ?? Colors.black87,
+                            color: const Color(0xFF0F172A).withOpacity(0.85),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
