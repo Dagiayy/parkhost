@@ -34,7 +34,7 @@ interface AuthContextValue {
   status: 'loading' | 'authenticated' | 'unauthenticated';
   login: (email: string, password: string) => Promise<AuthUser>;
   signup: (data: SignupInput) => Promise<AuthUser>;
-  loginWithGoogleSession: (googleSessionData: { accessToken: string; email: string; name?: string; avatarUrl?: string; requestedRole?: Role }) => Promise<AuthUser>;
+  loginWithGoogleSession: (googleSessionData: { accessToken: string }) => Promise<AuthUser>;
   logout: () => Promise<void>;
   updateProfile: (data: { name?: string; phone?: string }) => Promise<AuthUser>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -87,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginWithGoogleSession = useCallback(
-    async (googleSessionData: { accessToken: string; email: string; name?: string; avatarUrl?: string; requestedRole?: Role }) => {
+    async (googleSessionData: { accessToken: string }) => {
       const data = await apiFetch<{ accessToken: string; user: AuthUser }>('/auth/google', {
         method: 'POST',
         body: JSON.stringify(googleSessionData),

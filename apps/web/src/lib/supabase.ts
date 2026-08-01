@@ -7,11 +7,10 @@ const supabaseAnonKey =
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-export async function signInWithGoogleWeb(redirectTo?: string, role?: string) {
+export async function signInWithGoogleWeb(redirectTo?: string) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001';
   const params = new URLSearchParams();
   if (redirectTo) params.set('redirect', redirectTo);
-  if (role) params.set('role', role);
 
   const queryString = params.toString() ? `?${params.toString()}` : '';
   const callbackUrl = `${origin}/auth/callback${queryString}`;

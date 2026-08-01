@@ -87,6 +87,15 @@ const envSchema = z.object({
 
   // Google Gemini LLM API Key for dynamic natural language intent & reasoning
   GEMINI_API_KEY: z.string().optional(),
+
+  // Supabase project backing Google OAuth (see auth.service.ts's loginWithGoogle).
+  // The anon key is a publishable key by design (same value the web client embeds) -
+  // it's what lets the backend call Supabase's GET /auth/v1/user to verify a session's
+  // access token actually belongs to a real, signed Supabase session before trusting
+  // the email it carries. Unset disables Google login entirely rather than falling back
+  // to trusting client-supplied identity.
+  SUPABASE_URL: z.string().optional(),
+  SUPABASE_ANON_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

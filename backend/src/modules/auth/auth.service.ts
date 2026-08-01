@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { Request } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { CompanyStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
@@ -63,36 +64,50 @@ async function registerFailedLogin(user: { id: string; failedLoginCount: number 
   }
 }
 
-export async function loginWithGoogle(
-  data: { email: string; name?: string; avatarUrl?: string; accessToken?: string; requestedRole?: Role },
-  req: Request
-) {
-  let user = await prisma.user.findUnique({ where: { email: data.email } });
+const supabaseAuthClient =
+  env.SUPABASE_URL && env.SUPABASE_ANON_KEY ? createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY) : null;
+
+export async function loginWithGoogle(data: { accessToken?: string }, req: Request) {
+  if (!data.accessToken) {
+    throw new AuthError('Google access token is required', 400);
+  }
+  if (!supabaseAuthClient) {
+    throw new AuthError('Google login is not configured', 500);
+  }
+
+  // The access token is opaque to us until Supabase confirms it belongs to a real,
+  // signed-in session - this is what stops a caller from just POSTing an arbitrary
+  // email/role in the request body and walking into any account, admin or not.
+  const { data: supabaseResult, error: supabaseError } = await supabaseAuthClient.auth.getUser(data.accessToken);
+  const verifiedEmail = supabaseResult?.user?.email;
+  if (supabaseError || !verifiedEmail) {
+    throw new AuthError('Invalid or expired Google session', 401);
+  }
+
+  const metadata = (supabaseResult.user.user_metadata ?? {}) as Record<string, unknown>;
+  const name =
+    (typeof metadata.full_name === 'string' && metadata.full_name) ||
+    (typeof metadata.name === 'string' && metadata.name) ||
+    verifiedEmail.split('@')[0];
+
+  let user = await prisma.user.findUnique({ where: { email: verifiedEmail } });
 
   if (!user) {
-    const role = data.requestedRole || Role.DRIVER;
+    // Google sign-in only ever creates a DRIVER. COMPANY_ADMIN (and every other
+    // elevated role) may only be assigned by signupProvider or an admin re-role - see
+    // CLAUDE.md §5 - never by a self-service login endpoint.
     user = await prisma.user.create({
       data: {
-        email: data.email,
-        name: data.name || data.email.split('@')[0],
+        email: verifiedEmail,
+        name,
         passwordHash: await bcrypt.hash(randomUUID(), 12),
-        role,
+        role: Role.DRIVER,
         isActive: true,
         emailVerifiedAt: new Date(),
       },
     });
 
     await setDefaultPermissions(prisma, user.id, user.role);
-
-    if (role === Role.COMPANY_ADMIN) {
-      await prisma.company.create({
-        data: {
-          name: `${user.name}'s Parking Operations`,
-          ownerId: user.id,
-          status: CompanyStatus.ACTIVE,
-        },
-      });
-    }
 
     await AuditLogger.record({
       actor: { id: user.id, role: user.role },
@@ -103,28 +118,7 @@ export async function loginWithGoogle(
       req,
     });
   } else {
-    if (data.requestedRole && user.role !== data.requestedRole) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { role: data.requestedRole },
-      });
-      await setDefaultPermissions(prisma, user.id, user.role);
-
-      if (data.requestedRole === Role.COMPANY_ADMIN) {
-        const existingComp = await prisma.company.findUnique({ where: { ownerId: user.id } });
-        if (!existingComp) {
-          await prisma.company.create({
-            data: {
-              name: `${user.name}'s Parking Operations`,
-              ownerId: user.id,
-              status: CompanyStatus.ACTIVE,
-            },
-          });
-        }
-      }
-    }
-    
-    // Safety check: Ensure user permissions exist in DB
+    // Existing account: Google login only authenticates it. Role never changes here.
     const existingPerms = await prisma.userPermission.count({ where: { userId: user.id } });
     if (existingPerms === 0) {
       await setDefaultPermissions(prisma, user.id, user.role);

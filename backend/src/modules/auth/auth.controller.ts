@@ -39,11 +39,11 @@ export async function loginHandler(req: Request, res: Response) {
 }
 
 export async function googleLoginHandler(req: Request, res: Response) {
-  const { email, name, avatarUrl, accessToken, requestedRole } = req.body;
-  if (!email) {
-    return res.status(400).json({ error: 'BadRequest', message: 'Email is required for Google login' });
+  const { accessToken } = req.body;
+  if (!accessToken) {
+    return res.status(400).json({ error: 'BadRequest', message: 'Google access token is required' });
   }
-  const result = await authService.loginWithGoogle({ email, name, avatarUrl, accessToken, requestedRole }, req);
+  const result = await authService.loginWithGoogle({ accessToken }, req);
 
   if (isMobileClient(req)) {
     return res.json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });

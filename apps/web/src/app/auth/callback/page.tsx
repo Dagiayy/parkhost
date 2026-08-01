@@ -6,22 +6,6 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
-function parseJwtPayload(token: string) {
-  try {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-}
-
 const ADMIN_ROLES = [
   'SUPER_ADMIN',
   'OPS_ADMIN',
@@ -47,19 +31,15 @@ function AuthCallbackInner() {
   useEffect(() => {
     let processed = false;
 
-    async function processGoogleAuth(accessToken: string, email: string, name?: string, avatarUrl?: string) {
+    async function processGoogleAuth(accessToken: string) {
       if (processed) return;
       processed = true;
 
       try {
-        const requestedRole = (searchParams.get('role') as any) || undefined;
-        const user = await loginWithGoogleSession({
-          accessToken,
-          email,
-          name,
-          avatarUrl,
-          requestedRole,
-        });
+        // email/name/role are never taken from the client - the backend re-derives
+        // identity by verifying accessToken against Supabase itself, and Google login
+        // always lands as DRIVER (see auth.service.ts::loginWithGoogle).
+        const user = await loginWithGoogleSession({ accessToken });
 
         const target = searchParams.get('redirect') || getPortalRouteForUser(user.role);
         router.replace(target);
@@ -81,14 +61,8 @@ function AuthCallbackInner() {
         }
 
         if (accessToken) {
-          const payload = parseJwtPayload(accessToken);
-          if (payload && payload.email) {
-            const email = payload.email;
-            const name = payload.user_metadata?.full_name || payload.user_metadata?.name || email.split('@')[0];
-            const avatarUrl = payload.user_metadata?.avatar_url;
-            await processGoogleAuth(accessToken, email, name, avatarUrl);
-            return;
-          }
+          await processGoogleAuth(accessToken);
+          return;
         }
       }
 
@@ -100,27 +74,16 @@ function AuthCallbackInner() {
           setError(exchangeError.message);
           return;
         }
-        if (data.session && data.session.user.email) {
-          const s = data.session;
-          await processGoogleAuth(
-            s.access_token,
-            s.user.email,
-            s.user.user_metadata?.full_name || s.user.user_metadata?.name,
-            s.user.user_metadata?.avatar_url
-          );
+        if (data.session) {
+          await processGoogleAuth(data.session.access_token);
           return;
         }
       }
 
       // 3. Supabase Auth State Change / Active Session Check
       const { data: { session } } = await supabase.auth.getSession();
-      if (session && session.user.email) {
-        await processGoogleAuth(
-          session.access_token,
-          session.user.email,
-          session.user.user_metadata?.full_name || session.user.user_metadata?.name,
-          session.user.user_metadata?.avatar_url
-        );
+      if (session) {
+        await processGoogleAuth(session.access_token);
         return;
       }
     }
@@ -129,13 +92,8 @@ function AuthCallbackInner() {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session && session.user.email && !processed) {
-        await processGoogleAuth(
-          session.access_token,
-          session.user.email,
-          session.user.user_metadata?.full_name || session.user.user_metadata?.name,
-          session.user.user_metadata?.avatar_url
-        );
+      if (session && !processed) {
+        await processGoogleAuth(session.access_token);
       }
     });
 
