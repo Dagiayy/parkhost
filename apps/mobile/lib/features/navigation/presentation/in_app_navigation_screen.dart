@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:park_spot/core/location/location_service.dart';
 import 'package:park_spot/features/navigation/data/navigation_service.dart';
 
 class InAppNavigationScreen extends StatefulWidget {
@@ -22,14 +25,35 @@ class InAppNavigationScreen extends StatefulWidget {
 
 class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
   final MapController _mapController = MapController();
+  final Distance _distanceCalc = const Distance();
   NavigationRoute? _route;
   bool _loading = true;
   int _currentStepIndex = 0;
+  late LatLng _currentPosition = widget.originLocation;
+  StreamSubscription<LatLng>? _positionSub;
 
   @override
   void initState() {
     super.initState();
     _fetchRoute();
+    _startLiveTracking();
+  }
+
+  @override
+  void dispose() {
+    _positionSub?.cancel();
+    super.dispose();
+  }
+
+  /// Follows the driver's real device position for the duration of the trip - the
+  /// route itself (polyline + steps) is computed once from the starting fix, but the
+  /// blue position marker and map camera track live GPS updates, not a static point.
+  void _startLiveTracking() {
+    _positionSub = LocationService.watchLocation().listen((position) {
+      if (!mounted) return;
+      setState(() => _currentPosition = position);
+      _mapController.move(position, _mapController.camera.zoom);
+    });
   }
 
   Future<void> _fetchRoute() async {
@@ -50,6 +74,8 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
       });
     }
   }
+
+  double get _remainingDistanceMeters => _distanceCalc.as(LengthUnit.Meter, _currentPosition, widget.spotLocation);
 
   String _formatDistance(double meters) {
     if (meters >= 1000) {
@@ -103,9 +129,10 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                 ),
               MarkerLayer(
                 markers: [
-                  // Origin / Driver Position Marker
+                  // Live Driver Position Marker - follows real GPS updates, not a
+                  // static snapshot of where the trip started.
                   Marker(
-                    point: widget.originLocation,
+                    point: _currentPosition,
                     width: 48,
                     height: 48,
                     child: Container(
@@ -152,7 +179,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                     children: [
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.slate[900]?.withOpacity(0.85) ?? Colors.black87,
+                          color: const Color(0xFF0F172A).withOpacity(0.85),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: IconButton(
@@ -165,7 +192,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: Colors.slate[900]?.withOpacity(0.85) ?? Colors.black87,
+                            color: const Color(0xFF0F172A).withOpacity(0.85),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
@@ -270,7 +297,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                   IconButton(
                     icon: const Icon(LucideIcons.crosshair, color: Colors.white),
                     onPressed: () {
-                      _mapController.move(widget.originLocation, 16.0);
+                      _mapController.move(_currentPosition, 16.0);
                     },
                     tooltip: 'Recenter',
                   ),
@@ -281,7 +308,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          _route != null ? _formatDistance(_route!.totalDistanceMeters) : 'Connecting...',
+                          _route != null ? _formatDistance(_remainingDistanceMeters) : 'Connecting...',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
                         ),
                         Text(

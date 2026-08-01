@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:park_spot/core/location/location_service.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
 import 'package:park_spot/features/navigation/presentation/in_app_navigation_screen.dart';
 import 'package:park_spot/features/spot_details/presentation/spot_details_sheet.dart';
@@ -97,14 +98,16 @@ class SpotPeekSheet extends StatelessWidget {
                               ],
                               const Spacer(),
                               ElevatedButton.icon(
-                                onPressed: () {
+                                onPressed: () async {
+                                  final origin = await LocationService.getCurrentLocation() ?? kDefaultMapCenter;
+                                  if (!context.mounted) return;
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (context) => InAppNavigationScreen(
                                         spotName: spot.name,
                                         spotLocation: LatLng(spot.latitude, spot.longitude),
-                                        originLocation: kDefaultMapCenter,
+                                        originLocation: origin,
                                       ),
                                     ),
                                   );

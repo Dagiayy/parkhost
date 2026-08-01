@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:park_spot/core/location/location_service.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
@@ -28,11 +29,32 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   List<FacilitySearchResult> _results = [];
   bool _loading = true;
   String? _error;
+  bool _locating = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _search());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centerOnRealLocation(thenSearch: true));
+  }
+
+  /// Falls back to kDefaultMapCenter (already the provider's default) on denial,
+  /// disabled service, or timeout - never blocks the search flow on a location fix.
+  Future<void> _centerOnRealLocation({bool thenSearch = false}) async {
+    setState(() => _locating = true);
+    final location = await LocationService.getCurrentLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+
+    if (location != null) {
+      ref.read(mapCenterProvider.notifier).state = location;
+      _mapController.move(location, 15.0);
+    } else if (mounted && thenSearch == false) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not get your location - check location permissions.')),
+      );
+    }
+
+    if (thenSearch) await _search();
   }
 
   Future<void> _search() async {
@@ -95,7 +117,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ),
             children: [
               TileLayer(
-                urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+                urlTemplate: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
                 subdomains: const ['a', 'b', 'c', 'd'],
                 userAgentPackageName: 'com.example.park_spot',
               ),
@@ -197,12 +219,19 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               backgroundColor: Theme.of(context).cardColor,
               elevation: 4,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              onPressed: () {
-                ref.read(mapCenterProvider.notifier).state = kDefaultMapCenter;
-                _mapController.move(kDefaultMapCenter, 13.0);
-                _search();
-              },
-              child: Icon(LucideIcons.crosshair, color: Theme.of(context).textTheme.bodyLarge?.color),
+              onPressed: _locating
+                  ? null
+                  : () async {
+                      await _centerOnRealLocation();
+                      _search();
+                    },
+              child: _locating
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).textTheme.bodyLarge?.color),
+                    )
+                  : Icon(LucideIcons.crosshair, color: Theme.of(context).textTheme.bodyLarge?.color),
             ),
           ),
 

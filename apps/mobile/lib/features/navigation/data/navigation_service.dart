@@ -22,7 +22,7 @@ class RouteStep {
   factory RouteStep.fromJson(Map<String, dynamic> json) {
     final maneuver = json['maneuver'] ?? {};
     final type = maneuver['type'] as String?;
-    const modifier = maneuver['modifier'] as String?;
+    final modifier = maneuver['modifier'] as String?;
     final name = json['name'] as String? ?? '';
 
     String instruction = 'Continue on route';
