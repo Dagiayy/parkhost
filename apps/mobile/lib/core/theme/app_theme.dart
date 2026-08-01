@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
@@ -75,12 +76,12 @@ class AppTheme {
         ),
       ),
       cardColor: cardLight,
-      cardTheme: CardTheme(
+      cardTheme: const CardThemeData(
         color: cardLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: borderLight, width: 0.8),
+          borderRadius: BorderRadius.all(Radius.circular(22)),
+          side: BorderSide(color: borderLight, width: 0.8),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -160,12 +161,12 @@ class AppTheme {
         ),
       ),
       cardColor: const Color(0xFF18181B),
-      cardTheme: CardTheme(
-        color: const Color(0xFF18181B),
+      cardTheme: const CardThemeData(
+        color: Color(0xFF18181B),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF2C2C30), width: 0.8),
+          borderRadius: BorderRadius.all(Radius.circular(20)),
+          side: BorderSide(color: Color(0xFF2C2C30), width: 0.8),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
