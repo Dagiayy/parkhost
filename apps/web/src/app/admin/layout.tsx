@@ -16,14 +16,21 @@ import {
   X,
   Tags,
   LogOut,
-  UserCircle,
   Briefcase,
   CalendarCheck,
   Shield,
+  Search,
+  Sparkles,
+  UserCircle,
   CheckCheck
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
+import { AiAssistantWidget } from '@/components/AiAssistantWidget';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { useLanguage } from '@/context/LanguageContext';
+import { useTheme } from '@/context/ThemeContext';
 import { listNotifications, markAllNotificationsRead, AppNotification } from '@/lib/notifications';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -46,6 +53,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
+  const { theme } = useTheme();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -53,6 +62,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  const isDark = theme === 'dark';
 
   async function handleLogout() {
     await logout();
@@ -65,7 +76,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       setNotifications(res.notifications.slice(0, 6));
       setUnreadCount(res.unreadCount);
     } catch {
-      // Header widget - a failed fetch here shouldn't be a page-level error banner.
+      // Header widget error suppressor
     }
   }
 
@@ -89,66 +100,79 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       await markAllNotificationsRead();
       await refreshNotifications();
     } catch {
-      // Best-effort from the header widget - the Notifications page surfaces real errors.
+      // Best-effort
     }
   }
 
   const mainNavItems = [
-    { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { name: 'Users', href: '/admin/users', icon: Users },
-    { name: 'Operators', href: '/admin/operators', icon: Briefcase },
-    { name: 'Facilities', href: '/admin/facilities', icon: MapPin },
-    { name: 'Bookings', href: '/admin/bookings', icon: CalendarCheck },
-    { name: 'Financials', href: '/admin/finance', icon: DollarSign },
+    { name: t.adminNav.dashboard, href: '/admin', icon: LayoutDashboard },
+    { name: t.adminNav.users, href: '/admin/users', icon: Users },
+    { name: t.adminNav.operators, href: '/admin/operators', icon: Briefcase },
+    { name: t.adminNav.facilities, href: '/admin/facilities', icon: MapPin },
+    { name: t.adminNav.bookings, href: '/admin/bookings', icon: CalendarCheck },
+    { name: t.adminNav.financials, href: '/admin/finance', icon: DollarSign },
   ];
 
   const moreNavItems = [
-    { name: 'Pricing', href: '/admin/pricing', icon: Tags },
-    { name: 'Support', href: '/admin/disputes', icon: AlertOctagon },
-    { name: 'Notifications', href: '/admin/notifications', icon: Bell },
-    { name: 'Analytics', href: '/admin/analytics', icon: PieChart },
-    // Role/permission granting stays SUPER_ADMIN-only (matches the backend - see
-    // users.routes.ts, never widened for Ops/Finance/Support/Onboarding/Reporting for
-    // exactly the privilege-escalation reason admin/roles/page.tsx's own RoleGuard
-    // enforces) - hide the nav item for everyone else rather than showing a link that
-    // immediately guard-redirects them back out.
-    ...(user?.role === 'SUPER_ADMIN' ? [{ name: 'Roles', href: '/admin/roles', icon: Shield }] : []),
-    { name: 'Settings', href: '/admin/settings', icon: Settings },
+    { name: t.adminNav.pricing, href: '/admin/pricing', icon: Tags },
+    { name: t.adminNav.disputes, href: '/admin/disputes', icon: AlertOctagon },
+    { name: t.adminNav.notifications, href: '/admin/notifications', icon: Bell },
+    { name: t.adminNav.analytics, href: '/admin/analytics', icon: PieChart },
+    ...(user?.role === 'SUPER_ADMIN' ? [{ name: t.adminNav.roles, href: '/admin/roles', icon: Shield }] : []),
+    { name: t.adminNav.settings, href: '/admin/settings', icon: Settings },
   ];
 
   const closeSidebar = () => setIsSidebarOpen(false);
 
   const sidebarContent = (
     <>
-      <div className="h-16 flex items-center px-6 justify-between">
-        <div className="flex items-center">
-          <h2 className="text-2xl font-extrabold text-emerald-600 tracking-tight">ParkHost</h2>
+      <div className={`h-20 flex items-center px-6 justify-between border-b ${
+        isDark ? 'border-slate-800/80 bg-slate-900/50' : 'border-slate-200 bg-white/50'
+      }`}>
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+            <span className="font-extrabold text-white text-lg">P</span>
+          </div>
+          <div>
+            <h2 className={`text-lg font-black tracking-tight leading-none ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.nav.brand}</h2>
+            <span className="text-[10px] font-bold text-emerald-500 tracking-widest uppercase">{t.nav.adminConsole}</span>
+          </div>
         </div>
-        <button className="md:hidden text-slate-400 hover:text-emerald-600 transition-colors" onClick={closeSidebar}>
-          <X className="w-6 h-6" />
+        <button className="lg:hidden text-slate-400 hover:text-white transition-colors" onClick={closeSidebar}>
+          <X className="w-5 h-5" />
         </button>
       </div>
-      
-      <nav className="flex-1 overflow-y-auto py-6 px-3 space-y-6">
+
+      <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-6">
         <div>
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">MAIN</div>
+          <div className={`text-[10px] font-extrabold uppercase tracking-widest mb-3 px-3 ${
+            isDark ? 'text-slate-400' : 'text-slate-500'
+          }`}>
+            Core Modules
+          </div>
           <div className="space-y-1">
             {mainNavItems.map((item) => {
               const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
               const Icon = item.icon;
-              
+
               return (
                 <Link
                   key={item.name}
                   href={item.href}
                   onClick={closeSidebar}
-                  className={`flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 group ${
+                  className={`flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-sm font-semibold group ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-emerald-600'
+                      ? isDark
+                        ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-400 border border-emerald-500/30 shadow-sm'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm'
+                      : isDark
+                      ? 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-emerald-600' : 'text-slate-400 group-hover:text-emerald-500'}`} />
+                  <Icon className={`w-4 h-4 mr-3 transition-colors ${
+                    isActive ? 'text-emerald-500' : isDark ? 'text-slate-500 group-hover:text-slate-300' : 'text-slate-400 group-hover:text-slate-700'
+                  }`} />
                   {item.name}
                 </Link>
               );
@@ -157,89 +181,126 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
 
         <div>
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-3">MORE</div>
+          <div className={`text-[10px] font-extrabold uppercase tracking-widest mb-3 px-3 ${
+            isDark ? 'text-slate-400' : 'text-slate-500'
+          }`}>
+            Governance & Ops
+          </div>
           <div className="space-y-1">
             {moreNavItems.map((item) => {
               const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
               const Icon = item.icon;
-              
+
               return (
                 <Link
                   key={item.name}
                   href={item.href}
                   onClick={closeSidebar}
-                  className={`flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 group ${
+                  className={`flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-sm font-semibold group ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-emerald-600'
+                      ? isDark
+                        ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-400 border border-emerald-500/30 shadow-sm'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm'
+                      : isDark
+                      ? 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-emerald-600' : 'text-slate-400 group-hover:text-emerald-500'}`} />
+                  <Icon className={`w-4 h-4 mr-3 transition-colors ${
+                    isActive ? 'text-emerald-500' : isDark ? 'text-slate-500 group-hover:text-slate-300' : 'text-slate-400 group-hover:text-slate-700'
+                  }`} />
                   {item.name}
                 </Link>
               );
             })}
             <button
               onClick={handleLogout}
-              className="w-full flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 group text-slate-600 hover:bg-slate-50 hover:text-red-600"
+              className="w-full flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-sm font-semibold text-rose-500 hover:bg-rose-500/10"
             >
-              <LogOut className="w-5 h-5 mr-3 text-slate-400 group-hover:text-red-500" />
-              Logout
+              <LogOut className="w-4 h-4 mr-3 text-rose-500" />
+              {t.nav.signOut}
             </button>
           </div>
         </div>
       </nav>
-      
-      <div className="p-4 mt-auto">
-        <div className="text-xs text-center text-slate-400">
-          v1.1.5 | ParkHost Admin
+
+      {/* User Info Footprint */}
+      <div className={`p-4 border-t ${isDark ? 'border-slate-800/80 bg-slate-900/40' : 'border-slate-200 bg-slate-50'}`}>
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center font-bold text-xs">
+            {user?.name ? user.name[0].toUpperCase() : 'A'}
+          </div>
+          <div className="overflow-hidden text-xs">
+            <p className={`font-bold truncate ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{user?.name ?? 'Super Admin'}</p>
+            <p className="text-slate-500 truncate">{user?.email ?? 'admin@parkhost.com'}</p>
+          </div>
         </div>
       </div>
     </>
   );
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex font-sans">
+    <div className={`min-h-screen flex font-sans transition-colors duration-300 ${
+      isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+    }`}>
       {/* Desktop Sidebar */}
-      <aside className="w-64 bg-white border-r border-slate-200 flex-col hidden lg:flex fixed h-full z-20">
+      <aside className={`w-64 border-r flex-col hidden lg:flex fixed h-full z-20 shadow-2xl transition-colors ${
+        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+      }`}>
         {sidebarContent}
       </aside>
 
       {/* Mobile Sidebar Overlay */}
       {isSidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 lg:hidden animate-in fade-in"
+        <div
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-40 lg:hidden animate-in fade-in"
           onClick={closeSidebar}
         />
       )}
 
       {/* Mobile Sidebar Drawer */}
-      <aside 
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col lg:hidden transform transition-transform duration-300 ease-in-out ${
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 border-r flex flex-col lg:hidden transform transition-transform duration-300 ease-in-out ${
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}
       >
         {sidebarContent}
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
-        {/* Top Navbar */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 z-10 sticky top-0 shadow-sm">
+        {/* Top Header */}
+        <header className={`h-16 backdrop-blur-xl border-b flex items-center justify-between px-4 sm:px-6 z-10 sticky top-0 shadow-lg transition-colors ${
+          isDark ? 'bg-slate-900/80 border-slate-800/80' : 'bg-white/80 border-slate-200'
+        }`}>
           <div className="flex items-center gap-4 flex-1">
             <button
-              className="lg:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors"
+              className="lg:hidden p-2 -ml-2 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors"
               onClick={() => setIsSidebarOpen(true)}
             >
               <Menu className="w-6 h-6" />
             </button>
+            <div className={`hidden sm:flex items-center gap-2 border rounded-xl px-3 py-1.5 w-64 text-xs ${
+              isDark ? 'bg-slate-800/60 border-slate-700/50 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500'
+            }`}>
+              <Search className="w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder={t.nav.searchPlaceholder}
+                className="bg-transparent outline-none w-full text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              />
+            </div>
           </div>
-          <div className="flex items-center space-x-2 sm:space-x-4">
+
+          <div className="flex items-center space-x-3">
+            <ThemeToggle />
+            <LanguageToggle />
+
             {/* Notification Bell */}
             <div className="relative" ref={notifRef}>
               <button
                 onClick={() => setIsNotifOpen((v) => !v)}
-                className="relative p-2 text-slate-400 hover:text-emerald-600 hover:bg-slate-50 rounded-lg transition-colors"
+                className="relative p-2 text-slate-400 hover:text-emerald-500 rounded-xl transition-colors"
               >
                 <Bell className="w-5 h-5" />
                 {unreadCount > 0 && (
@@ -249,27 +310,31 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {isNotifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                    <span className="font-bold text-slate-800 text-sm">Notifications</span>
+                <div className={`absolute right-0 mt-2 w-80 rounded-xl shadow-xl border overflow-hidden animate-in fade-in z-50 ${
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                  <div className={`px-4 py-3 border-b flex items-center justify-between ${
+                    isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50'
+                  }`}>
+                    <span className="font-bold text-sm">Notifications</span>
                     {unreadCount > 0 && (
-                      <button onClick={handleMarkAllRead} className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline">
+                      <button onClick={handleMarkAllRead} className="flex items-center gap-1 text-[11px] font-bold text-emerald-500 hover:underline">
                         <CheckCheck className="w-3.5 h-3.5" /> Mark all read
                       </button>
                     )}
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/40">
                     {notifications.length === 0 ? (
                       <div className="text-center py-8 text-slate-400 text-xs">No notifications yet.</div>
                     ) : (
                       notifications.map((n) => (
-                        <div key={n.id} className={`px-4 py-3 ${n.readAt ? '' : 'bg-emerald-50/40'}`}>
+                        <div key={n.id} className={`px-4 py-3 ${n.readAt ? '' : 'bg-emerald-500/10'}`}>
                           <div className="flex items-center gap-2">
-                            <span className={`w-1.5 h-1.5 rounded-full ${n.readAt ? 'bg-slate-300' : 'bg-emerald-500'}`} />
-                            <p className="text-xs font-bold text-slate-800 truncate">{n.title}</p>
+                            <span className={`w-1.5 h-1.5 rounded-full ${n.readAt ? 'bg-slate-500' : 'bg-emerald-500'}`} />
+                            <p className="text-xs font-bold truncate">{n.title}</p>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5 pl-3.5 line-clamp-2">{n.body}</p>
-                          <p className="text-[10px] text-slate-400 mt-0.5 pl-3.5">{new Date(n.createdAt).toLocaleString()}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5 pl-3.5 line-clamp-2">{n.body}</p>
+                          <p className="text-[10px] text-slate-500 mt-0.5 pl-3.5">{new Date(n.createdAt).toLocaleString()}</p>
                         </div>
                       ))
                     )}
@@ -277,7 +342,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   <Link
                     href="/admin/notifications"
                     onClick={() => setIsNotifOpen(false)}
-                    className="block text-center py-2.5 text-xs font-bold text-emerald-700 hover:bg-slate-50 border-t border-slate-100"
+                    className="block text-center py-2.5 text-xs font-bold text-emerald-500 hover:bg-slate-800/50 border-t border-slate-800/50"
                   >
                     View all notifications
                   </Link>
@@ -285,25 +350,27 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* Profile Dropdown */}
+            {/* User Profile Pill */}
             <div className="relative" ref={profileRef}>
               <button
                 onClick={() => setIsProfileOpen((v) => !v)}
-                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-50 transition-colors"
+                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-800/40 transition-colors"
               >
                 <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white text-xs font-bold shadow-sm border border-emerald-700">
-                  {user ? initialsOf(user.name) : '?'}
+                  {user ? initialsOf(user.name) : 'A'}
                 </div>
-                <span className="hidden md:block text-sm font-semibold text-slate-700 max-w-[140px] truncate">
-                  {user?.name ?? 'Loading…'}
+                <span className="hidden md:block text-sm font-semibold max-w-[140px] truncate">
+                  {user?.name ?? 'Super Admin'}
                 </span>
               </button>
               {isProfileOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
-                    <p className="font-bold text-slate-900 text-sm truncate">{user?.name}</p>
-                    <p className="text-xs text-slate-500 truncate">{user?.email}</p>
-                    <span className="inline-block mt-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                <div className={`absolute right-0 mt-2 w-64 rounded-xl shadow-xl border overflow-hidden animate-in fade-in z-50 ${
+                  isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                }`}>
+                  <div className={`px-4 py-3 border-b ${isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50'}`}>
+                    <p className="font-bold text-sm truncate">{user?.name}</p>
+                    <p className="text-xs text-slate-400 truncate">{user?.email}</p>
+                    <span className="inline-block mt-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
                       {user ? (ROLE_LABELS[user.role] ?? user.role) : ''}
                     </span>
                   </div>
@@ -311,20 +378,20 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/admin/settings?tab=profile"
                       onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-slate-800/50"
                     >
                       <UserCircle className="w-4 h-4 text-slate-400" /> My Profile
                     </Link>
                     <Link
                       href="/admin/settings"
                       onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-slate-800/50"
                     >
                       <Settings className="w-4 h-4 text-slate-400" /> Settings
                     </Link>
                     <button
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 border-t border-slate-100"
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-500 hover:bg-rose-500/10 border-t border-slate-800/50"
                     >
                       <LogOut className="w-4 h-4" /> Logout
                     </button>
@@ -335,11 +402,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
+        {/* Page Content Viewport */}
+        <main className={`flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
           {children}
         </main>
       </div>
+
+      {/* AI Assistant Floating Widget */}
+      <AiAssistantWidget role="admin" />
     </div>
   );
 }
@@ -351,4 +421,3 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     </RoleGuard>
   );
 }
-
