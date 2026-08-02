@@ -27,6 +27,8 @@ export interface Facility {
   securityInfo: Record<string, unknown> | null;
   rules: string | null;
   cancellationPolicy: string | null;
+  supportContact: string | null;
+  videoEntranceUrl: string | null;
   isCovered: boolean;
   hasSecurityGuard: boolean;
   hasCctv: boolean;

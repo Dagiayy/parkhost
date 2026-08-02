@@ -150,6 +150,9 @@ model User {
   incidentsAssigned           Incident[]           @relation("IncidentAssignedTo")
   reviewsWritten              Review[]             @relation("ReviewDriver")
   reviewsReplied              Review[]             @relation("ReviewRepliedBy")
+  shiftsWorked                Shift[]              @relation("ShiftAttendant")
+  maintenanceLogsReported     MaintenanceLog[]      @relation("MaintenanceReportedBy")
+  maintenanceLogsResolved     MaintenanceLog[]      @relation("MaintenanceResolvedBy")
 
   @@index([role])
   @@index([companyId])
@@ -206,6 +209,11 @@ model Facility {
   securityInfo         Json?
   rules                String?
   cancellationPolicy   String?
+  // Direct support line/channel for this facility's staff - free text (phone number,
+  // Telegram handle, whatever the operator actually uses), not a structured multi-channel
+  // model since nothing downstream needs to parse it.
+  supportContact       String?
+  videoEntranceUrl     String?
   // Phase 4 filterable amenities - real columns (not folded into securityInfo's free-form
   // Json) because search.service.ts filters/sorts on them directly; a Json blob can't be
   // indexed or compared cheaply in the raw SQL search query.
@@ -240,6 +248,9 @@ model Facility {
   incidents           Incident[]
   dailyStats          DailyFacilityStats[]
   reviews             Review[]
+  parkingSpaces       ParkingSpace[]
+  shifts              Shift[]
+  maintenanceLogs     MaintenanceLog[]
 
   @@index([companyId])
   @@index([providerId])
@@ -566,6 +577,12 @@ model ParkingSession {
   attendantId String
   attendant   User   @relation("AttendantSessions", fields: [attendantId], references: [id], onDelete: Restrict)
 
+  // Nullable - assigning a specific bay at check-in is optional (only meaningful for
+  // facilities that have set up ParkingSpace rows at all). Never assumed/inferred - only
+  // ever set when an attendant actually picks a space during check-in.
+  spaceId String?
+  space   ParkingSpace? @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+
   entryTime   DateTime             @db.Timestamptz(3)
   exitTime    DateTime?            @db.Timestamptz(3)
   entryPhoto  String?
@@ -847,4 +864,102 @@ model DailyFacilityStats {
 
   @@unique([facilityId, date])
   @@index([date])
+}
+
+enum ParkingSpaceCategory {
+  STANDARD
+  ACCESSIBLE
+  MOTORCYCLE
+  TRUCK_BUS
+  EV_CHARGING
+}
+
+enum ParkingSpaceStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  UNAVAILABLE
+}
+
+// Individual bay within a facility - deliberately separate from the aggregate
+// totalCapacity/reservableCapacity/walkinCapacity counters on Facility, which remain the
+// source of truth for booking/capacity-hold logic (a ParkingSpace row existing or not
+// never changes what a booking can reserve). This is purely an operational/reporting
+// layer: attendants MAY optionally assign a specific space at check-in
+// (ParkingSession.spaceId), and if they do, occupancy/revenue/duration for that space
+// become real, queryable data. A facility with no ParkingSpace rows (the common case
+// today) just has no per-space detail to show - never fabricated.
+model ParkingSpace {
+  id          String               @id @default(uuid())
+  facilityId  String
+  facility    Facility             @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  spaceNumber String
+  floor       String?
+  zone        String?
+  isCovered   Boolean              @default(false)
+  category    ParkingSpaceCategory @default(STANDARD)
+  maxHeightCm Int?
+  maxLengthCm Int?
+  status      ParkingSpaceStatus   @default(AVAILABLE)
+  isActive    Boolean              @default(true)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
+
+  sessions ParkingSession[]
+
+  @@unique([facilityId, spaceNumber])
+  @@index([facilityId])
+}
+
+enum ShiftStatus {
+  ACTIVE
+  CLOSED
+}
+
+// Real clock-in/clock-out tracking - distinct from reports.service.ts's
+// getAttendantShiftReport, which derives a same-calendar-day activity summary
+// (entries/exits/cash) with no actual start/end timestamps or declared cash float. This
+// is the explicit "I'm starting my shift with X cash on hand" / "I'm ending it with Y"
+// record that report was always missing.
+model Shift {
+  id                 String      @id @default(uuid())
+  facilityId         String
+  facility           Facility    @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  attendantId        String
+  attendant          User        @relation("ShiftAttendant", fields: [attendantId], references: [id], onDelete: Restrict)
+  startedAt          DateTime    @default(now()) @db.Timestamptz(3)
+  endedAt            DateTime?   @db.Timestamptz(3)
+  openingCashBalance Decimal     @default(0) @db.Decimal(10, 2)
+  closingCashBalance Decimal?    @db.Decimal(10, 2)
+  status             ShiftStatus @default(ACTIVE)
+  createdAt          DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId, status])
+  @@index([attendantId])
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model MaintenanceLog {
+  id              String            @id @default(uuid())
+  facilityId      String
+  facility        Facility          @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  reportedById    String
+  reportedBy      User              @relation("MaintenanceReportedBy", fields: [reportedById], references: [id], onDelete: Restrict)
+  title           String
+  description     String?
+  status          MaintenanceStatus @default(OPEN)
+  resolutionNotes String?
+  resolvedAt      DateTime?         @db.Timestamptz(3)
+  resolvedById    String?
+  resolvedBy      User?             @relation("MaintenanceResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([facilityId, status])
 }

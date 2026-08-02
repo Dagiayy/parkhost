@@ -26,6 +26,8 @@ export interface CreateFacilityDto {
   securityInfo?: Record<string, unknown>;
   rules?: string;
   cancellationPolicy?: string;
+  supportContact?: string;
+  videoEntranceUrl?: string;
   isCovered?: boolean;
   hasSecurityGuard?: boolean;
   hasCctv?: boolean;
@@ -464,6 +466,8 @@ export async function updateFacility(
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
       rules: data.rules ?? undefined,
       cancellationPolicy: data.cancellationPolicy ?? undefined,
+      supportContact: data.supportContact ?? undefined,
+      videoEntranceUrl: data.videoEntranceUrl ?? undefined,
       isCovered: data.isCovered ?? undefined,
       hasSecurityGuard: data.hasSecurityGuard ?? undefined,
       hasCctv: data.hasCctv ?? undefined,

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   MapPin, Plus, Search, Filter, Settings,
   CheckCircle, XCircle, AlertTriangle, Activity,
-  LayoutGrid, RefreshCw, X, ShieldCheck, Camera, Moon, Accessibility, Umbrella, Clock, Car
+  LayoutGrid, RefreshCw,
 } from 'lucide-react';
 import {
   Facility,
@@ -16,13 +17,13 @@ import {
 } from '@/lib/facilities';
 
 export default function FacilityManagement() {
+  const router = useRouter();
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [viewing, setViewing] = useState<Facility | null>(null);
 
   // New facility form state
   const [newFacility, setNewFacility] = useState<CreateFacilityInput>({
@@ -179,7 +180,7 @@ export default function FacilityManagement() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map((facility) => (
-            <FacilityCard key={facility.id} facility={facility} onApprove={handleApprove} onReject={handleReject} onView={() => setViewing(facility)} />
+            <FacilityCard key={facility.id} facility={facility} onApprove={handleApprove} onReject={handleReject} onView={() => router.push(`/admin/facilities/${facility.id}`)} />
           ))}
         </div>
       )}
@@ -284,8 +285,6 @@ export default function FacilityManagement() {
           </div>
         </div>
       )}
-
-      {viewing && <FacilityDetailModal facility={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -380,128 +379,6 @@ function FacilityCard({ facility, onApprove, onReject, onView }: { facility: Fac
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function FacilityDetailModal({ facility, onClose }: { facility: Facility; onClose: () => void }) {
-  const totalOccupied = facility.reservableOccupied + facility.walkinOccupied;
-  const amenities = [
-    { label: 'Covered', active: facility.isCovered, icon: Umbrella },
-    { label: 'Security Guard', active: facility.hasSecurityGuard, icon: ShieldCheck },
-    { label: 'CCTV', active: facility.hasCctv, icon: Camera },
-    { label: 'Overnight Parking', active: facility.allowsOvernight, icon: Moon },
-    { label: 'Accessible', active: facility.isAccessible, icon: Accessibility },
-  ];
-
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
-          <div>
-            <h2 className="font-bold text-slate-900 text-lg leading-tight">{facility.name}</h2>
-            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-              <MapPin className="w-3.5 h-3.5" /> {facility.address}, {facility.city}
-            </p>
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
-        </div>
-
-        <div className="p-5 space-y-5">
-          <div className="flex gap-2">
-            <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase border ${
-              facility.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-              facility.status === 'PENDING' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-              'bg-rose-50 text-rose-700 border-rose-200'
-            }`}>
-              {facility.status}
-            </span>
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase border bg-slate-50 text-slate-700 border-slate-200">
-              {facility.operationalStatus}
-            </span>
-          </div>
-
-          {facility.description && <p className="text-sm text-slate-600">{facility.description}</p>}
-          {facility.rejectionReason && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg">
-              <span className="font-bold">Rejection reason:</span> {facility.rejectionReason}
-            </div>
-          )}
-
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="bg-slate-50 border border-slate-100 rounded-lg p-3">
-              <p className="text-lg font-extrabold text-slate-900">{totalOccupied}/{facility.totalCapacity}</p>
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Total Occupancy</p>
-            </div>
-            <div className="bg-slate-50 border border-slate-100 rounded-lg p-3">
-              <p className="text-lg font-extrabold text-slate-900">{facility.reservableOccupied}/{facility.reservableCapacity}</p>
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Reservable</p>
-            </div>
-            <div className="bg-slate-50 border border-slate-100 rounded-lg p-3">
-              <p className="text-lg font-extrabold text-slate-900">{facility.walkinOccupied}/{facility.walkinCapacity}</p>
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Walk-in</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Price</p>
-              <p className="font-semibold text-emerald-700">{facility.pricePerHour} ETB/hr</p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-400 uppercase">Grace Period</p>
-                <p className="font-semibold text-slate-800">{facility.gracePeriodMinutes} min</p>
-              </div>
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Operator</p>
-              <p className="font-semibold text-slate-800">{facility.provider?.name ?? '—'}</p>
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Coordinates</p>
-              <p className="font-mono text-xs text-slate-600">{facility.latitude.toFixed(4)}, {facility.longitude.toFixed(4)}</p>
-            </div>
-          </div>
-
-          {facility.landmarks && (
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase mb-1">Landmarks</p>
-              <p className="text-sm text-slate-600">{facility.landmarks}</p>
-            </div>
-          )}
-
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Amenities</p>
-            <div className="flex flex-wrap gap-2">
-              {amenities.map((a) => (
-                <span
-                  key={a.label}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                    a.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'
-                  }`}
-                >
-                  <a.icon className="w-3.5 h-3.5" /> {a.label}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1.5">
-              <Car className="w-3.5 h-3.5" /> Accepted Vehicle Types
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {facility.acceptedVehicleTypes.map((v) => (
-                <span key={v} className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  {v.replace('_', ' ')}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

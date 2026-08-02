@@ -31,8 +31,7 @@ export default function VehicleExitPage() {
       setSessionIdInput('');
     } catch (err: any) {
       setError(err.message ?? 'Check-out failed');
-    } font-semibold
-    finally {
+    } finally {
       setLoading(false);
     }
   };
