@@ -104,6 +104,7 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
   if (query.type) where.type = query.type;
   if (query.facilityId) where.facilityId = query.facilityId;
   if (query.reporterId) where.reporterId = query.reporterId;
+  if (query.linkedBookingId) where.linkedBookingId = query.linkedBookingId;
 
   // Manager company scoping
   if (actor.role !== Role.SUPER_ADMIN && actor.companyId) {

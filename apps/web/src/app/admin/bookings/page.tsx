@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   CalendarCheck, Search, Plus, Clock,
-  MapPin, User, Car, AlertTriangle,
-  CheckCircle, XCircle, RefreshCw, X, Loader2
+  MapPin, User, Car, AlertTriangle, Phone, Mail, CreditCard,
+  CheckCircle, XCircle, RefreshCw, X, Loader2, LogIn, LogOut, Ban,
+  ShieldAlert, ReceiptText, AlertOctagon,
 } from 'lucide-react';
 import {
   listAdminBookings,
@@ -15,6 +17,9 @@ import {
   AdminOverrideAction,
 } from '@/lib/bookings';
 import { listAdminFacilities, Facility } from '@/lib/facilities';
+import { checkInByCode, checkOutSession } from '@/lib/sessions';
+import { listIncidents, Incident } from '@/lib/incidents';
+import { listRefundRequests, createRefundRequest, approveRefundRequest, rejectRefundRequest, RefundRequest } from '@/lib/payments';
 import { apiFetch, ApiError } from '@/lib/api';
 
 interface DriverOption {
@@ -23,51 +28,112 @@ interface DriverOption {
   email: string;
 }
 
-export default function BookingManagement() {
+const PAGE_SIZE = 20;
+
+function daysAgoIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString();
+}
+
+function BookingManagementInner() {
+  const searchParams = useSearchParams();
+  const defaultRange = searchParams.get('range') === '30d';
+
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [dateFrom, setDateFrom] = useState(defaultRange ? daysAgoIso(30).slice(0, 10) : '');
+  const [dateTo, setDateTo] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [viewing, setViewing] = useState<Booking | null>(null);
+  const [actingOn, setActingOn] = useState<string | null>(null);
 
-  const loadBookings = async () => {
+  const loadBookings = async (p: number = page) => {
     setLoading(true);
     setError(null);
     try {
       const res = await listAdminBookings({
         search: searchTerm.trim() || undefined,
         status: (statusFilter as BookingStatus) || undefined,
+        dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+        dateTo: dateTo ? new Date(dateTo).toISOString() : undefined,
+        page: p,
+        pageSize: PAGE_SIZE,
       });
       setBookings(res.bookings);
-    } catch (err: any) {
-      setError(err.message ?? 'Failed to load bookings');
+      setTotal(res.total);
+      setPage(res.page);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load bookings');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadBookings();
-  }, [statusFilter]);
+    loadBookings(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, dateFrom, dateTo]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadBookings();
+    loadBookings(1);
   };
 
-  const handleOverride = async (id: string, action: AdminOverrideAction) => {
+  const handleOverride = async (id: string, action: AdminOverrideAction, times?: { newStartTime: string; newEndTime: string }) => {
     const reason = prompt(`Reason for this override (${action}) - min 5 characters:`);
     if (!reason || reason.trim().length < 5) {
       if (reason !== null) alert('A reason of at least 5 characters is required.');
       return;
     }
+    setActingOn(id);
     try {
-      await adminOverrideBooking(id, action, reason.trim());
+      await adminOverrideBooking(id, action, reason.trim(), times);
       await loadBookings();
-    } catch (err: any) {
-      alert(err.message ?? 'Override action failed');
+      setViewing(null);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Override action failed');
+    } finally {
+      setActingOn(null);
+    }
+  };
+
+  const handleCheckIn = async (booking: Booking) => {
+    if (!booking.numericCode && !booking.qrCode) {
+      alert('This booking has no check-in code yet.');
+      return;
+    }
+    setActingOn(booking.id);
+    try {
+      await checkInByCode((booking.numericCode ?? booking.qrCode)!, booking.facilityId);
+      await loadBookings();
+      setViewing(null);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Check-in failed');
+    } finally {
+      setActingOn(null);
+    }
+  };
+
+  const handleCheckOut = async (booking: Booking) => {
+    if (!booking.session?.id) {
+      alert('No active parking session found for this booking.');
+      return;
+    }
+    setActingOn(booking.id);
+    try {
+      await checkOutSession(booking.session.id);
+      await loadBookings();
+      setViewing(null);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Check-out failed');
+    } finally {
+      setActingOn(null);
     }
   };
 
@@ -76,6 +142,7 @@ export default function BookingManagement() {
   const completedCount = bookings.filter((b) => b.status === 'COMPLETED').length;
   const cancelledCount = bookings.filter((b) => b.status === 'CANCELLED').length;
   const expiredCount = bookings.filter((b) => b.status === 'EXPIRED' || b.status === 'NO_SHOW').length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-500 pb-12">
@@ -93,7 +160,7 @@ export default function BookingManagement() {
             Create on Behalf
           </button>
           <button
-            onClick={loadBookings}
+            onClick={() => loadBookings()}
             className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-sm px-4 py-2 rounded-lg transition-colors shadow-sm"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -124,7 +191,7 @@ export default function BookingManagement() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -140,6 +207,11 @@ export default function BookingManagement() {
               <option value="NO_SHOW">No-Show</option>
               <option value="DISPUTED">Disputed</option>
             </select>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-2 text-xs bg-slate-50" />
+              <span>–</span>
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-2 text-xs bg-slate-50" />
+            </div>
             <button type="submit" className="flex items-center justify-center px-4 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
               Filter
             </button>
@@ -159,11 +231,11 @@ export default function BookingManagement() {
           <table className="w-full text-sm text-left">
             <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-200 uppercase tracking-wider font-bold">
               <tr>
-                <th className="px-6 py-4">Booking & Code</th>
+                <th className="px-6 py-4">Code & ID</th>
                 <th className="px-6 py-4">Driver & Vehicle</th>
-                <th className="px-6 py-4">Facility & Schedule</th>
+                <th className="px-6 py-4">Schedule</th>
                 <th className="px-6 py-4">Status & Cost</th>
-                <th className="px-6 py-4 text-right">Admin Overrides</th>
+                <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -176,63 +248,109 @@ export default function BookingManagement() {
                   <td colSpan={5} className="text-center py-12 text-slate-500 text-sm">No bookings found matching your search.</td>
                 </tr>
               ) : (
-                bookings.map((booking) => (
-                  <tr key={booking.id} onClick={() => setViewing(booking)} className="hover:bg-slate-50/80 transition-colors cursor-pointer">
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-emerald-700 font-mono">{booking.numericCode ?? booking.bookingNumber}</div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{booking.id.slice(0, 8)}...</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                          <User className="w-3.5 h-3.5 text-slate-400" /> {booking.driver?.name ?? 'Driver'}
+                bookings.map((booking) => {
+                  const latestPayment = booking.payments?.[0];
+                  const durationH = Math.floor(booking.durationMinutes / 60);
+                  const durationM = booking.durationMinutes % 60;
+                  return (
+                    <tr key={booking.id} onClick={() => setViewing(booking)} className="hover:bg-slate-50/80 transition-colors cursor-pointer">
+                      <td className="px-6 py-4">
+                        <div className="font-bold text-emerald-700 font-mono">{booking.numericCode ?? booking.bookingNumber}</div>
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">{booking.id.slice(0, 8)}...</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5 uppercase font-bold">{booking.bookingType}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <User className="w-3.5 h-3.5 text-slate-400" /> {booking.driver?.name ?? 'Driver'}
+                          </div>
+                          {booking.driver?.phone && (
+                            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                              <Phone className="w-3.5 h-3.5 text-slate-400" /> {booking.driver.phone}
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 font-mono">
+                            <Car className="w-3.5 h-3.5 text-slate-400" /> {booking.vehicle?.plateNumber ?? '—'} ({booking.vehicle?.vehicleType ?? '—'})
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-mono">
-                          <Car className="w-3.5 h-3.5 text-slate-400" /> {booking.vehicle?.plateNumber ?? '—'} ({booking.vehicle?.vehicleType ?? '—'})
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                            <MapPin className="w-3.5 h-3.5 text-blue-500" /> {booking.facility?.name ?? 'Facility'}
+                          </div>
+                          <div className="text-xs text-slate-500 font-mono">
+                            {new Date(booking.startTime).toLocaleDateString()} {new Date(booking.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {new Date(booking.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                          <div className="text-[10px] text-slate-400">{durationH}h {durationM}m</div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                          <MapPin className="w-3.5 h-3.5 text-blue-500" /> {booking.facility?.name ?? 'Facility'}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="space-y-1">
+                          <StatusBadge status={booking.status} />
+                          <div className="font-extrabold text-slate-900 text-sm">{booking.total} ETB</div>
+                          {latestPayment && <PaymentBadge status={latestPayment.status} method={latestPayment.method} />}
                         </div>
-                        <div className="text-xs text-slate-500 font-mono">
-                          {new Date(booking.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(booking.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {booking.status === 'CONFIRMED' && (
+                            <button
+                              disabled={actingOn === booking.id}
+                              onClick={(e) => { e.stopPropagation(); handleCheckIn(booking); }}
+                              className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[11px] rounded border border-emerald-200 disabled:opacity-50"
+                            >
+                              Mark Arrived
+                            </button>
+                          )}
+                          {booking.status === 'CHECKED_IN' && (
+                            <button
+                              disabled={actingOn === booking.id}
+                              onClick={(e) => { e.stopPropagation(); handleCheckOut(booking); }}
+                              className="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-[11px] rounded border border-indigo-200 disabled:opacity-50"
+                            >
+                              End Session
+                            </button>
+                          )}
+                          {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (
+                            <button
+                              disabled={actingOn === booking.id}
+                              onClick={(e) => { e.stopPropagation(); handleOverride(booking.id, 'CANCEL'); }}
+                              className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] rounded border border-rose-200 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {booking.status === 'PENDING_PAYMENT' && (
+                            <button
+                              disabled={actingOn === booking.id}
+                              onClick={(e) => { e.stopPropagation(); handleOverride(booking.id, 'FORCE_CONFIRM'); }}
+                              className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[11px] rounded border border-blue-200 disabled:opacity-50"
+                            >
+                              Force Confirm
+                            </button>
+                          )}
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="space-y-1">
-                        <StatusBadge status={booking.status} />
-                        <div className="font-extrabold text-slate-900 text-sm">{booking.total} ETB</div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleOverride(booking.id, 'CANCEL'); }}
-                            className="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-[11px] rounded border border-rose-200"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                        {booking.status === 'PENDING_PAYMENT' && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleOverride(booking.id, 'FORCE_CONFIRM'); }}
-                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[11px] rounded border border-emerald-200"
-                          >
-                            Force Confirm
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+        </div>
+        <div className="p-4 border-t border-slate-100 flex items-center justify-between text-sm">
+          <span className="text-slate-500 font-medium">
+            Showing {bookings.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1} to {(page - 1) * PAGE_SIZE + bookings.length} of {total} bookings
+          </span>
+          <div className="flex gap-1">
+            <button disabled={page <= 1} onClick={() => loadBookings(page - 1)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium disabled:text-slate-300 disabled:cursor-not-allowed disabled:hover:bg-white">
+              Previous
+            </button>
+            <button disabled={page >= totalPages} onClick={() => loadBookings(page + 1)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium disabled:text-slate-300 disabled:cursor-not-allowed disabled:hover:bg-white">
+              Next
+            </button>
+          </div>
         </div>
       </div>
 
@@ -246,8 +364,25 @@ export default function BookingManagement() {
         />
       )}
 
-      {viewing && <BookingDetailModal booking={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <BookingDetailModal
+          booking={viewing}
+          busy={actingOn === viewing.id}
+          onClose={() => setViewing(null)}
+          onOverride={handleOverride}
+          onCheckIn={handleCheckIn}
+          onCheckOut={handleCheckOut}
+        />
+      )}
     </div>
+  );
+}
+
+export default function BookingManagement() {
+  return (
+    <Suspense fallback={null}>
+      <BookingManagementInner />
+    </Suspense>
   );
 }
 
@@ -391,7 +526,126 @@ function StatusBadge({ status }: { status: BookingStatus }) {
   );
 }
 
-function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: () => void }) {
+function PaymentBadge({ status, method }: { status: string; method: string }) {
+  const color =
+    status === 'SUCCESSFUL' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    : status === 'FAILED' ? 'bg-rose-50 text-rose-700 border-rose-200'
+    : status === 'REFUNDED' ? 'bg-slate-100 text-slate-600 border-slate-200'
+    : 'bg-amber-50 text-amber-700 border-amber-200';
+  return (
+    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border ${color}`}>
+      {status} · {method}
+    </span>
+  );
+}
+
+/** Rule #5: 15-30 min arrival grace period. Real-time, computed from startTime/gracePeriodMinutes - never a stored field. */
+function graceStatus(booking: Booking): string {
+  if (booking.checkedInAt) return `Checked in ${new Date(booking.checkedInAt).toLocaleString()}`;
+  if (booking.noShowAt) return `No-show recorded ${new Date(booking.noShowAt).toLocaleString()}`;
+  if (booking.status !== 'CONFIRMED') return 'Not applicable';
+  const start = new Date(booking.startTime).getTime();
+  const deadline = start + booking.gracePeriodMinutes * 60 * 1000;
+  const now = Date.now();
+  if (now < start) return 'Upcoming - not yet arrived';
+  if (now <= deadline) return `Within grace period (until ${new Date(deadline).toLocaleTimeString()})`;
+  return 'Grace period expired - eligible for no-show';
+}
+
+function BookingDetailModal({
+  booking, busy, onClose, onOverride, onCheckIn, onCheckOut,
+}: {
+  booking: Booking;
+  busy: boolean;
+  onClose: () => void;
+  onOverride: (id: string, action: AdminOverrideAction, times?: { newStartTime: string; newEndTime: string }) => void;
+  onCheckIn: (booking: Booking) => void;
+  onCheckOut: (booking: Booking) => void;
+}) {
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [refunds, setRefunds] = useState<RefundRequest[]>([]);
+  const [loadingExtra, setLoadingExtra] = useState(true);
+  const [showModifyTimes, setShowModifyTimes] = useState(false);
+  const [newStartTime, setNewStartTime] = useState('');
+  const [newEndTime, setNewEndTime] = useState('');
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
+
+  const latestPayment = booking.payments?.[0];
+
+  useEffect(() => {
+    (async () => {
+      setLoadingExtra(true);
+      try {
+        const [incRes, refundList] = await Promise.all([
+          listIncidents({ linkedBookingId: booking.id, pageSize: 20 }),
+          latestPayment ? listRefundRequests() : Promise.resolve([]),
+        ]);
+        setIncidents(incRes.incidents);
+        setRefunds(latestPayment ? refundList.filter((r) => r.paymentId === latestPayment.id) : []);
+      } catch {
+        // Non-fatal - the rest of the modal still works without incidents/refunds.
+      } finally {
+        setLoadingExtra(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booking.id]);
+
+  async function handleRequestRefund() {
+    if (!latestPayment) return;
+    const amountStr = prompt(`Refund amount (ETB, max ${latestPayment.amount}):`, latestPayment.amount);
+    if (!amountStr) return;
+    const amount = Number(amountStr);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setRefundError('Enter a valid positive amount.');
+      return;
+    }
+    const reason = prompt('Refund reason:');
+    if (!reason || reason.trim().length < 3) {
+      setRefundError('A refund reason is required.');
+      return;
+    }
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      const result = await createRefundRequest(latestPayment.id, amount, reason.trim());
+      setRefunds((prev) => [...prev, result.refundRequest]);
+    } catch (err) {
+      setRefundError(err instanceof ApiError ? err.message : 'Failed to request refund');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
+
+  async function handleApproveRefund(id: string) {
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      const updated = await approveRefundRequest(id);
+      setRefunds((prev) => prev.map((r) => (r.id === id ? updated : r)));
+    } catch (err) {
+      setRefundError(err instanceof ApiError ? err.message : 'Failed to approve refund');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
+
+  async function handleRejectRefund(id: string) {
+    const reason = prompt('Rejection reason:');
+    if (!reason) return;
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      const updated = await rejectRefundRequest(id, reason);
+      setRefunds((prev) => prev.map((r) => (r.id === id ? updated : r)));
+    } catch (err) {
+      setRefundError(err instanceof ApiError ? err.message : 'Failed to reject refund');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
+
   const timeline: Array<{ label: string; value?: string | null }> = [
     { label: 'Created', value: booking.createdAt },
     { label: 'Confirmed', value: booking.confirmedAt },
@@ -419,7 +673,14 @@ function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: (
             <div>
               <p className="text-[11px] font-bold text-slate-400 uppercase">Driver</p>
               <p className="font-semibold text-slate-800 flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-slate-400" /> {booking.driver?.name ?? '—'}</p>
-              {booking.driver?.phone && <p className="text-xs text-slate-500">{booking.driver.phone}</p>}
+              {booking.driver?.phone && (
+                <a href={`tel:${booking.driver.phone}`} onClick={(e) => e.stopPropagation()} className="text-xs text-emerald-600 hover:underline flex items-center gap-1 mt-0.5">
+                  <Phone className="w-3 h-3" /> {booking.driver.phone}
+                </a>
+              )}
+              {booking.driver?.email && (
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5"><Mail className="w-3 h-3" /> {booking.driver.email}</p>
+              )}
             </div>
             <div>
               <p className="text-[11px] font-bold text-slate-400 uppercase">Vehicle</p>
@@ -432,12 +693,16 @@ function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: (
               <p className="text-xs text-slate-500">{[booking.facility?.address, booking.facility?.city].filter(Boolean).join(', ')}</p>
             </div>
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Start</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Scheduled Arrival</p>
               <p className="font-semibold text-slate-800">{new Date(booking.startTime).toLocaleString()}</p>
             </div>
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">End</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Scheduled Departure</p>
               <p className="font-semibold text-slate-800">{new Date(booking.endTime).toLocaleString()}</p>
+            </div>
+            <div className="col-span-2">
+              <p className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1"><ShieldAlert className="w-3 h-3" /> Grace Period Status</p>
+              <p className="font-semibold text-slate-800 text-xs">{graceStatus(booking)}</p>
             </div>
           </div>
 
@@ -449,7 +714,7 @@ function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: (
           )}
 
           <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Pricing Breakdown</p>
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1"><ReceiptText className="w-3 h-3" /> Pricing Breakdown</p>
             <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-1.5">
               <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span className="font-mono text-slate-700">{booking.subtotal} ETB</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Service Fee</span><span className="font-mono text-slate-700">{booking.serviceFee} ETB</span></div>
@@ -463,9 +728,57 @@ function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: (
             </div>
           </div>
 
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1"><CreditCard className="w-3 h-3" /> Payment</p>
+            {latestPayment ? (
+              <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-xs space-y-1">
+                <div className="flex justify-between"><span className="text-slate-500">Method</span><span className="font-semibold text-slate-700">{latestPayment.method}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Status</span><PaymentBadge status={latestPayment.status} method="" /></div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">No payment recorded yet.</p>
+            )}
+            {refundError && <p className="text-xs text-rose-600 mt-1.5">{refundError}</p>}
+            {refunds.map((r) => (
+              <div key={r.id} className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs space-y-1">
+                <div className="flex justify-between"><span className="font-semibold text-amber-800">Refund {r.amount} ETB</span><span className="font-bold uppercase text-[10px]">{r.status}</span></div>
+                <p className="text-amber-700">{r.reason}</p>
+                {r.status === 'PENDING' && (
+                  <div className="flex gap-2 pt-1">
+                    <button disabled={refundBusy} onClick={() => handleApproveRefund(r.id)} className="px-2 py-1 bg-emerald-600 text-white rounded text-[10px] font-bold disabled:opacity-50">Approve</button>
+                    <button disabled={refundBusy} onClick={() => handleRejectRefund(r.id)} className="px-2 py-1 bg-rose-100 text-rose-700 rounded text-[10px] font-bold disabled:opacity-50">Reject</button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {latestPayment?.status === 'SUCCESSFUL' && refunds.every((r) => r.status === 'REJECTED') && (
+              <button disabled={refundBusy} onClick={handleRequestRefund} className="mt-2 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold disabled:opacity-50">
+                Request Refund
+              </button>
+            )}
+          </div>
+
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1"><AlertOctagon className="w-3 h-3" /> Linked Incidents</p>
+            {loadingExtra ? (
+              <p className="text-xs text-slate-400">Loading…</p>
+            ) : incidents.length === 0 ? (
+              <p className="text-xs text-slate-400">No incidents linked to this booking.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {incidents.map((inc) => (
+                  <div key={inc.id} className="bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs">
+                    <div className="flex justify-between"><span className="font-semibold text-slate-800">{inc.type.replace(/_/g, ' ')}</span><span className="text-[10px] font-bold uppercase text-slate-500">{inc.status}</span></div>
+                    <p className="text-slate-500 mt-0.5">{inc.notes}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {timeline.length > 0 && (
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Timeline</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Status Timeline</p>
               <div className="space-y-1.5">
                 {timeline.map((t) => (
                   <div key={t.label} className="flex justify-between text-xs">
@@ -476,8 +789,70 @@ function BookingDetailModal({ booking, onClose }: { booking: Booking; onClose: (
               </div>
             </div>
           )}
+
+          <div className="pt-3 border-t border-slate-100">
+            <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Administrative Actions</p>
+            <div className="flex flex-wrap gap-2">
+              {booking.status === 'CONFIRMED' && (
+                <ActionButton icon={LogIn} label="Mark Arrived" tone="emerald" busy={busy} onClick={() => onCheckIn(booking)} />
+              )}
+              {booking.status === 'CHECKED_IN' && (
+                <ActionButton icon={LogOut} label="End Session" tone="indigo" busy={busy} onClick={() => onCheckOut(booking)} />
+              )}
+              {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (
+                <>
+                  <ActionButton icon={Ban} label="Cancel Booking" tone="rose" busy={busy} onClick={() => onOverride(booking.id, 'CANCEL')} />
+                  <ActionButton icon={Clock} label="Modify Times" tone="slate" busy={busy} onClick={() => setShowModifyTimes((v) => !v)} />
+                </>
+              )}
+              {booking.status === 'PENDING_PAYMENT' && (
+                <ActionButton icon={CheckCircle} label="Force Confirm" tone="blue" busy={busy} onClick={() => onOverride(booking.id, 'FORCE_CONFIRM')} />
+              )}
+              {booking.status === 'CONFIRMED' && !booking.checkedInAt && (
+                <ActionButton icon={AlertTriangle} label="Record No-Show" tone="amber" busy={busy} onClick={() => onOverride(booking.id, 'RECORD_NO_SHOW')} />
+              )}
+            </div>
+
+            {showModifyTimes && (
+              <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">New Start</label>
+                    <input type="datetime-local" value={newStartTime} onChange={(e) => setNewStartTime(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">New End</label>
+                    <input type="datetime-local" value={newEndTime} onChange={(e) => setNewEndTime(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs" />
+                  </div>
+                </div>
+                <button
+                  disabled={busy || !newStartTime || !newEndTime}
+                  onClick={() => onOverride(booking.id, 'MODIFY_TIMES', { newStartTime: new Date(newStartTime).toISOString(), newEndTime: new Date(newEndTime).toISOString() })}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                >
+                  Apply New Times
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function ActionButton({ icon: Icon, label, tone, busy, onClick }: { icon: React.ElementType; label: string; tone: 'emerald' | 'indigo' | 'rose' | 'blue' | 'amber' | 'slate'; busy: boolean; onClick: () => void }) {
+  const toneClass: Record<string, string> = {
+    emerald: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200',
+    indigo: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200',
+    rose: 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200',
+    blue: 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200',
+    amber: 'bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200',
+    slate: 'bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200',
+  };
+  return (
+    <button disabled={busy} onClick={onClick} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border disabled:opacity-50 ${toneClass[tone]}`}>
+      <Icon className="w-3.5 h-3.5" /> {label}
+    </button>
   );
 }

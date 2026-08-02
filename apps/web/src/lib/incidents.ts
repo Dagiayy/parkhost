@@ -40,6 +40,7 @@ export interface ListIncidentsQuery {
   type?: IncidentType;
   facilityId?: string;
   reporterId?: string;
+  linkedBookingId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -68,6 +69,7 @@ export function listIncidents(query: ListIncidentsQuery = {}) {
   if (query.type) params.set('type', query.type);
   if (query.facilityId) params.set('facilityId', query.facilityId);
   if (query.reporterId) params.set('reporterId', query.reporterId);
+  if (query.linkedBookingId) params.set('linkedBookingId', query.linkedBookingId);
   if (query.page) params.set('page', String(query.page));
   if (query.pageSize) params.set('pageSize', String(query.pageSize));
   const qs = params.toString();

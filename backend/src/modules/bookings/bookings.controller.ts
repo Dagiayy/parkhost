@@ -21,6 +21,7 @@ import {
   adminOverrideBookingSchema,
   lookupBookingQuerySchema,
   moveBookingSchema,
+  listAdminBookingsQuerySchema,
 } from './bookings.schemas';
 
 function actorFromReq(req: Request) {
@@ -108,10 +109,9 @@ export async function listFacilityBookingsHandler(req: Request, res: Response, n
 
 export async function listAdminBookingsHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const statusParam = req.query.status as BookingStatus | undefined;
-    const searchParam = req.query.search as string | undefined;
-    const bookings = await listAdminBookings(statusParam, searchParam);
-    res.json({ bookings });
+    const query = listAdminBookingsQuerySchema.parse(req.query);
+    const result = await listAdminBookings(query);
+    res.json(result);
   } catch (error) {
     next(error);
   }

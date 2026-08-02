@@ -8,7 +8,7 @@ import { getFacilityPriceQuote, getCancellationFee, calculateOverstayCharge } fr
 import { assertCompanyScope } from '../facilities/facilities.service';
 import { processPayment } from '../payments/payments.service';
 import { validateBookingStatusTransition } from './bookingStateMachine';
-import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto, MoveBookingDto } from './bookings.schemas';
+import { CreateBookingDto, CreateBookingOnBehalfDto, AdminOverrideBookingDto, MoveBookingDto, ListAdminBookingsQuery } from './bookings.schemas';
 import { AuditLogger, AuditAction } from '../../lib/audit';
 import { enqueue } from '../../lib/queue';
 import { NotificationService } from '../notifications/notifications.service';
@@ -702,9 +702,13 @@ export async function listFacilityBookings(facilityId: string, actor: Actor, sta
   });
 }
 
-export async function listAdminBookings(status?: BookingStatus, search?: string) {
+export async function listAdminBookings(query: ListAdminBookingsQuery) {
+  const { status, search, dateFrom, dateTo, page, pageSize } = query;
   const whereClause: Prisma.BookingWhereInput = {
     status: status ?? undefined,
+    ...(dateFrom || dateTo
+      ? { startTime: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } }
+      : {}),
     ...(search
       ? {
           OR: [
@@ -716,16 +720,25 @@ export async function listAdminBookings(status?: BookingStatus, search?: string)
       : {}),
   };
 
-  return prisma.booking.findMany({
-    where: whereClause,
-    include: {
-      facility: { select: { id: true, name: true, city: true } },
-      driver: { select: { id: true, name: true, phone: true } },
-      vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-  });
+  const [bookings, total] = await prisma.$transaction([
+    prisma.booking.findMany({
+      where: whereClause,
+      include: {
+        facility: { select: { id: true, name: true, city: true, address: true } },
+        driver: { select: { id: true, name: true, phone: true, email: true } },
+        vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+        payments: { select: { id: true, method: true, status: true, amount: true }, orderBy: { createdAt: 'desc' } },
+        session: { select: { id: true } },
+        _count: { select: { incidents: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.booking.count({ where: whereClause }),
+  ]);
+
+  return { bookings, total, page, pageSize };
 }
 
 export async function adminOverrideBooking(bookingId: string, actor: Actor, dto: AdminOverrideBookingDto, req?: Request) {
@@ -763,6 +776,15 @@ export async function adminOverrideBooking(bookingId: string, actor: Actor, dto:
     const quote = await getFacilityPriceQuote(booking.facilityId, newStartTime, newEndTime);
     newSubtotal = new Prisma.Decimal(quote.subtotal);
     newTotal = new Prisma.Decimal(quote.subtotal);
+  } else if (dto.action === 'RECORD_NO_SHOW') {
+    // Manual counterpart to processNoShowExpiry's automatic sweep - same guard (only a
+    // CONFIRMED booking that never checked in can go NO_SHOW) and same capacity release,
+    // just admin-triggered instead of waiting out the grace-period timer.
+    if (booking.status !== BookingStatus.CONFIRMED || booking.checkedInAt) {
+      throw new AppError('Only a confirmed booking that has not checked in can be recorded as a no-show', 409);
+    }
+    await releaseSpace(booking.facilityId, actor, req);
+    updatedStatus = BookingStatus.NO_SHOW;
   }
 
   const updated = await prisma.booking.update({
@@ -778,6 +800,7 @@ export async function adminOverrideBooking(bookingId: string, actor: Actor, dto:
       cancelledById: dto.action === 'CANCEL' ? actor.id : booking.cancelledById,
       cancellationReason: dto.action === 'CANCEL' ? dto.reason : booking.cancellationReason,
       confirmedAt: dto.action === 'FORCE_CONFIRM' ? new Date() : booking.confirmedAt,
+      noShowAt: dto.action === 'RECORD_NO_SHOW' ? new Date() : booking.noShowAt,
     },
   });
 
@@ -785,6 +808,7 @@ export async function adminOverrideBooking(bookingId: string, actor: Actor, dto:
     CANCEL: 'booking.admin_override.cancel',
     MODIFY_TIMES: 'booking.admin_override.modify_times',
     FORCE_CONFIRM: 'booking.admin_override.force_confirm',
+    RECORD_NO_SHOW: 'booking.admin_override.record_no_show',
   };
 
   await AuditLogger.record({

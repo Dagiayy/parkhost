@@ -97,6 +97,7 @@ export const AUDIT_ACTIONS = [
   'booking.admin_override.cancel',
   'booking.admin_override.modify_times',
   'booking.admin_override.force_confirm',
+  'booking.admin_override.record_no_show',
   // Phase 7: attendant-facing check-in/session management. 'session.check_in' covers all
   // three booking-linked entry paths (QR scan, numeric code, plate lookup) - they share
   // one underlying open-session function, so they share one audit action too, same
