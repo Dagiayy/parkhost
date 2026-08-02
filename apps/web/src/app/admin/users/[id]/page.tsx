@@ -32,6 +32,32 @@ function useLoadable<T>(loader: () => Promise<T>, deps: unknown[]): Loadable<T> 
   return { ...state, reload: run };
 }
 
+/**
+ * Same as useLoadable, but only fetches once `enabled` first turns true, then stays
+ * cached - every tab used to fetch eagerly on mount regardless of which one was visible
+ * (profile plus 6 more requests up front), which is what made the page feel slow to
+ * load. Now only the profile fetches eagerly; each other tab's data loads the first time
+ * that tab is opened.
+ */
+function useLazyLoadable<T>(loader: () => Promise<T>, deps: unknown[], enabled: boolean): Loadable<T> & { reload: () => void } {
+  const [state, setState] = useState<Loadable<T>>({ data: null, error: null, loading: false });
+  const [started, setStarted] = useState(false);
+  const run = useCallback(() => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    loader()
+      .then((data) => setState({ data, error: null, loading: false }))
+      .catch((err) => setState({ data: null, error: err instanceof ApiError ? err.message : 'Failed to load', loading: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => {
+    if (enabled && !started) {
+      setStarted(true);
+      run();
+    }
+  }, [enabled, started, run]);
+  return { ...state, reload: run };
+}
+
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'bookings', label: 'Bookings' },
@@ -49,16 +75,23 @@ export default function UserDetailPage() {
   const id = params.id as string;
   const [tab, setTab] = useState<TabKey>('overview');
   const [actionBusy, setActionBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(new Set(['overview']));
+  function selectTab(t: TabKey) {
+    setTab(t);
+    setVisitedTabs((prev) => (prev.has(t) ? prev : new Set(prev).add(t)));
+  }
+
   const profile = useLoadable(() => getUserProfile(id), [id]);
-  const bookings = useLoadable(() => getUserBookings(id).then((r) => r.bookings), [id]);
-  const payments = useLoadable(() => getUserPayments(id).then((r) => r.payments), [id]);
-  const reviews = useLoadable(() => getUserReviews(id).then((r) => r.reviews), [id]);
-  const sessions = useLoadable(() => getUserSessions(id).then((r) => r.sessions), [id]);
-  const incidents = useLoadable(() => listIncidents({ reporterId: id, pageSize: 100 }).then((r) => r.incidents), [id]);
-  const notes = useLoadable(() => getUserNotes(id).then((r) => r.notes), [id]);
-  const activity = useLoadable(() => getUserActivityLog(id).then((r) => r.logs), [id]);
+  const bookings = useLazyLoadable(() => getUserBookings(id).then((r) => r.bookings), [id], visitedTabs.has('bookings'));
+  const payments = useLazyLoadable(() => getUserPayments(id).then((r) => r.payments), [id], visitedTabs.has('payments'));
+  const reviews = useLazyLoadable(() => getUserReviews(id).then((r) => r.reviews), [id], visitedTabs.has('overview'));
+  const sessions = useLazyLoadable(() => getUserSessions(id).then((r) => r.sessions), [id], visitedTabs.has('security'));
+  const incidents = useLazyLoadable(() => listIncidents({ reporterId: id, pageSize: 100 }).then((r) => r.incidents), [id], visitedTabs.has('disputes'));
+  const notes = useLazyLoadable(() => getUserNotes(id).then((r) => r.notes), [id], visitedTabs.has('notes'));
+  const activity = useLazyLoadable(() => getUserActivityLog(id).then((r) => r.logs), [id], visitedTabs.has('activity'));
 
   async function handleActivate() {
     setActionBusy(true);
@@ -101,22 +134,30 @@ export default function UserDetailPage() {
     }
   }
 
-  function handleExport() {
+  // Fetches fresh, independent of whatever tabs have been visited/cached so far - export
+  // is a deliberate, occasional action, not part of the page-load path the lazy tabs are
+  // optimizing, so it's fine for this to do its own round trips.
+  async function handleExport() {
     if (!profile.data) return;
-    const payload = {
-      profile: profile.data,
-      bookings: bookings.data ?? [],
-      payments: payments.data ?? [],
-      reviews: reviews.data ?? [],
-      incidents: incidents.data ?? [],
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `driver-${id}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExportBusy(true);
+    try {
+      const [bookingsData, paymentsData, reviewsData, incidentsData] = await Promise.all([
+        getUserBookings(id).then((r) => r.bookings).catch(() => []),
+        getUserPayments(id).then((r) => r.payments).catch(() => []),
+        getUserReviews(id).then((r) => r.reviews).catch(() => []),
+        listIncidents({ reporterId: id, pageSize: 100 }).then((r) => r.incidents).catch(() => []),
+      ]);
+      const payload = { profile: profile.data, bookings: bookingsData, payments: paymentsData, reviews: reviewsData, incidents: incidentsData };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `driver-${id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportBusy(false);
+    }
   }
 
   if (profile.loading) {
@@ -142,6 +183,7 @@ export default function UserDetailPage() {
       <ProfileHeader
         profile={p}
         busy={actionBusy}
+        exportBusy={exportBusy}
         onActivate={handleActivate}
         onSuspend={handleSuspend}
         onResetAccess={handleResetAccess}
@@ -158,7 +200,7 @@ export default function UserDetailPage() {
         {TABS.map((t) => (
           <button
             key={t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => selectTab(t.key)}
             className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
               tab === t.key ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
@@ -180,10 +222,11 @@ export default function UserDetailPage() {
 }
 
 function ProfileHeader({
-  profile, busy, onActivate, onSuspend, onResetAccess, onExport,
+  profile, busy, exportBusy, onActivate, onSuspend, onResetAccess, onExport,
 }: {
   profile: AdminUserProfile;
   busy: boolean;
+  exportBusy: boolean;
   onActivate: () => void;
   onSuspend: () => void;
   onResetAccess: () => void;
@@ -238,8 +281,8 @@ function ProfileHeader({
         <button disabled={busy} onClick={onResetAccess} className="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold disabled:opacity-50">
           <LogOut className="w-3.5 h-3.5" /> Reset Access
         </button>
-        <button onClick={onExport} className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold">
-          <Download className="w-3.5 h-3.5" /> Export Data
+        <button disabled={exportBusy} onClick={onExport} className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold disabled:opacity-50">
+          <Download className="w-3.5 h-3.5" /> {exportBusy ? 'Exporting…' : 'Export Data'}
         </button>
       </div>
     </div>

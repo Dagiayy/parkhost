@@ -36,6 +36,33 @@ function useLoadable<T>(loader: () => Promise<T>, deps: unknown[]): Loadable<T> 
   return { ...state, reload: run };
 }
 
+/**
+ * Same as useLoadable, but only actually fetches once `enabled` first turns true - each
+ * tab's data used to fetch eagerly on page mount regardless of which tab was visible
+ * (9+ parallel requests, plus two dependent chains), which is what made the page feel
+ * slow to load. Now only the two tiles the header always needs (company, facilities)
+ * fetch eagerly; everything else fetches the first time its tab is opened, then stays
+ * cached (switching tabs back and forth doesn't re-fetch).
+ */
+function useLazyLoadable<T>(loader: () => Promise<T>, deps: unknown[], enabled: boolean): Loadable<T> & { reload: () => void } {
+  const [state, setState] = useState<Loadable<T>>({ data: null, error: null, loading: false });
+  const [started, setStarted] = useState(false);
+  const run = useCallback(() => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    loader()
+      .then((data) => setState({ data, error: null, loading: false }))
+      .catch((err) => setState({ data: null, error: err instanceof ApiError ? err.message : 'Failed to load', loading: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => {
+    if (enabled && !started) {
+      setStarted(true);
+      run();
+    }
+  }, [enabled, started, run]);
+  return { ...state, reload: run };
+}
+
 const ROLE_LABELS: Record<string, string> = { COMPANY_ADMIN: 'Manager (Owner)', ONFIELD_ATTENDANT: 'Attendant' };
 
 const TABS = [
@@ -57,24 +84,40 @@ export default function OperatorDetailPage() {
   const [tab, setTab] = useState<TabKey>('company');
   const [editing, setEditing] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(new Set(['company']));
+  function selectTab(t: TabKey) {
+    setTab(t);
+    setVisitedTabs((prev) => (prev.has(t) ? prev : new Set(prev).add(t)));
+  }
+
+  // Eager: the header's stat tiles need these no matter which tab is open.
   const company = useLoadable(() => getCompany(id).then((r) => r.company), [id]);
   const allFacilities = useLoadable(() => listAdminFacilities().then((r) => r.facilities), [id]);
-  const earnings = useLoadable(() => getOperatorEarningsReport().catch(() => [] as OperatorEarningsRow[]), [id]);
-  const revenueRows = useLoadable(() => getBookingsRevenueReport().catch(() => [] as BookingsRevenueRow[]), [id]);
-  const occupancyRows = useLoadable(() => getOccupancyReport().catch(() => []), [id]);
-  const settlements = useLoadable(() => listSettlements().catch(() => [] as Settlement[]), [id]);
-  const incidents = useLoadable(() => listIncidents({ companyId: id, pageSize: 100 }).then((r) => r.incidents), [id]);
-  const activityLog = useLoadable(() => getCompanyActivityLog(id).then((r) => r.logs), [id]);
-  const notes = useLoadable(() => (company.data ? getUserNotes(company.data.ownerId).then((r) => r.notes) : Promise.resolve([] as AdminUserNote[])), [id, company.data?.ownerId]);
+
+  // Lazy: each only fetches once its tab (or a tab that needs the same data) is opened.
+  const needsBookingsTab = visitedTabs.has('bookings');
+  const needsFinancialTab = visitedTabs.has('financial');
+  const earnings = useLazyLoadable(() => getOperatorEarningsReport().catch(() => [] as OperatorEarningsRow[]), [id], needsBookingsTab || needsFinancialTab);
+  const revenueRows = useLazyLoadable(() => getBookingsRevenueReport().catch(() => [] as BookingsRevenueRow[]), [id], needsBookingsTab);
+  const occupancyRows = useLazyLoadable(() => getOccupancyReport().catch(() => []), [id], needsBookingsTab);
+  const settlements = useLazyLoadable(() => listSettlements().catch(() => [] as Settlement[]), [id], needsFinancialTab);
+  const incidents = useLazyLoadable(() => listIncidents({ companyId: id, pageSize: 100 }).then((r) => r.incidents), [id], visitedTabs.has('disputes'));
+  const activityLog = useLazyLoadable(() => getCompanyActivityLog(id).then((r) => r.logs), [id], visitedTabs.has('activity'));
+  const notes = useLazyLoadable(
+    () => (company.data ? getUserNotes(company.data.ownerId).then((r) => r.notes) : Promise.resolve([] as AdminUserNote[])),
+    [id, company.data?.ownerId],
+    visitedTabs.has('company') && !!company.data,
+  );
 
   const facilities = (allFacilities.data ?? []).filter((f) => f.companyId === id);
   const facilityIds = new Set(facilities.map((f) => f.id));
 
-  const [bookings, setBookings] = useState<Loadable<Booking[]>>({ data: null, error: null, loading: true });
+  const [bookings, setBookings] = useState<Loadable<Booking[]>>({ data: null, error: null, loading: false });
   useEffect(() => {
-    if (allFacilities.loading) return;
+    if (!needsBookingsTab || allFacilities.loading || bookings.data) return;
     setBookings({ data: null, error: null, loading: true });
     Promise.all(facilities.map((f) => listFacilityBookings(f.id).then((r) => r.bookings).catch(() => [])))
       .then((lists) => {
@@ -83,7 +126,7 @@ export default function OperatorDetailPage() {
       })
       .catch((err) => setBookings({ data: null, error: err instanceof ApiError ? err.message : 'Failed to load bookings', loading: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allFacilities.loading, id]);
+  }, [needsBookingsTab, allFacilities.loading, id]);
 
   async function handleActivate() {
     if (!company.data) return;
@@ -113,23 +156,38 @@ export default function OperatorDetailPage() {
     }
   }
 
-  function handleExport() {
+  // Fetches fresh, independent of whatever tabs have been visited/cached so far - export
+  // is a deliberate, occasional action, not part of the page-load path the lazy tabs are
+  // optimizing, so it's fine for this to do its own round trips rather than relying on
+  // (possibly never-fetched) tab state.
+  async function handleExport() {
     if (!company.data) return;
-    const payload = {
-      company: company.data,
-      facilities,
-      earnings: earnings.data?.find((e) => e.companyId === id) ?? null,
-      settlements: (settlements.data ?? []).filter((s) => s.companyId === id),
-      incidents: incidents.data ?? [],
-      bookings: bookings.data ?? [],
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `operator-${id}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExportBusy(true);
+    try {
+      const [earningsData, settlementsData, incidentsData, bookingLists] = await Promise.all([
+        getOperatorEarningsReport().catch(() => [] as OperatorEarningsRow[]),
+        listSettlements().catch(() => [] as Settlement[]),
+        listIncidents({ companyId: id, pageSize: 100 }).then((r) => r.incidents).catch(() => [] as Incident[]),
+        Promise.all(facilities.map((f) => listFacilityBookings(f.id).then((r) => r.bookings).catch(() => []))),
+      ]);
+      const payload = {
+        company: company.data,
+        facilities,
+        earnings: earningsData.find((e) => e.companyId === id) ?? null,
+        settlements: settlementsData.filter((s) => s.companyId === id),
+        incidents: incidentsData,
+        bookings: bookingLists.flat().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 50),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `operator-${id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportBusy(false);
+    }
   }
 
   if (company.loading) {
@@ -182,8 +240,8 @@ export default function OperatorDetailPage() {
           <button onClick={() => setEditing(true)} className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold">
             <Settings2 className="w-3.5 h-3.5" /> Edit Details
           </button>
-          <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold">
-            <Download className="w-3.5 h-3.5" /> Export Data
+          <button disabled={exportBusy} onClick={handleExport} className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold disabled:opacity-50">
+            <Download className="w-3.5 h-3.5" /> {exportBusy ? 'Exporting…' : 'Export Data'}
           </button>
         </div>
       </div>
@@ -213,7 +271,7 @@ export default function OperatorDetailPage() {
         {TABS.map((t) => (
           <button
             key={t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => selectTab(t.key)}
             className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
               tab === t.key ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
