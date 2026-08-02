@@ -139,7 +139,7 @@ export default function AdminOverview() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard isDark={isDark} title="Total Registered Drivers" value={driverCount.toLocaleString()} icon={Users} color="bg-blue-500" href="/admin/users" />
         <KpiCard isDark={isDark} title="Active Parking Facilities" value={activeFacilities.toLocaleString()} icon={MapPin} color="bg-emerald-500" />
-        <KpiCard isDark={isDark} title="Total Reservable Spaces" value={totalReservableSpaces.toLocaleString()} icon={LayoutGrid} color="bg-amber-500" />
+        <KpiCard isDark={isDark} title="Total Reservable Spaces" value={totalReservableSpaces.toLocaleString()} icon={LayoutGrid} color="bg-amber-500" href="/admin/capacity" />
         <KpiCard isDark={isDark} title="Bookings (30 days)" value={totalBookings.toLocaleString()} icon={CalendarCheck} color="bg-purple-500" />
         <KpiCard isDark={isDark} title="Registered Operators" value={companyCount.toLocaleString()} icon={Briefcase} color="bg-indigo-500" />
         <KpiCard isDark={isDark} title="Revenue (30 days)" value={`${totalRevenue.toFixed(0)} ETB`} icon={DollarSign} color="bg-emerald-600" />
