@@ -203,6 +203,19 @@ function NavigationSection({ facility }: { facility: Facility }) {
       ) : (
         <EmptyState text="No entrance photos uploaded yet." />
       )}
+      {facility.photos.length > 0 ? (
+        <div>
+          <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Spot Photos</p>
+          <div className="flex gap-2 overflow-x-auto">
+            {facility.photos.map((url, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={url} alt={`Spot ${i + 1}`} className="w-32 h-24 object-cover rounded-lg border border-slate-200 flex-shrink-0" />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <EmptyState text="No spot photos uploaded yet - these help drivers visually identify the location." />
+      )}
       {facility.videoEntranceUrl ? (
         <a href={facility.videoEntranceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline">
           <Video className="w-4 h-4" /> Watch entrance instructions video

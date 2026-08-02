@@ -8,7 +8,7 @@ import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
 import { NotificationService } from '../notifications/notifications.service';
 import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
-import { getStorageProvider, entrancePhotoKey } from '../../lib/storage';
+import { getStorageProvider, entrancePhotoKey, facilityPhotoKey } from '../../lib/storage';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
@@ -22,6 +22,7 @@ export interface CreateFacilityDto {
   landmarks?: string;
   entranceLocations?: Record<string, unknown>;
   entrancePhotos?: string[];
+  photos?: string[];
   operatingHours?: Record<string, unknown>;
   acceptedVehicleTypes?: string[];
   securityInfo?: Record<string, unknown>;
@@ -80,6 +81,7 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       landmarks: data.landmarks,
       entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? [],
+      photos: data.photos ?? [],
       operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? ['SMALL_CAR', 'SEDAN', 'SUV'],
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
@@ -381,13 +383,13 @@ export async function searchFacilities(params: SearchFacilitiesQuery) {
   });
 }
 
-// entrancePhotos historically accepted client-pasted external URLs (createFacilitySchema's
-// entrancePhotos: z.array(z.string().url())) and still does. Photos added via
-// addEntrancePhoto() below store a storage *key* in that same array instead - resolved to
-// a fresh signed URL on every read (StorageProvider.getSignedUrl "never returns a
-// permanent/public link" - see lib/storage/types.ts) so a stored key never goes stale,
-// unlike a cached signed URL would. An already-absolute URL passes through unchanged.
-async function resolveEntrancePhotoUrls(entries: string[]): Promise<string[]> {
+// entrancePhotos/photos historically accepted client-pasted external URLs
+// (createFacilitySchema's entrancePhotos: z.array(z.string().url())) and still does. Photos
+// added via addEntrancePhoto()/addFacilityPhoto() below store a storage *key* in that same
+// array instead - resolved to a fresh signed URL on every read (StorageProvider.getSignedUrl
+// "never returns a permanent/public link" - see lib/storage/types.ts) so a stored key never
+// goes stale, unlike a cached signed URL would. An already-absolute URL passes through unchanged.
+async function resolvePhotoUrls(entries: string[]): Promise<string[]> {
   return Promise.all(
     entries.map((entry) => (/^https?:\/\//i.test(entry) ? entry : getStorageProvider().getSignedUrl(entry))),
   );
@@ -400,8 +402,11 @@ export async function getFacilityById(facilityId: string) {
   }
 
   const liveCapacity = await capacityService.getFacilityCapacity(facilityId);
-  const entrancePhotos = await resolveEntrancePhotoUrls(facility.entrancePhotos);
-  return { ...facility, entrancePhotos, liveCapacity };
+  const [entrancePhotos, photos] = await Promise.all([
+    resolvePhotoUrls(facility.entrancePhotos),
+    resolvePhotoUrls(facility.photos),
+  ]);
+  return { ...facility, entrancePhotos, photos, liveCapacity };
 }
 
 async function getFacilityOrThrow(facilityId: string) {
@@ -472,6 +477,48 @@ export async function addEntrancePhoto(
   return { key, url: await getStorageProvider().getSignedUrl(key) };
 }
 
+const MAX_FACILITY_PHOTOS = 8;
+
+/**
+ * Uploads one descriptive "what does this spot look like" photo - distinct from
+ * addEntrancePhoto() above, which shows how to get in. Shown to drivers so they can
+ * visually confirm they've found the right place. Same atomic-push pattern as
+ * addEntrancePhoto so concurrent uploads for the same facility can't clobber each other.
+ */
+export async function addFacilityPhoto(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  file: Express.Multer.File,
+  req: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  if (facility.photos.length >= MAX_FACILITY_PHOTOS) {
+    throw new AppError(`A facility can have at most ${MAX_FACILITY_PHOTOS} photos`, 409);
+  }
+
+  const key = facilityPhotoKey(facilityId, file.originalname);
+  await getStorageProvider().putObject({ key, body: file.buffer, contentType: file.mimetype });
+
+  const updated = await prisma.facility.update({
+    where: { id: facilityId },
+    data: { photos: { push: key } },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.photo_upload',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    afterState: { key, photoCount: updated.photos.length },
+    req,
+  });
+
+  return { key, url: await getStorageProvider().getSignedUrl(key) };
+}
+
 export async function updateFacility(
   facilityId: string,
   actor: { id: string; role: Role; companyId?: string | null },
@@ -518,6 +565,7 @@ export async function updateFacility(
       landmarks: data.landmarks ?? undefined,
       entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? undefined,
+      photos: data.photos ?? undefined,
       operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? undefined,
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,

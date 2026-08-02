@@ -22,6 +22,7 @@ export interface Facility {
   landmarks: string | null;
   entranceLocations: Record<string, unknown> | null;
   entrancePhotos: string[];
+  photos: string[];
   operatingHours: Record<string, unknown> | null;
   acceptedVehicleTypes: string[];
   securityInfo: Record<string, unknown> | null;
@@ -145,6 +146,20 @@ export function uploadEntrancePhoto(facilityId: string, file: File) {
   const form = new FormData();
   form.append('photo', file);
   return apiFetch<{ key: string; url: string }>(`/facilities/${facilityId}/entrance-photo`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+/**
+ * Descriptive "what does this spot look like" photo - distinct from uploadEntrancePhoto
+ * (how to get in), shown to drivers so they can visually confirm they've found the right
+ * place. Same only-after-facility-exists constraint.
+ */
+export function uploadFacilityPhoto(facilityId: string, file: File) {
+  const form = new FormData();
+  form.append('photo', file);
+  return apiFetch<{ key: string; url: string }>(`/facilities/${facilityId}/photo`, {
     method: 'POST',
     body: form,
   });

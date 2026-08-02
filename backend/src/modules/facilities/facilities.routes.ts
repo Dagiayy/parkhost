@@ -20,6 +20,7 @@ import {
   updateFacilityHandler,
   updateFacilityStatusHandler,
   uploadEntrancePhotoHandler,
+  uploadFacilityPhotoHandler,
 } from './facilities.controller';
 import {
   createFacilitySchema,
@@ -93,6 +94,19 @@ facilitiesRouter.post(
   uploadImage.single('photo'),
   idempotent(),
   asyncHandler(uploadEntrancePhotoHandler),
+);
+
+// Manager/Admin: upload one descriptive "what does this spot look like" photo - distinct
+// from entrance-photo above (how to get in), shown to drivers so they can visually
+// confirm they've found the right place. Same upload/idempotency pattern.
+facilitiesRouter.post(
+  '/facilities/:id/photo',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  uploadImage.single('photo'),
+  idempotent(),
+  asyncHandler(uploadFacilityPhotoHandler),
 );
 
 // Edit facility details (manager: own facility's hours/entrance-info/capacity split;

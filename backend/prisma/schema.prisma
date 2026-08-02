@@ -212,6 +212,10 @@ model Facility {
   landmarks            String?
   entranceLocations    Json?
   entrancePhotos       String[]          @default([])
+  // Distinct from entrancePhotos: these show what the parking spot/location itself looks
+  // like (not how to get in), so a driver can visually confirm they've found the right
+  // place - same storage-key/signed-URL pattern as entrancePhotos, see addFacilityPhoto().
+  photos               String[]          @default([])
   operatingHours       Json?
   acceptedVehicleTypes String[]          @default(["SMALL_CAR", "SEDAN", "SUV"])
   securityInfo         Json?

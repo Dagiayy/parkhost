@@ -5,16 +5,18 @@ import { randomUUID } from 'crypto';
 // S3 lifecycle rules scope by prefix just as well as by bucket.
 export type UploadPrefix =
   | 'entrance-photos'
+  | 'facility-photos'
   | 'vehicle-photos'
   | 'incident-photos'
   | 'receipts'
   | 'license-docs';
 
-// None of the five have a product reason to be publicly readable today, so all default
+// None of the six have a product reason to be publicly readable today, so all default
 // to signed-URL-only - license-docs is the one CLAUDE.md calls out explicitly as
 // non-negotiable, the rest just inherit the same default.
 export const SIGNED_URL_ONLY_PREFIXES: ReadonlySet<UploadPrefix> = new Set<UploadPrefix>([
   'entrance-photos',
+  'facility-photos',
   'vehicle-photos',
   'incident-photos',
   'receipts',
@@ -41,6 +43,11 @@ export function buildObjectKey(prefix: UploadPrefix, ownerId: string, filename: 
 // takes entrancePhotos as client-supplied URLs - see facilities.schemas.ts).
 export const entrancePhotoKey = (facilityId: string, filename: string) =>
   buildObjectKey('entrance-photos', facilityId, filename);
+
+// Descriptive "what does this spot look like" photos, distinct from entrancePhotos (how
+// to get in) - shown to drivers so they can visually confirm they've found the right place.
+export const facilityPhotoKey = (facilityId: string, filename: string) =>
+  buildObjectKey('facility-photos', facilityId, filename);
 
 // Ready for use once a ParkingSession model exists (see planobjectstorage.md).
 export const vehiclePhotoKey = (sessionId: string, filename: string) =>

@@ -35,6 +35,14 @@ export async function uploadEntrancePhotoHandler(req: Request, res: Response) {
   res.status(201).json(result);
 }
 
+export async function uploadFacilityPhotoHandler(req: Request, res: Response) {
+  if (!req.file) {
+    throw new AppError('A photo file is required (field name "photo")', 400);
+  }
+  const result = await facilitiesService.addFacilityPhoto(req.params.id, req.user!, req.file, req);
+  res.status(201).json(result);
+}
+
 export async function updateFacilityHandler(req: Request, res: Response) {
   const facility = await facilitiesService.updateFacility(req.params.id, req.user!, req.body, req);
   res.json({ facility });

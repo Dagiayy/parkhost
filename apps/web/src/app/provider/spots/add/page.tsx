@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { UploadCloud, MapPin, ArrowLeft, AlertCircle, Clock, X, ImageIcon } from 'lucide-react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
-import { createFacility, uploadEntrancePhoto } from '@/lib/facilities';
+import { createFacility, uploadEntrancePhoto, uploadFacilityPhoto } from '@/lib/facilities';
 
 const MAX_PHOTOS = 8;
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -16,23 +16,21 @@ interface StagedPhoto {
   previewUrl: string;
 }
 
-export default function AddSpot() {
-  const router = useRouter();
-  const [title, setTitle] = useState('');
-  const [address, setAddress] = useState('');
-  const [city, setCity] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-  const [pricePerHour, setPricePerHour] = useState('');
-  const [totalSlots, setTotalSlots] = useState('');
-  const [description, setDescription] = useState('');
-  const [photos, setPhotos] = useState<StagedPhoto[]>([]);
-  const [photoWarning, setPhotoWarning] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+/** Shared by the entrance-photo and spot-photo sections below - same constraints, different storage category. */
+function PhotoPickerSection({
+  title,
+  description,
+  photos,
+  onPhotosChange,
+}: {
+  title: string;
+  description: string;
+  photos: StagedPhoto[];
+  onPhotosChange: (updater: (prev: StagedPhoto[]) => StagedPhoto[]) => void;
+}) {
+  const [warning, setWarning] = useState<string | null>(null);
 
-  function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(e.target.files ?? []);
     e.target.value = ''; // allow re-selecting the same file after removing it
     if (selected.length === 0) return;
@@ -51,7 +49,7 @@ export default function AddSpot() {
       accepted.push({ file, previewUrl: URL.createObjectURL(file) });
     }
 
-    setPhotos((prev) => {
+    onPhotosChange((prev) => {
       const combined = [...prev, ...accepted];
       if (combined.length > MAX_PHOTOS) {
         rejected.push(`${combined.length - MAX_PHOTOS} photo(s) over the ${MAX_PHOTOS}-photo limit`);
@@ -59,17 +57,84 @@ export default function AddSpot() {
       }
       return combined;
     });
-    setPhotoWarning(rejected.length > 0 ? `Skipped: ${rejected.join(', ')}` : null);
+    setWarning(rejected.length > 0 ? `Skipped: ${rejected.join(', ')}` : null);
   }
 
   function removePhoto(index: number) {
-    setPhotos((prev) => {
+    onPhotosChange((prev) => {
       const next = [...prev];
       const [removed] = next.splice(index, 1);
       if (removed) URL.revokeObjectURL(removed.previewUrl);
       return next;
     });
   }
+
+  return (
+    <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
+      <h2 className="text-lg font-bold text-slate-900 mb-2">{title}</h2>
+      <p className="text-sm text-slate-500 mb-6">{description}</p>
+
+      {warning && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-sm px-4 py-3">
+          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <span>{warning}</span>
+        </div>
+      )}
+
+      {photos.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          {photos.map((photo, i) => (
+            <div key={photo.previewUrl} className="relative group aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.previewUrl} alt={photo.file.name} className="w-full h-full object-cover" />
+              <button
+                type="button"
+                onClick={() => removePhoto(i)}
+                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-colors"
+                aria-label={`Remove ${photo.file.name}`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {photos.length < MAX_PHOTOS && (
+        <label className="border-2 border-dashed border-slate-200 rounded-2xl p-12 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 hover:border-emerald-300 cursor-pointer transition-colors">
+          <div className="w-16 h-16 bg-slate-200 text-slate-400 rounded-full flex items-center justify-center mb-4">
+            {photos.length > 0 ? <ImageIcon className="w-8 h-8" /> : <UploadCloud className="w-8 h-8" />}
+          </div>
+          <p className="font-medium text-slate-600 mb-1">{photos.length > 0 ? 'Add more photos' : 'Click to upload photos'}</p>
+          <p className="text-sm text-slate-400 text-center">You can still submit your spot without photos.</p>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={handleSelect}
+            className="hidden"
+          />
+        </label>
+      )}
+    </section>
+  );
+}
+
+export default function AddSpot() {
+  const router = useRouter();
+  const [title, setTitle] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [pricePerHour, setPricePerHour] = useState('');
+  const [totalSlots, setTotalSlots] = useState('');
+  const [description, setDescription] = useState('');
+  const [entrancePhotos, setEntrancePhotos] = useState<StagedPhoto[]>([]);
+  const [spotPhotos, setSpotPhotos] = useState<StagedPhoto[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -119,12 +184,24 @@ export default function AddSpot() {
       // facilityId). The facility record itself is already saved at this point, so an
       // upload failure here is a warning, not a reason to lose the rest of the submission.
       const failed: string[] = [];
-      for (let i = 0; i < photos.length; i++) {
-        setUploadStatus(`Uploading photo ${i + 1} of ${photos.length}…`);
+      const totalPhotos = entrancePhotos.length + spotPhotos.length;
+      let uploaded = 0;
+      for (const photo of entrancePhotos) {
+        uploaded++;
+        setUploadStatus(`Uploading photo ${uploaded} of ${totalPhotos}…`);
         try {
-          await uploadEntrancePhoto(facility.id, photos[i].file);
+          await uploadEntrancePhoto(facility.id, photo.file);
         } catch {
-          failed.push(photos[i].file.name);
+          failed.push(photo.file.name);
+        }
+      }
+      for (const photo of spotPhotos) {
+        uploaded++;
+        setUploadStatus(`Uploading photo ${uploaded} of ${totalPhotos}…`);
+        try {
+          await uploadFacilityPhoto(facility.id, photo.file);
+        } catch {
+          failed.push(photo.file.name);
         }
       }
 
@@ -240,54 +317,21 @@ export default function AddSpot() {
           </div>
         </section>
 
-        {/* Photos */}
-        <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-slate-900 mb-2">Photos</h2>
-          <p className="text-sm text-slate-500 mb-6">Entrance/facility photos help drivers recognize your spot on arrival. Optional - up to {MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.</p>
+        {/* Entrance Photos */}
+        <PhotoPickerSection
+          title="Entrance Photos"
+          description={`How drivers find their way in - gate, driveway, signage. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
+          photos={entrancePhotos}
+          onPhotosChange={setEntrancePhotos}
+        />
 
-          {photoWarning && (
-            <div className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-sm px-4 py-3">
-              <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-              <span>{photoWarning}</span>
-            </div>
-          )}
-
-          {photos.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-              {photos.map((photo, i) => (
-                <div key={photo.previewUrl} className="relative group aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.previewUrl} alt={photo.file.name} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removePhoto(i)}
-                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-colors"
-                    aria-label={`Remove ${photo.file.name}`}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {photos.length < MAX_PHOTOS && (
-            <label className="border-2 border-dashed border-slate-200 rounded-2xl p-12 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 hover:border-emerald-300 cursor-pointer transition-colors">
-              <div className="w-16 h-16 bg-slate-200 text-slate-400 rounded-full flex items-center justify-center mb-4">
-                {photos.length > 0 ? <ImageIcon className="w-8 h-8" /> : <UploadCloud className="w-8 h-8" />}
-              </div>
-              <p className="font-medium text-slate-600 mb-1">{photos.length > 0 ? 'Add more photos' : 'Click to upload photos'}</p>
-              <p className="text-sm text-slate-400 text-center">You can still submit your spot without photos.</p>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={handlePhotoSelect}
-                className="hidden"
-              />
-            </label>
-          )}
-        </section>
+        {/* Spot Photos */}
+        <PhotoPickerSection
+          title="Spot Photos"
+          description={`What the parking spot/location itself looks like, so drivers can visually confirm they've found the right place. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
+          photos={spotPhotos}
+          onPhotosChange={setSpotPhotos}
+        />
 
         {/* Pricing & Capacity */}
         <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
