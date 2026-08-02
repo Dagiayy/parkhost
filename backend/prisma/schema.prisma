@@ -5,7 +5,15 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
+  // DATABASE_URL is Supabase's Supavisor transaction-mode pooler (port 6543,
+  // pgbouncer=true) - correct for normal app query traffic, but pgbouncer's transaction
+  // pooling mode doesn't reliably support the session-level advisory locks Prisma's
+  // migration engine takes out, so `prisma migrate deploy`/`migrate dev` need directUrl:
+  // Supavisor's session-mode connection (port 5432, no pooling) instead. Without this,
+  // migrate commands silently hang mid-connectivity-check against the pooled URL rather
+  // than failing loudly.
   url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
   extensions = [pg_trgm, postgis]
 }
 

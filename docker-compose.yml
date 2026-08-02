@@ -86,7 +86,12 @@ services:
       - ./backend/.env
     environment:
       APP_ENV: local
-      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      # DATABASE_URL/DIRECT_URL intentionally NOT overridden here - backend/.env's real
+      # Supabase pooler URL is a real external hostname, equally reachable from inside this
+      # container as from the host (unlike "localhost", which only ever means "this
+      # container" from in here). Overriding it to the local `postgres` service would
+      # silently point the containerized backend at a different database than the one
+      # host-based `npm run dev` uses.
       REDIS_URL: "redis://redis:6379"
       CORS_ORIGINS: "http://localhost:3000"
       PORT: 4000
@@ -96,8 +101,6 @@ services:
     ports:
       - "4000:4000"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_started
     networks: [parkspot]
@@ -117,11 +120,9 @@ services:
       - ./backend/.env
     environment:
       APP_ENV: local
-      DATABASE_URL: "postgresql://user:password@postgres:5432/parking_spot_finder?schema=auth"
+      # See the same DATABASE_URL comment on the backend service above - not overridden here either.
       REDIS_URL: "redis://redis:6379"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_started
       backend:
