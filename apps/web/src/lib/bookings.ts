@@ -8,9 +8,10 @@ export type BookingStatus =
   | 'CANCELLED'
   | 'EXPIRED'
   | 'NO_SHOW'
-  | 'DISPUTED';
+  | 'DISPUTED'
+  | 'REFUNDED';
 
-export type BookingType = 'INSTANT' | 'SCHEDULED';
+export type BookingType = 'INSTANT' | 'EARLY' | 'VERY_EARLY';
 
 export interface Booking {
   id: string;

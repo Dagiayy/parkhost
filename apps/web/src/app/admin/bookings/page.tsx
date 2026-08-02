@@ -552,6 +552,42 @@ function graceStatus(booking: Booking): string {
   return 'Grace period expired - eligible for no-show';
 }
 
+/**
+ * Mirrors the exact button conditions above - kept as one source of truth so the
+ * empty-state message and the button list can never silently drift out of sync.
+ */
+function hasAnyOverrideAction(booking: Booking): boolean {
+  if (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN' || booking.status === 'PENDING_PAYMENT') return true;
+  return false;
+}
+
+/**
+ * Per bookingStateMachine.ts's ALLOWED_TRANSITIONS: a terminal-ish status here
+ * (COMPLETED/CANCELLED/EXPIRED/NO_SHOW/DISPUTED/REFUNDED) only has DISPUTED or REFUNDED
+ * as a legal next state, and both of those are side effects of other real actions
+ * (filing an incident against this booking, or approving its refund above) rather than a
+ * direct status-override button - there's deliberately no "force back to CONFIRMED" path
+ * for a NO_SHOW/EXPIRED booking.
+ */
+function noActionsReason(booking: Booking): string {
+  switch (booking.status) {
+    case 'COMPLETED':
+      return 'This booking has completed its lifecycle. If a refund is owed, use the Payment section above; a dispute can still be filed against it.';
+    case 'CANCELLED':
+      return 'This booking is cancelled - a terminal state. It can still be disputed if the cancellation itself is contested.';
+    case 'EXPIRED':
+      return 'This hold expired before payment completed - a terminal state with no further transitions.';
+    case 'NO_SHOW':
+      return 'This booking is recorded as a no-show - a terminal state. There is no "undo" by design; if this was recorded in error, it must be resolved through a filed dispute, not a direct status override.';
+    case 'DISPUTED':
+      return 'This booking is under dispute. Resolve it via the linked incident below, or approve/reject its refund above - both are real status-changing actions on a DISPUTED booking, just not through this button row.';
+    case 'REFUNDED':
+      return 'This booking has been refunded - a terminal state with no further transitions.';
+    default:
+      return 'No administrative actions are available for this booking right now.';
+  }
+}
+
 function BookingDetailModal({
   booking, busy, onClose, onOverride, onCheckIn, onCheckOut,
 }: {
@@ -812,6 +848,11 @@ function BookingDetailModal({
                 <ActionButton icon={AlertTriangle} label="Record No-Show" tone="amber" busy={busy} onClick={() => onOverride(booking.id, 'RECORD_NO_SHOW')} />
               )}
             </div>
+            {!hasAnyOverrideAction(booking) && (
+              <p className="text-xs text-slate-400 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
+                {noActionsReason(booking)}
+              </p>
+            )}
 
             {showModifyTimes && (
               <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
