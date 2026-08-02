@@ -35,6 +35,7 @@ export interface CreateFacilityDto {
   hasCctv?: boolean;
   allowsOvernight?: boolean;
   isAccessible?: boolean;
+  operationalStatus?: OperationalStatus;
   gracePeriodMinutes?: number;
   totalCapacity: number;
   reservableCapacity: number;
@@ -100,7 +101,7 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       walkinOccupied: 0,
       pricePerHour: data.pricePerHour,
       status: FacilityStatus.PENDING,
-      operationalStatus: OperationalStatus.ACTIVE,
+      operationalStatus: data.operationalStatus ?? OperationalStatus.ACTIVE,
     },
   });
 

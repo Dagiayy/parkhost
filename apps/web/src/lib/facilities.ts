@@ -132,6 +132,10 @@ export interface CreateFacilityInput {
   isAccessible?: boolean;
   acceptedVehicleTypes?: string[];
   gracePeriodMinutes?: number;
+  operatingHours?: Record<string, unknown>;
+  entranceLocations?: Record<string, unknown>;
+  securityInfo?: Record<string, unknown>;
+  operationalStatus?: OperationalStatus;
 }
 
 export function createFacility(input: CreateFacilityInput) {
