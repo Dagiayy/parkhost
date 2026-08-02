@@ -8,6 +8,7 @@ import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
 import { NotificationService } from '../notifications/notifications.service';
 import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
+import { getStorageProvider, entrancePhotoKey } from '../../lib/storage';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
@@ -380,6 +381,18 @@ export async function searchFacilities(params: SearchFacilitiesQuery) {
   });
 }
 
+// entrancePhotos historically accepted client-pasted external URLs (createFacilitySchema's
+// entrancePhotos: z.array(z.string().url())) and still does. Photos added via
+// addEntrancePhoto() below store a storage *key* in that same array instead - resolved to
+// a fresh signed URL on every read (StorageProvider.getSignedUrl "never returns a
+// permanent/public link" - see lib/storage/types.ts) so a stored key never goes stale,
+// unlike a cached signed URL would. An already-absolute URL passes through unchanged.
+async function resolveEntrancePhotoUrls(entries: string[]): Promise<string[]> {
+  return Promise.all(
+    entries.map((entry) => (/^https?:\/\//i.test(entry) ? entry : getStorageProvider().getSignedUrl(entry))),
+  );
+}
+
 export async function getFacilityById(facilityId: string) {
   const facility = await prisma.facility.findUnique({ where: { id: facilityId }, include: facilityInclude });
   if (!facility) {
@@ -387,7 +400,8 @@ export async function getFacilityById(facilityId: string) {
   }
 
   const liveCapacity = await capacityService.getFacilityCapacity(facilityId);
-  return { ...facility, liveCapacity };
+  const entrancePhotos = await resolveEntrancePhotoUrls(facility.entrancePhotos);
+  return { ...facility, entrancePhotos, liveCapacity };
 }
 
 async function getFacilityOrThrow(facilityId: string) {
@@ -413,6 +427,49 @@ export function assertCompanyScope(facility: { companyId: string | null; provide
   if (!inScope) {
     throw new AppError('Unauthorized to modify this facility', 403);
   }
+}
+
+const MAX_ENTRANCE_PHOTOS = 8;
+
+/**
+ * Uploads one entrance/facility photo (create-flow and edit-flow both call this once per
+ * file, after the facility itself already exists - the storage key convention is
+ * `entrance-photos/{facilityId}/...`, see lib/storage/prefixes.ts, so a facility id is a
+ * hard prerequisite). Uses Prisma's atomic array `push` rather than read-modify-write, so
+ * two concurrent uploads for the same facility can never clobber each other.
+ */
+export async function addEntrancePhoto(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  file: Express.Multer.File,
+  req: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  if (facility.entrancePhotos.length >= MAX_ENTRANCE_PHOTOS) {
+    throw new AppError(`A facility can have at most ${MAX_ENTRANCE_PHOTOS} entrance photos`, 409);
+  }
+
+  const key = entrancePhotoKey(facilityId, file.originalname);
+  await getStorageProvider().putObject({ key, body: file.buffer, contentType: file.mimetype });
+
+  const updated = await prisma.facility.update({
+    where: { id: facilityId },
+    data: { entrancePhotos: { push: key } },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.entrance_photo_upload',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    afterState: { key, photoCount: updated.entrancePhotos.length },
+    req,
+  });
+
+  return { key, url: await getStorageProvider().getSignedUrl(key) };
 }
 
 export async function updateFacility(

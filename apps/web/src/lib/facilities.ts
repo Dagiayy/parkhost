@@ -140,6 +140,16 @@ export function createFacility(input: CreateFacilityInput) {
   });
 }
 
+/** Only callable once the facility already exists - the storage key is scoped by facility id. */
+export function uploadEntrancePhoto(facilityId: string, file: File) {
+  const form = new FormData();
+  form.append('photo', file);
+  return apiFetch<{ key: string; url: string }>(`/facilities/${facilityId}/entrance-photo`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
 export function listMyFacilities() {
   return apiFetch<{ facilities: Facility[] }>('/facilities');
 }

@@ -13,10 +13,14 @@ interface RequestOptions extends RequestInit {
   skipAuthRetry?: boolean;
 }
 
-async function rawRequest(path: string, options: RequestOptions = {}) {
+function rawRequest(path: string, options: RequestOptions = {}) {
   const token = getAccessToken();
   const headers = new Headers(options.headers);
-  headers.set('Content-Type', 'application/json');
+  // A FormData body must NOT get an explicit Content-Type - the browser sets
+  // multipart/form-data with the correct boundary itself only when this header is absent.
+  if (!(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
   if (token) headers.set('Authorization', `Bearer ${token}`);
   // Backend's DeviceSession tracking - identifies this browser across separate logins.
   headers.set('X-Device-Id', getDeviceId());

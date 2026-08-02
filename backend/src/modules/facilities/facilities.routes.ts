@@ -5,6 +5,7 @@ import { requirePermission } from '../../middleware/permission';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
 import { publicRateLimiter } from '../../middleware/rateLimit';
+import { uploadImage } from '../../middleware/upload';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
   createFacilityHandler,
@@ -18,6 +19,7 @@ import {
   searchFacilitiesHandler,
   updateFacilityHandler,
   updateFacilityStatusHandler,
+  uploadEntrancePhotoHandler,
 } from './facilities.controller';
 import {
   createFacilitySchema,
@@ -77,6 +79,20 @@ facilitiesRouter.post(
   idempotent(),
   validateBody(createFacilitySchema),
   asyncHandler(createFacilityHandler),
+);
+
+// Manager/Admin: upload one entrance/facility photo - only reachable once the facility
+// itself exists (the storage key is scoped by facilityId, see prefixes.ts), so the
+// create-facility UI calls POST /facilities first and this once per selected file after.
+// multer runs before idempotent() so a replayed Idempotency-Key can see req.file.
+facilitiesRouter.post(
+  '/facilities/:id/entrance-photo',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  uploadImage.single('photo'),
+  idempotent(),
+  asyncHandler(uploadEntrancePhotoHandler),
 );
 
 // Edit facility details (manager: own facility's hours/entrance-info/capacity split;

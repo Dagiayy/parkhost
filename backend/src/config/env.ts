@@ -34,9 +34,11 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
 
   // Object storage - see backend/src/lib/storage. "local" stores bytes in Postgres
-  // (dev/test only), "cloud" and "s3" both speak the real S3 API (MinIO for small-scale
-  // testing, AWS S3 in production) and differ only by the config below, never by code.
-  STORAGE_PROVIDER: z.enum(['local', 'cloud', 's3']).default('local'),
+  // (dev/test only); "cloud", "s3", and "supabase" all speak the real S3 API (MinIO for
+  // small-scale testing, AWS S3 in production, Supabase Storage's S3-compatible endpoint
+  // when the rest of the stack is already on Supabase) and differ only by the config
+  // below, never by code - see s3StorageProvider.ts.
+  STORAGE_PROVIDER: z.enum(['local', 'cloud', 's3', 'supabase']).default('local'),
   // Optional on purpose - unset resolves to `parkspot-uploads-${APP_ENV}` below, so
   // local/staging/production can never accidentally share a bucket just because someone
   // forgot to set this in one of the three env files.
@@ -122,10 +124,17 @@ if (env.isProduction) {
   }
 }
 
-if (env.STORAGE_PROVIDER === 'cloud' || env.STORAGE_PROVIDER === 's3') {
+if (env.STORAGE_PROVIDER === 'cloud' || env.STORAGE_PROVIDER === 's3' || env.STORAGE_PROVIDER === 'supabase') {
   if (!env.STORAGE_ACCESS_KEY_ID || !env.STORAGE_SECRET_ACCESS_KEY) {
     throw new Error(`STORAGE_PROVIDER=${env.STORAGE_PROVIDER} requires STORAGE_ACCESS_KEY_ID and STORAGE_SECRET_ACCESS_KEY to be set`);
   }
+}
+
+// Supabase Storage's S3-compatible API requires path-style bucket addressing
+// (https://<project-ref>.supabase.co/storage/v1/s3/<bucket>/<key>, not virtual-hosted
+// style) - refuse to boot misconfigured rather than fail confusingly on the first upload.
+if (env.STORAGE_PROVIDER === 'supabase' && !env.STORAGE_FORCE_PATH_STYLE) {
+  throw new Error('STORAGE_PROVIDER=supabase requires STORAGE_FORCE_PATH_STYLE=true');
 }
 
 // The non-negotiable from the environments plan: staging (or local) must never be
