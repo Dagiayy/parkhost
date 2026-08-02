@@ -161,6 +161,8 @@ model User {
   shiftsWorked                Shift[]              @relation("ShiftAttendant")
   maintenanceLogsReported     MaintenanceLog[]      @relation("MaintenanceReportedBy")
   maintenanceLogsResolved     MaintenanceLog[]      @relation("MaintenanceResolvedBy")
+  notesAbout                  UserNote[]            @relation("UserNoteSubject")
+  notesAuthored               UserNote[]            @relation("UserNoteAuthor")
 
   @@index([role])
   @@index([companyId])
@@ -974,4 +976,21 @@ model MaintenanceLog {
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
   @@index([facilityId, status])
+}
+
+// Free-text internal note on any user's admin profile page - deliberately just a note
+// stream, not a structured "account flags" system (fraud/VIP/manual-review) - that would
+// be inventing product behavior nothing in CLAUDE.md calls for. authorId is Restrict (not
+// Cascade/SetNull) so a note's provenance is never lost even if the authoring admin's
+// account is later removed.
+model UserNote {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation("UserNoteSubject", fields: [userId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation("UserNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  note      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
 }

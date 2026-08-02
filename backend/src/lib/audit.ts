@@ -30,6 +30,8 @@ export const AUDIT_ACTIONS = [
   // specific attendant.create instead.
   'user.create',
   'user.suspend',
+  'user.activate',
+  'user.note_add',
   'user.role_change',
   'user.session_revoke',
   // Full-replace of a user's UserPermission rows via the admin roles UI (see

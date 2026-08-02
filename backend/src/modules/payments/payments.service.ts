@@ -312,6 +312,18 @@ export async function listFacilityPayments(facilityId: string, actor: Actor, que
   return { payments, total, page: query.page, pageSize: query.pageSize };
 }
 
+/** Admin user-profile page's Payments tab - Payment has no direct driverId (see schema.prisma), joins via booking. */
+export async function listDriverPayments(driverId: string) {
+  return prisma.payment.findMany({
+    where: { booking: { driverId } },
+    include: {
+      booking: { select: { id: true, bookingNumber: true, facility: { select: { id: true, name: true } } } },
+      refundRequests: { select: { id: true, amount: true, status: true, reason: true, createdAt: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
 export interface CreateRefundInput {
   paymentId: string;
   amount: number;

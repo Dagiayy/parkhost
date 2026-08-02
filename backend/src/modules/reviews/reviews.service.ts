@@ -78,6 +78,15 @@ export async function listFacilityReviews(facilityId: string, query: ListFacilit
   };
 }
 
+/** Admin user-profile page's Overview/Reviews - Review has a direct driverId, no join needed. */
+export async function listDriverReviews(driverId: string) {
+  return prisma.review.findMany({
+    where: { driverId },
+    include: { facility: { select: { id: true, name: true } }, booking: { select: { id: true, bookingNumber: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
 /** Company-scoped like every other manager-side mutation (incidents.service.ts's getIncidentOrThrow is the same shape) - a manager can only reply to reviews left at their own facilities. */
 export async function replyToReview(reviewId: string, input: ReplyToReviewInput, actor: Actor, req?: Request) {
   const review = await prisma.review.findUnique({

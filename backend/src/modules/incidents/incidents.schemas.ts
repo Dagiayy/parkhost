@@ -26,6 +26,8 @@ export const listIncidentsQuerySchema = z.object({
   status: z.nativeEnum(IncidentStatus).optional(),
   type: z.nativeEnum(IncidentType).optional(),
   facilityId: z.string().uuid().optional(),
+  // Admin user-profile page's Disputes & Support tab - "incidents this driver filed."
+  reporterId: z.string().uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(50),
 });

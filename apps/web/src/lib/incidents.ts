@@ -39,6 +39,7 @@ export interface ListIncidentsQuery {
   status?: IncidentStatus;
   type?: IncidentType;
   facilityId?: string;
+  reporterId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -66,6 +67,7 @@ export function listIncidents(query: ListIncidentsQuery = {}) {
   if (query.status) params.set('status', query.status);
   if (query.type) params.set('type', query.type);
   if (query.facilityId) params.set('facilityId', query.facilityId);
+  if (query.reporterId) params.set('reporterId', query.reporterId);
   if (query.page) params.set('page', String(query.page));
   if (query.pageSize) params.set('pageSize', String(query.pageSize));
   const qs = params.toString();
