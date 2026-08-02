@@ -109,6 +109,10 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
   // Manager company scoping
   if (actor.role !== Role.SUPER_ADMIN && actor.companyId) {
     where.facility = { companyId: actor.companyId };
+  } else if (query.companyId && !actor.companyId) {
+    // Only an actor with no company of their own (a real platform admin role) can look up
+    // a specific operator's incidents this way - never lets the branch above be widened.
+    where.facility = { companyId: query.companyId };
   }
 
   const [incidents, total] = await prisma.$transaction([

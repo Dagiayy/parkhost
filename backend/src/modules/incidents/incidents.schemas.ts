@@ -30,6 +30,10 @@ export const listIncidentsQuerySchema = z.object({
   reporterId: z.string().uuid().optional(),
   // Admin booking-detail view's "View Linked Incidents."
   linkedBookingId: z.string().uuid().optional(),
+  // Admin operator-detail page's Disputes & Incidents tab - "incidents at any of this
+  // operator's facilities." Only honored for actors with no companyId of their own (see
+  // incidents.service.ts) - never lets a COMPANY_ADMIN/attendant widen past their own scope.
+  companyId: z.string().uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(50),
 });

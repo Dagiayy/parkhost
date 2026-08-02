@@ -15,7 +15,9 @@ export interface UpdateCompanyDetailsDto {
   settlementMobileMoney?: Record<string, unknown>;
 }
 
-const ownerSelect = { id: true, name: true, email: true, phone: true } as const;
+// phoneVerifiedAt/emailVerifiedAt/preferredLanguage added for the admin operator-detail
+// page's Company Information tab (real verification status, not fabricated).
+const ownerSelect = { id: true, name: true, email: true, phone: true, phoneVerifiedAt: true, emailVerifiedAt: true, preferredLanguage: true } as const;
 
 /**
  * The enforcement half of Company.status (CLAUDE.md §5 / plancompanies.md). Deliberately
@@ -72,7 +74,9 @@ async function getCompanyOrThrow(id: string) {
     where: { id },
     include: {
       owner: { select: ownerSelect },
-      members: { select: { id: true, name: true, email: true, role: true } },
+      // Staff tab on the operator detail page - the owner (Company Admin) plus every
+      // ONFIELD_ATTENDANT with this companyId (see the User "CompanyMembers" relation).
+      members: { select: { id: true, name: true, email: true, phone: true, role: true, isActive: true, createdAt: true } },
       facilities: true,
       _count: { select: { members: true, facilities: true } },
     },
