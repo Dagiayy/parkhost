@@ -143,7 +143,7 @@ export default function AdminOverview() {
         <KpiCard isDark={isDark} title="Registered Operators" value={companyCount.toLocaleString()} icon={Briefcase} color="bg-indigo-500" />
         <KpiCard isDark={isDark} title="Revenue (30 days)" value={`${totalRevenue.toFixed(0)} ETB`} icon={DollarSign} color="bg-emerald-600" />
         <KpiCard isDark={isDark} title="Facilities Offline" value={offlineFacilities.toLocaleString()} icon={Activity} color="bg-rose-500" />
-        <KpiCard isDark={isDark} title="Total Facilities" value={facilities.length.toLocaleString()} icon={BarChart2} color="bg-sky-500" />
+        <KpiCard isDark={isDark} title="Total Facilities" value={facilities.length.toLocaleString()} icon={BarChart2} color="bg-sky-500" href="/admin/facilities" />
       </div>
 
       {/* Alerts & Action Items */}
@@ -273,11 +273,17 @@ export default function AdminOverview() {
   );
 }
 
-function KpiCard({ title, value, icon: Icon, color, isDark }: { title: string, value: string, icon: React.ElementType, color: string, isDark: boolean }) {
+function KpiCard({ title, value, icon: Icon, color, isDark, href }: { title: string, value: string, icon: React.ElementType, color: string, isDark: boolean, href?: string }) {
+  const Wrapper = href ? 'a' : 'div';
   return (
-    <div className={`border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all cursor-default group relative overflow-hidden ${
-      isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-500/40'
-    }`}>
+    <Wrapper
+      {...(href ? { href } : {})}
+      className={`border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all group relative overflow-hidden ${
+        href ? 'cursor-pointer' : 'cursor-default'
+      } ${
+        isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-500/40'
+      }`}
+    >
       <div className="flex justify-between items-start mb-4 relative z-10">
         <div className={`w-11 h-11 rounded-xl ${color} flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform`}>
           <Icon className="w-5 h-5" />
@@ -287,7 +293,7 @@ function KpiCard({ title, value, icon: Icon, color, isDark }: { title: string, v
         <p className={`text-2xl font-black font-mono tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>{value}</p>
         <h3 className="text-slate-500 dark:text-slate-400 text-xs font-semibold mt-1">{title}</h3>
       </div>
-    </div>
+    </Wrapper>
   );
 }
 
