@@ -2,178 +2,24 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { UploadCloud, MapPin, ArrowLeft, AlertCircle, Clock, X, ImageIcon, LogIn, LogOut, ShieldCheck, DollarSign, Settings } from 'lucide-react';
+import { MapPin, ArrowLeft, AlertCircle, Clock, LogIn, LogOut, ShieldCheck, DollarSign, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
 import { createFacility, uploadEntrancePhoto, uploadFacilityPhoto, OperationalStatus } from '@/lib/facilities';
 import { createPriceChangeRequest } from '@/lib/pricing';
-
-const MAX_PHOTOS = 8;
-const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-
-const VEHICLE_TYPES: { value: string; label: string }[] = [
-  { value: 'MOTORCYCLE', label: 'Motorcycle' },
-  { value: 'SMALL_CAR', label: 'Small car' },
-  { value: 'SEDAN', label: 'Sedan' },
-  { value: 'SUV', label: 'SUV' },
-  { value: 'MINIBUS', label: 'Minibus' },
-  { value: 'DELIVERY', label: 'Delivery vehicle' },
-];
-
-const OPERATIONAL_STATUSES: { value: OperationalStatus; label: string }[] = [
-  { value: 'ACTIVE', label: 'Active' },
-  { value: 'FULL', label: 'Full' },
-  { value: 'CLOSED', label: 'Closed' },
-  { value: 'MAINTENANCE', label: 'Under Maintenance' },
-];
-
-const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
-type DayKey = (typeof DAY_KEYS)[number];
-const DAY_LABELS: Record<DayKey, string> = {
-  monday: 'Monday',
-  tuesday: 'Tuesday',
-  wednesday: 'Wednesday',
-  thursday: 'Thursday',
-  friday: 'Friday',
-  saturday: 'Saturday',
-  sunday: 'Sunday',
-};
-
-type DayMode = '24h' | 'closed' | 'custom';
-interface DayConfig {
-  mode: DayMode;
-  open: string;
-  close: string;
-}
-const DEFAULT_DAY: DayConfig = { mode: '24h', open: '08:00', close: '20:00' };
-
-interface StagedPhoto {
-  file: File;
-  previewUrl: string;
-}
-
-function isValidLatLng(latStr: string, lngStr: string): boolean {
-  const lat = Number(latStr);
-  const lng = Number(lngStr);
-  return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180;
-}
-
-function FieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
-  return (
-    <label className="block text-sm font-medium text-slate-700 mb-2">
-      {children}
-      {required && <span className="text-rose-500 ml-0.5">*</span>}
-    </label>
-  );
-}
-
-const inputClass =
-  'w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all';
-
-/** Shared by the entrance-photo and spot-photo sections below - same constraints, different storage category. */
-function PhotoPickerSection({
-  title,
-  description,
-  photos,
-  onPhotosChange,
-}: {
-  title: string;
-  description: string;
-  photos: StagedPhoto[];
-  onPhotosChange: (updater: (prev: StagedPhoto[]) => StagedPhoto[]) => void;
-}) {
-  const [warning, setWarning] = useState<string | null>(null);
-
-  function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(e.target.files ?? []);
-    e.target.value = ''; // allow re-selecting the same file after removing it
-    if (selected.length === 0) return;
-
-    const accepted: StagedPhoto[] = [];
-    const rejected: string[] = [];
-    for (const file of selected) {
-      if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
-        rejected.push(`${file.name} (only JPEG, PNG, or WEBP allowed)`);
-        continue;
-      }
-      if (file.size > MAX_PHOTO_BYTES) {
-        rejected.push(`${file.name} (larger than 8MB)`);
-        continue;
-      }
-      accepted.push({ file, previewUrl: URL.createObjectURL(file) });
-    }
-
-    onPhotosChange((prev) => {
-      const combined = [...prev, ...accepted];
-      if (combined.length > MAX_PHOTOS) {
-        rejected.push(`${combined.length - MAX_PHOTOS} photo(s) over the ${MAX_PHOTOS}-photo limit`);
-        return combined.slice(0, MAX_PHOTOS);
-      }
-      return combined;
-    });
-    setWarning(rejected.length > 0 ? `Skipped: ${rejected.join(', ')}` : null);
-  }
-
-  function removePhoto(index: number) {
-    onPhotosChange((prev) => {
-      const next = [...prev];
-      const [removed] = next.splice(index, 1);
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      return next;
-    });
-  }
-
-  return (
-    <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
-      <h2 className="text-lg font-bold text-slate-900 mb-2">{title}</h2>
-      <p className="text-sm text-slate-500 mb-6">{description}</p>
-
-      {warning && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-sm px-4 py-3">
-          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-          <span>{warning}</span>
-        </div>
-      )}
-
-      {photos.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-          {photos.map((photo, i) => (
-            <div key={photo.previewUrl} className="relative group aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.previewUrl} alt={photo.file.name} className="w-full h-full object-cover" />
-              <button
-                type="button"
-                onClick={() => removePhoto(i)}
-                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-colors"
-                aria-label={`Remove ${photo.file.name}`}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {photos.length < MAX_PHOTOS && (
-        <label className="border-2 border-dashed border-slate-200 rounded-2xl p-12 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100 hover:border-emerald-300 cursor-pointer transition-colors">
-          <div className="w-16 h-16 bg-slate-200 text-slate-400 rounded-full flex items-center justify-center mb-4">
-            {photos.length > 0 ? <ImageIcon className="w-8 h-8" /> : <UploadCloud className="w-8 h-8" />}
-          </div>
-          <p className="font-medium text-slate-600 mb-1">{photos.length > 0 ? 'Add more photos' : 'Click to upload photos'}</p>
-          <p className="text-sm text-slate-400 text-center">You can still submit your spot without photos.</p>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            onChange={handleSelect}
-            className="hidden"
-          />
-        </label>
-      )}
-    </section>
-  );
-}
+import { PhotoPickerSection, StagedPhoto, MAX_PHOTOS } from '@/components/PhotoPickerSection';
+import {
+  OPERATIONAL_STATUSES,
+  DayKey,
+  DayConfig,
+  defaultOperatingHours,
+  buildOperatingHoursPayload,
+  isValidLatLng,
+  FieldLabel,
+  inputClass,
+  OperatingHoursEditor,
+  VehicleTypeCheckboxes,
+} from '@/components/FacilityFormFields';
 
 export default function AddSpot() {
   const router = useRouter();
@@ -193,9 +39,7 @@ export default function AddSpot() {
   const [reservableCapacity, setReservableCapacity] = useState('');
 
   // Operating Details
-  const [operatingHours, setOperatingHours] = useState<Record<DayKey, DayConfig>>(
-    () => Object.fromEntries(DAY_KEYS.map((d) => [d, { ...DEFAULT_DAY }])) as Record<DayKey, DayConfig>,
-  );
+  const [operatingHours, setOperatingHours] = useState<Record<DayKey, DayConfig>>(defaultOperatingHours);
   const [vehicleTypes, setVehicleTypes] = useState<string[]>(['SMALL_CAR', 'SEDAN', 'SUV']);
 
   // Entrance & Access Information
@@ -230,21 +74,6 @@ export default function AddSpot() {
 
   function updateDay(day: DayKey, patch: Partial<DayConfig>) {
     setOperatingHours((prev) => ({ ...prev, [day]: { ...prev[day], ...patch } }));
-  }
-
-  function toggleVehicleType(type: string) {
-    setVehicleTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
-  }
-
-  function buildOperatingHoursPayload(): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-    for (const day of DAY_KEYS) {
-      const cfg = operatingHours[day];
-      if (cfg.mode === '24h') result[day] = '24h';
-      else if (cfg.mode === 'closed') result[day] = 'closed';
-      else result[day] = { open: cfg.open, close: cfg.close };
-    }
-    return result;
   }
 
   // Shape convention: { entrance?: {lat,lng}, exit?: {lat,lng}, instructions?: string } -
@@ -365,7 +194,7 @@ export default function AddSpot() {
         hasSecurityGuard,
         hasCctv,
         operationalStatus,
-        operatingHours: buildOperatingHoursPayload(),
+        operatingHours: buildOperatingHoursPayload(operatingHours),
         entranceLocations: buildEntranceLocationsPayload(),
         securityInfo: buildSecurityInfoPayload(),
       });
@@ -535,21 +364,21 @@ export default function AddSpot() {
           </div>
         </section>
 
-        {/* Entrance Photos */}
-        <PhotoPickerSection
-          title="Entrance Photos"
-          description={`How drivers find their way in - gate, driveway, signage. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
-          photos={entrancePhotos}
-          onPhotosChange={setEntrancePhotos}
-        />
-
-        {/* Spot Photos */}
-        <PhotoPickerSection
-          title="Spot Photos"
-          description={`What the parking spot/location itself looks like, so drivers can visually confirm they've found the right place. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
-          photos={spotPhotos}
-          onPhotosChange={setSpotPhotos}
-        />
+        {/* Photos */}
+        <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8 space-y-6">
+          <PhotoPickerSection
+            title="Entrance Photos"
+            description={`How drivers find their way in - gate, driveway, signage. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
+            photos={entrancePhotos}
+            onPhotosChange={setEntrancePhotos}
+          />
+          <PhotoPickerSection
+            title="Spot Photos"
+            description={`What the parking spot/location itself looks like, so drivers can visually confirm they've found the right place. Optional - up to ${MAX_PHOTOS}, JPEG/PNG/WEBP, 8MB each.`}
+            photos={spotPhotos}
+            onPhotosChange={setSpotPhotos}
+          />
+        </section>
 
         {/* 2. Capacity Configuration */}
         <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8">
@@ -601,57 +430,12 @@ export default function AddSpot() {
           <h2 className="text-lg font-bold text-slate-900 mb-2 flex items-center gap-2"><Clock className="w-5 h-5" /> Operating Details</h2>
           <p className="text-sm text-slate-500 mb-6">Set daily opening/closing times and which vehicle types this spot accepts.</p>
 
-          <div className="space-y-2 mb-6">
-            {DAY_KEYS.map((day) => {
-              const cfg = operatingHours[day];
-              return (
-                <div key={day} className="flex flex-wrap items-center gap-3 py-1.5">
-                  <span className="w-24 text-sm font-medium text-slate-700">{DAY_LABELS[day]}</span>
-                  <select
-                    value={cfg.mode}
-                    onChange={(e) => updateDay(day, { mode: e.target.value as DayMode })}
-                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  >
-                    <option value="24h">Open 24h</option>
-                    <option value="closed">Closed</option>
-                    <option value="custom">Custom hours</option>
-                  </select>
-                  {cfg.mode === 'custom' && (
-                    <>
-                      <input
-                        type="time"
-                        value={cfg.open}
-                        onChange={(e) => updateDay(day, { open: e.target.value })}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                      />
-                      <span className="text-slate-400 text-sm">to</span>
-                      <input
-                        type="time"
-                        value={cfg.close}
-                        onChange={(e) => updateDay(day, { close: e.target.value })}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                      />
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mb-6">
+            <OperatingHoursEditor value={operatingHours} onChange={updateDay} />
           </div>
 
           <FieldLabel>Accepted Vehicle Types</FieldLabel>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {VEHICLE_TYPES.map((type) => (
-              <label key={type.value} className="flex items-center gap-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-slate-100">
-                <input
-                  type="checkbox"
-                  checked={vehicleTypes.includes(type.value)}
-                  onChange={() => toggleVehicleType(type.value)}
-                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                {type.label}
-              </label>
-            ))}
-          </div>
+          <VehicleTypeCheckboxes value={vehicleTypes} onChange={setVehicleTypes} />
         </section>
 
         {/* 4. Entrance & Access Information */}

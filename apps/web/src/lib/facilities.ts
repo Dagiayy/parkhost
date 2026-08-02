@@ -113,6 +113,9 @@ export function searchFacilities(params: SearchFacilitiesParams) {
 }
 
 export interface CreateFacilityInput {
+  // SUPER_ADMIN only - assigns the facility to a specific operator; ignored (and forced
+  // to the caller's own company) for a COMPANY_ADMIN, see facilities.service.ts::createFacility.
+  companyId?: string;
   name: string;
   description?: string;
   address: string;
