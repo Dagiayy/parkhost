@@ -783,12 +783,23 @@ enum IncidentStatus {
   REOPENED
 }
 
+// Real, sortable/filterable triage signal (admin dashboard's dispute table needs this to
+// surface urgent tickets) - defaulted by type at filing time (see
+// incidents.service.ts::TYPE_PRIORITY_DEFAULTS), then editable by an admin/support actor
+// afterward via PATCH /incidents/:id/priority, same as any other triage field.
+enum IncidentPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 model Incident {
   id               String          @id @default(uuid())
   reporterId       String
   reporter         User            @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Cascade)
   reporterRole     Role
   type             IncidentType
+  priority         IncidentPriority @default(MEDIUM)
   facilityId       String
   facility         Facility        @relation(fields: [facilityId], references: [id], onDelete: Cascade)
   photoUrls        String[]        @default([])
@@ -810,6 +821,7 @@ model Incident {
   @@index([assignedToUserId])
   @@index([linkedBookingId])
   @@index([linkedSessionId])
+  @@index([priority])
 }
 
 // A driver's post-stay rating of a facility - one per COMPLETED booking (bookingId

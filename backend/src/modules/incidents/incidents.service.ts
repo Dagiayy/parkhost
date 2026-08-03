@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { Role, IncidentStatus, IncidentType, BookingStatus } from '@prisma/client';
+import { Role, IncidentStatus, IncidentType, IncidentPriority, BookingStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
@@ -15,6 +15,44 @@ const DISPUTE_HOOK_TYPES: IncidentType[] = [
   IncidentType.OVERSTAY_DISAGREEMENT,
   IncidentType.PAYMENT_COMPLETED_BOOKING_NOT_CONFIRMED,
 ];
+
+/**
+ * Real, documented default applied at filing time - not an admin-facing "setting," just a
+ * deterministic starting point by category so the queue is triageable immediately, before
+ * any human has looked at it. Always overridable afterward via setIncidentPriority.
+ */
+const TYPE_PRIORITY_DEFAULTS: Record<IncidentType, IncidentPriority> = {
+  RESERVED_SPACE_UNAVAILABLE: IncidentPriority.HIGH,
+  LOCATION_CLOSED: IncidentPriority.HIGH,
+  PAYMENT_COMPLETED_BOOKING_NOT_CONFIRMED: IncidentPriority.HIGH,
+  VEHICLE_DAMAGE: IncidentPriority.HIGH,
+  SECURITY_CONCERN: IncidentPriority.HIGH,
+  INCORRECT_CHARGE: IncidentPriority.MEDIUM,
+  OVERSTAY_DISAGREEMENT: IncidentPriority.MEDIUM,
+  STAFF_BEHAVIOR: IncidentPriority.MEDIUM,
+  WRONG_LOCATION_INFO: IncidentPriority.LOW,
+  GENERAL_DISPUTE: IncidentPriority.LOW,
+};
+
+const incidentDetailInclude = {
+  facility: { select: { id: true, name: true, companyId: true, providerId: true, city: true, address: true } },
+  reporter: { select: { id: true, name: true, role: true, phone: true, email: true } },
+  assignedToUser: { select: { id: true, name: true, phone: true, email: true } },
+  linkedBooking: {
+    select: {
+      id: true, bookingNumber: true, status: true, startTime: true, endTime: true, total: true,
+      driver: { select: { id: true, name: true, phone: true, email: true } },
+      vehicle: { select: { id: true, plateNumber: true, vehicleType: true } },
+      payments: { select: { id: true, method: true, status: true, amount: true, providerReference: true, createdAt: true } },
+    },
+  },
+  linkedSession: {
+    select: {
+      id: true, plateNumber: true, entryTime: true, exitTime: true,
+      payments: { select: { id: true, method: true, status: true, amount: true, providerReference: true, createdAt: true } },
+    },
+  },
+} as const;
 
 /** Fetches the incident's facility for a company-scope check - every triage mutation below (assign/note/escalate/resolve/reopen) needs "does this actor's company own the facility this incident was filed at," not just "does their role allow this action type." */
 async function getIncidentOrThrow(incidentId: string, actor: Actor) {
@@ -40,6 +78,7 @@ export async function fileIncident(input: FileIncidentInput, actor: Actor, req?:
       reporterId: actor.id,
       reporterRole: actor.role,
       type: input.type,
+      priority: TYPE_PRIORITY_DEFAULTS[input.type],
       facilityId: input.facilityId,
       photoUrls: input.photoUrls ?? [],
       notes: input.notes,
@@ -102,9 +141,14 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
   const where: any = {};
   if (query.status) where.status = query.status;
   if (query.type) where.type = query.type;
+  if (query.priority) where.priority = query.priority;
+  if (query.reporterRole) where.reporterRole = query.reporterRole;
   if (query.facilityId) where.facilityId = query.facilityId;
   if (query.reporterId) where.reporterId = query.reporterId;
   if (query.linkedBookingId) where.linkedBookingId = query.linkedBookingId;
+  if (query.dateFrom || query.dateTo) {
+    where.createdAt = { ...(query.dateFrom ? { gte: query.dateFrom } : {}), ...(query.dateTo ? { lte: query.dateTo } : {}) };
+  }
 
   // Manager company scoping
   if (actor.role !== Role.SUPER_ADMIN && actor.companyId) {
@@ -120,8 +164,9 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
       where,
       include: {
         facility: { select: { id: true, name: true } },
-        reporter: { select: { id: true, name: true, role: true } },
+        reporter: { select: { id: true, name: true, role: true, phone: true, email: true } },
         assignedToUser: { select: { id: true, name: true } },
+        linkedBooking: { select: { id: true, bookingNumber: true } },
       },
       orderBy: { createdAt: 'desc' },
       skip: (query.page - 1) * query.pageSize,
@@ -131,6 +176,34 @@ export async function listIncidents(query: ListIncidentsQuery, actor: Actor) {
   ]);
 
   return { incidents, total, page: query.page, pageSize: query.pageSize };
+}
+
+/** Full single-ticket view (Section A-D of the dispute detail page) - the list endpoint above deliberately keeps its include lean since it's fetched at queue scale; this one is fetched once per ticket, so the wider linkedBooking/linkedSession/payments join is fine. */
+export async function getIncidentById(incidentId: string, actor: Actor) {
+  const incident = await prisma.incident.findUnique({ where: { id: incidentId }, include: incidentDetailInclude });
+  if (!incident) throw new AppError('Incident not found', 404);
+  if (actor.role !== Role.SUPER_ADMIN) {
+    assertCompanyScope(incident.facility, actor);
+  }
+  return incident;
+}
+
+export async function setIncidentPriority(incidentId: string, priority: IncidentPriority, actor: Actor, req?: Request) {
+  const incident = await getIncidentOrThrow(incidentId, actor);
+
+  const updated = await prisma.incident.update({ where: { id: incidentId }, data: { priority } });
+
+  await AuditLogger.record({
+    actor,
+    action: 'incident.priority_change',
+    entityType: 'Incident',
+    entityId: incidentId,
+    beforeState: { priority: incident.priority },
+    afterState: { priority },
+    req,
+  });
+
+  return updated;
 }
 
 export async function assignIncident(incidentId: string, assignedToUserId: string, actor: Actor, req?: Request) {
@@ -214,7 +287,7 @@ export async function escalateIncident(incidentId: string, actor: Actor, req?: R
 }
 
 export async function resolveIncident(incidentId: string, resolutionNotes: string, actor: Actor, req?: Request) {
-  await getIncidentOrThrow(incidentId, actor);
+  const incident = await getIncidentOrThrow(incidentId, actor);
 
   const updated = await prisma.incident.update({
     where: { id: incidentId },
@@ -223,6 +296,17 @@ export async function resolveIncident(incidentId: string, resolutionNotes: strin
       resolutionNotes,
       resolvedAt: new Date(),
     },
+  });
+
+  // The one point in this ticket's lifecycle a real notification actually reaches the
+  // reporter (escalate above only pages Super Admins) - closes the loop the dispute
+  // workflow itself describes ("driver receives notification of decision").
+  await NotificationService.sendSafe({
+    userId: incident.reporterId,
+    type: 'INCIDENT_RESOLVED',
+    title: 'Your report has been resolved',
+    body: `Your ${incident.type.replace(/_/g, ' ').toLowerCase()} report has been resolved: ${resolutionNotes}`,
+    payload: { incidentId },
   });
 
   await AuditLogger.record({

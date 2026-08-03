@@ -45,7 +45,9 @@ function BookingManagementInner() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  // ?search= deep-link (e.g. from the dispute detail page's "View Booking" link) -
+  // pre-fills the search box the same way ?range=30d pre-fills the date filter above.
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') ?? '');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [dateFrom, setDateFrom] = useState(defaultRange ? daysAgoIso(30).slice(0, 10) : '');
   const [dateTo, setDateTo] = useState('');

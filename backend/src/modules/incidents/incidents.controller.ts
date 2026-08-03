@@ -2,11 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import {
   fileIncident,
   listIncidents,
+  getIncidentById,
   assignIncident,
   appendIncidentNote,
   escalateIncident,
   resolveIncident,
   reopenIncident,
+  setIncidentPriority,
 } from './incidents.service';
 import {
   fileIncidentSchema,
@@ -14,6 +16,7 @@ import {
   assignIncidentSchema,
   appendNoteSchema,
   resolveIncidentSchema,
+  setIncidentPrioritySchema,
 } from './incidents.schemas';
 
 function actorFromReq(req: Request) {
@@ -34,6 +37,25 @@ export async function listIncidentsHandler(req: Request, res: Response, next: Ne
   try {
     const validated = listIncidentsQuerySchema.parse(req.query);
     const result = await listIncidents(validated, actorFromReq(req));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getIncidentHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await getIncidentById(req.params.id, actorFromReq(req));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function setIncidentPriorityHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = setIncidentPrioritySchema.parse(req.body);
+    const result = await setIncidentPriority(req.params.id, validated.priority, actorFromReq(req), req);
     res.json(result);
   } catch (error) {
     next(error);

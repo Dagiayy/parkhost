@@ -142,6 +142,7 @@ export const AUDIT_ACTIONS = [
   'incident.escalate',
   'incident.resolve',
   'incident.reopen',
+  'incident.priority_change',
   'review.create',
   'review.reply',
   // Real clock-in/clock-out shift tracking (distinct from reports.service.ts's derived
