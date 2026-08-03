@@ -7,7 +7,7 @@ import {
   Search, ChevronLeft, ChevronRight, X, Loader2, CheckCircle, AlertTriangle,
   AlertOctagon, MapPin, Users, FileText, Printer, Eye,
   ShieldCheck, Briefcase, SlidersHorizontal, BarChart2, Percent, Receipt as ReceiptIcon,
-  CalendarRange,
+  CalendarRange, ShieldAlert, Landmark, ToggleLeft, Flag, Clock, Phone, Lock,
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -26,8 +26,10 @@ import {
   listAdminPayments, AdminPayment, ListAdminPaymentsQuery,
   listSettlements, calculateSettlements, settlePayout, Settlement,
   listRefundRequests, approveRefundRequest, rejectRefundRequest, RefundRequest,
-  getReceipt, Receipt,
+  getReceipt, Receipt, getFinancialConfig, FinancialConfig,
 } from '@/lib/payments';
+import { listAdminShifts, AdminShift } from '@/lib/shifts';
+import { fileIncident } from '@/lib/incidents';
 
 // ---------------------------------------------------------------------------
 // Date helpers - fixed-window summary cards never move with the global filter
@@ -115,9 +117,18 @@ const TABS = [
   { key: 'ledger', label: 'Transaction Ledger' },
   { key: 'settlements', label: 'Settlements' },
   { key: 'refunds', label: 'Refunds' },
+  { key: 'cash', label: 'Cash Reconciliation' },
   { key: 'reports', label: 'Reports & Analytics' },
+  { key: 'config', label: 'Financial Configuration' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
+
+// Per the page's own UX recommendation: only roles with real financial visibility should
+// see revenue totals, settlement amounts, and bank/mobile-money details. Matches exactly
+// what the backend's own sensitive endpoints (/admin/payments, /admin/shifts,
+// /admin/financial-config) already restrict to - this is a friendlier front-end mirror of
+// that gate, not a replacement for it.
+const FINANCIAL_ACCESS_ROLES = ['SUPER_ADMIN', 'OPS_ADMIN', 'FINANCE_ADMIN'];
 
 const METHOD_LABELS: Record<string, string> = { MOBILE_MONEY: 'Mobile Money', BANK: 'Bank Transfer', CASH: 'Cash' };
 const PAYMENT_STATUS_OPTIONS = ['PENDING', 'SUCCESSFUL', 'FAILED', 'REFUNDED'];
@@ -264,6 +275,26 @@ export default function RevenueManagementPage() {
   const maxAmt = maxAmount ? parseFloat(maxAmount) : null;
   const inAmountRange = (v: number) => (minAmt === null || v >= minAmt) && (maxAmt === null || v <= maxAmt);
 
+  // ---- Cash Reconciliation (Tab) - lazy, platform-wide, recomputed per-shift server-side. ----
+  const shiftsEnabled = visitedTabs.has('cash');
+  const shifts = useLoadable(
+    () => (shiftsEnabled
+      ? listAdminShifts({ facilityId: facilityFilter || undefined, dateFrom: globalRange.startDate, dateTo: globalRange.endDate, pageSize: 100 })
+      : Promise.resolve({ shifts: [] as AdminShift[], total: 0, page: 1, pageSize: 100 })),
+    [shiftsEnabled, facilityFilter, globalRange.startDate, globalRange.endDate],
+  );
+
+  // ---- Financial Configuration (Tab) - lazy, read-only. ----
+  const financialConfig = useLoadable(
+    () => (visitedTabs.has('config') ? getFinancialConfig() : Promise.resolve(null as FinancialConfig | null)),
+    [visitedTabs.has('config')],
+  );
+
+  const pendingRefundsAmount = pendingRefunds.reduce((s, r) => s + parseFloat(r.amount), 0);
+  const totalCashSplit = splitRows.reduce((s, r) => s + r.revenueCash, 0);
+  const totalDigitalSplit = splitRows.reduce((s, r) => s + r.revenueDigital, 0);
+  const cashSharePct = totalCashSplit + totalDigitalSplit > 0 ? (totalCashSplit / (totalCashSplit + totalDigitalSplit)) * 100 : null;
+
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
 
   async function handleExportAll() {
@@ -294,12 +325,22 @@ export default function RevenueManagementPage() {
     );
   }
 
+  if (!FINANCIAL_ACCESS_ROLES.includes(user?.role ?? '')) {
+    return (
+      <div className="max-w-lg mx-auto py-24 text-center space-y-3">
+        <Lock className="w-10 h-10 text-slate-300 mx-auto" />
+        <h1 className="text-lg font-bold text-slate-800">Restricted</h1>
+        <p className="text-sm text-slate-500">Financial data (revenue, settlement amounts, bank/mobile-money details) is only visible to Super Admin, Ops Admin, and Finance Admin roles.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-[1600px] mx-auto space-y-6 animate-in fade-in duration-500 pb-16">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Revenue Management</h1>
-          <p className="text-slate-500 mt-1 text-sm">Platform-wide revenue, settlements, and refunds across every operator and facility.</p>
+          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Financial Management</h1>
+          <p className="text-slate-500 mt-1 text-sm">Platform-wide revenue, settlements, refunds, cash reconciliation, and financial configuration across every operator and facility.</p>
         </div>
         <div className="flex gap-2">
           <button
@@ -317,15 +358,17 @@ export default function RevenueManagementPage() {
       </div>
 
       {/* Top Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <SummaryCard label="Total Revenue (30d)" value={fixed.data ? `${fixed.data.total30.toFixed(0)} ETB` : '—'} icon={DollarSign} color="text-emerald-600 bg-emerald-50" loading={fixed.loading} />
         <SummaryCard label="Today's Revenue" value={fixed.data ? `${fixed.data.today.toFixed(0)} ETB` : '—'} icon={CalendarRange} color="text-blue-600 bg-blue-50" loading={fixed.loading} />
         <SummaryCard label="Week's Revenue" value={fixed.data ? `${fixed.data.week.toFixed(0)} ETB` : '—'} icon={CalendarRange} color="text-indigo-600 bg-indigo-50" loading={fixed.loading} />
         <SummaryCard label="Month's Revenue" value={fixed.data ? `${fixed.data.month.toFixed(0)} ETB` : '—'} icon={CalendarRange} color="text-purple-600 bg-purple-50" loading={fixed.loading} />
         <SummaryCard label="Platform Commission (30d)" value={fixed.data ? `${fixed.data.commission30.toFixed(0)} ETB` : '—'} icon={Percent} color="text-amber-600 bg-amber-50" loading={fixed.loading} />
         <SummaryCard label="Operator Net Earnings (30d)" value={fixed.data ? `${fixed.data.net30.toFixed(0)} ETB` : '—'} icon={Banknote} color="text-sky-600 bg-sky-50" loading={fixed.loading} />
-        <SummaryCard label="Pending Settlements" value={`${pendingSettlements.length} (${pendingSettlementsAmount.toFixed(0)} ETB)`} icon={Briefcase} color="text-rose-600 bg-rose-50" loading={settlements.loading} onClick={() => selectTab('settlements')} />
+        <SummaryCard label="Pending Operator Settlements" value={`${pendingSettlements.length} (${pendingSettlementsAmount.toFixed(0)} ETB)`} icon={Briefcase} color="text-rose-600 bg-rose-50" loading={settlements.loading} onClick={() => selectTab('settlements')} />
+        <SummaryCard label="Pending Refunds (Rule #9)" value={`${pendingRefunds.length} (${pendingRefundsAmount.toFixed(0)} ETB)`} icon={ShieldAlert} color="text-red-600 bg-red-50" loading={refunds.loading} onClick={() => selectTab('refunds')} critical={pendingRefunds.length > 0} />
         <SummaryCard label="Refunds Issued (30d)" value={`${refundsIssued30d.toFixed(0)} ETB`} icon={RefreshCw} color="text-orange-600 bg-orange-50" loading={refunds.loading} onClick={() => selectTab('refunds')} />
+        <SummaryCard label="Cash vs Digital Split" value={cashSharePct != null ? `${cashSharePct.toFixed(0)}% Cash / ${(100 - cashSharePct).toFixed(0)}% Digital` : '—'} icon={Wallet} color="text-teal-600 bg-teal-50" loading={splitRowsRaw.loading} onClick={() => selectTab('method')} />
       </div>
 
       {/* Advanced Filters (Global) */}
@@ -417,7 +460,11 @@ export default function RevenueManagementPage() {
           {tab === 'refunds' && (
             <RefundsTab refunds={refunds} canProcessRefunds={canProcessRefunds} onViewReceipt={setReceiptFor} />
           )}
+          {tab === 'cash' && (
+            <CashReconciliationTab shifts={shifts} splitRows={splitRows} canExport={canExport} />
+          )}
           {tab === 'reports' && <ReportsTab range={globalRange} canExport={canExport} />}
+          {tab === 'config' && <FinancialConfigTab config={financialConfig} />}
         </div>
 
         {/* Sidebar */}
@@ -454,11 +501,11 @@ export default function RevenueManagementPage() {
 // ---------------------------------------------------------------------------
 // Shared small components
 // ---------------------------------------------------------------------------
-function SummaryCard({ label, value, icon: Icon, color, loading, onClick }: { label: string; value: string; icon: React.ElementType; color: string; loading?: boolean; onClick?: () => void }) {
+function SummaryCard({ label, value, icon: Icon, color, loading, onClick, critical }: { label: string; value: string; icon: React.ElementType; color: string; loading?: boolean; onClick?: () => void; critical?: boolean }) {
   return (
     <div
       onClick={onClick}
-      className={`bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col gap-2 ${onClick ? 'cursor-pointer hover:border-emerald-300 transition-colors' : ''}`}
+      className={`bg-white rounded-xl border shadow-sm p-4 flex flex-col gap-2 ${critical ? 'border-red-300' : 'border-slate-200'} ${onClick ? 'cursor-pointer hover:border-emerald-300 transition-colors' : ''}`}
     >
       <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${color}`}>
         <Icon className="w-4 h-4" />
@@ -1206,6 +1253,7 @@ function RefundsTab({ refunds, canProcessRefunds, onViewReceipt }: {
       {!canProcessRefunds && <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 rounded-xl">Your role can view refunds but cannot approve or reject requests (requires CAN_PROCESS_REFUNDS).</div>}
 
       <SectionCard title={`Refund Requests (${list.length})`} icon={RefreshCw}>
+        <p className="text-[11px] text-slate-400 -mt-2">Refunds always reverse against the original payment method (Rule requirement) - there is no path to send a refund through a different channel than the customer paid with.</p>
         {refunds.loading ? <LoadingState /> : refunds.error ? <ErrorState text={refunds.error} /> : list.length === 0 ? (
           <div className="text-center py-8"><ShieldCheck className="w-8 h-8 text-emerald-500 mx-auto mb-2" /><EmptyState text="No refund requests." /></div>
         ) : (
@@ -1213,34 +1261,291 @@ function RefundsTab({ refunds, canProcessRefunds, onViewReceipt }: {
             <table className="w-full text-xs text-left">
               <thead className="text-slate-400 uppercase font-bold border-b border-slate-100">
                 <tr>
-                  <th className="py-2 pr-4">Amount</th><th className="py-2 pr-4">Reason</th><th className="py-2 pr-4">Requested By</th>
-                  <th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Reviewed By</th><th className="py-2 pr-4">Date</th><th className="py-2 pr-4 text-right">Actions</th>
+                  <th className="py-2 pr-4">Amount</th><th className="py-2 pr-4">Method</th><th className="py-2 pr-4">Customer</th>
+                  <th className="py-2 pr-4">Linked Booking</th><th className="py-2 pr-4">Reason</th><th className="py-2 pr-4">Status</th>
+                  <th className="py-2 pr-4">Audit Trail</th><th className="py-2 pr-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {list.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="py-2 pr-4 font-semibold text-slate-900">{r.amount} ETB</td>
-                    <td className="py-2 pr-4 text-slate-600 max-w-xs truncate" title={r.reason}>{r.reason}</td>
-                    <td className="py-2 pr-4 text-slate-600">{r.requestedBy?.name ?? '—'}</td>
-                    <td className="py-2 pr-4"><StatusBadge status={r.status} /></td>
-                    <td className="py-2 pr-4 text-slate-500">{r.reviewedBy?.name ?? '—'}</td>
-                    <td className="py-2 pr-4 text-slate-500">{new Date(r.createdAt).toLocaleDateString()}</td>
-                    <td className="py-2 pr-4 text-right space-x-2 whitespace-nowrap">
-                      <button onClick={() => onViewReceipt(r.paymentId)} className="text-slate-500 hover:text-slate-700 font-semibold">View</button>
-                      {r.status === 'PENDING' && canProcessRefunds && (
-                        <>
-                          <button disabled={busyId === r.id} onClick={() => handleApprove(r.id)} className="text-emerald-600 hover:text-emerald-700 font-semibold disabled:opacity-50">Approve</button>
-                          <button disabled={busyId === r.id} onClick={() => handleReject(r.id)} className="text-rose-600 hover:text-rose-700 font-semibold disabled:opacity-50">Reject</button>
-                        </>
-                      )}
-                    </td>
+                {list.map((r) => {
+                  const customer = refundCustomerInfo(r);
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50">
+                      <td className="py-2 pr-4 font-semibold text-slate-900">{r.amount} ETB</td>
+                      <td className="py-2 pr-4 text-slate-600">{r.payment ? (METHOD_LABELS[r.payment.method] ?? r.payment.method) : '—'}</td>
+                      <td className="py-2 pr-4 text-slate-700">
+                        {customer ? (
+                          <>
+                            <div className="font-semibold">{customer.name}</div>
+                            {customer.phone && <div className="text-slate-500 flex items-center gap-1"><Phone className="w-3 h-3" /> {customer.phone}</div>}
+                          </>
+                        ) : '—'}
+                      </td>
+                      <td className="py-2 pr-4 text-slate-600">
+                        {customer ? (
+                          <>
+                            <div className="font-mono">{customer.label}</div>
+                            <div className="text-slate-400">{customer.facility} · {new Date(customer.when).toLocaleDateString()}</div>
+                          </>
+                        ) : '—'}
+                      </td>
+                      <td className="py-2 pr-4 text-slate-600 max-w-[160px] truncate" title={r.reason}>{r.reason}</td>
+                      <td className="py-2 pr-4"><StatusBadge status={r.status} /></td>
+                      <td className="py-2 pr-4 text-slate-500">
+                        <div className="flex items-center gap-1"><Clock className="w-3 h-3" /> Requested {new Date(r.createdAt).toLocaleDateString()} by {r.requestedBy?.name ?? '—'} ({r.requestedBy?.role ?? '—'})</div>
+                        {r.reviewedBy && (
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <Clock className="w-3 h-3" /> {r.status === 'REJECTED' ? 'Rejected' : 'Approved'} {r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString() : ''} by {r.reviewedBy.name}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2 pr-4 text-right space-x-2 whitespace-nowrap">
+                        <button onClick={() => onViewReceipt(r.paymentId)} className="text-slate-500 hover:text-slate-700 font-semibold">View</button>
+                        {r.status === 'PENDING' && canProcessRefunds && (
+                          <>
+                            <button disabled={busyId === r.id} onClick={() => handleApprove(r.id)} className="text-emerald-600 hover:text-emerald-700 font-semibold disabled:opacity-50">Approve</button>
+                            <button disabled={busyId === r.id} onClick={() => handleReject(r.id)} className="text-rose-600 hover:text-rose-700 font-semibold disabled:opacity-50">Reject</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+    </div>
+  );
+}
+
+// Exactly one of payment.booking/payment.session is ever populated
+// (Payment_linked_to_something_check) - a walk-in has a plate but no registered
+// driver/phone, shown honestly rather than blank-guessed.
+function refundCustomerInfo(r: RefundRequest) {
+  const booking = r.payment?.booking;
+  const session = r.payment?.session;
+  if (booking) return { name: booking.driver.name, phone: booking.driver.phone, facility: booking.facility.name, when: booking.startTime, label: booking.bookingNumber };
+  if (session) return { name: `Walk-in (${session.plateNumber})`, phone: null, facility: session.facility.name, when: session.entryTime, label: session.plateNumber };
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Cash Reconciliation & Shift Reports
+// ---------------------------------------------------------------------------
+const RECONCILIATION_TOLERANCE_ETB = 1;
+
+function CashReconciliationTab({ shifts, splitRows, canExport }: {
+  shifts: Loadable<{ shifts: AdminShift[]; total: number }>; splitRows: CashDigitalSplitRow[]; canExport: boolean;
+}) {
+  const [viewing, setViewing] = useState<AdminShift | null>(null);
+  const [flaggingId, setFlaggingId] = useState<string | null>(null);
+  const list = shifts.data?.shifts ?? [];
+  const closed = list.filter((s) => s.status === 'CLOSED');
+  const discrepancies = closed.filter((s) => s.variance != null && Math.abs(s.variance) > RECONCILIATION_TOLERANCE_ETB);
+  const totalCash = splitRows.reduce((s, r) => s + r.revenueCash, 0);
+  const totalDigital = splitRows.reduce((s, r) => s + r.revenueDigital, 0);
+
+  async function handleFlag(s: AdminShift) {
+    const notes = window.prompt(
+      'Describe the discrepancy (goes into the platform incident queue):',
+      `Cash discrepancy for ${s.attendant.name}'s shift at ${s.facility.name} on ${new Date(s.startedAt).toLocaleDateString()}: expected ${s.expectedClosingBalance.toFixed(2)} ETB, closed at ${s.closingCashBalance ?? '—'} ETB (variance ${s.variance?.toFixed(2)} ETB).`,
+    );
+    if (!notes) return;
+    setFlaggingId(s.id);
+    try {
+      await fileIncident({ facilityId: s.facilityId, type: 'GENERAL_DISPUTE', notes });
+      alert('Discrepancy logged as an incident.');
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to log discrepancy');
+    } finally {
+      setFlaggingId(null);
+    }
+  }
+
+  function exportCsv() {
+    downloadClientCsv(
+      'shift-reconciliation.csv',
+      ['Attendant', 'Facility', 'Shift Date', 'Opening', 'Closing', 'Expected', 'Variance', 'Status'],
+      list.map((s) => [
+        s.attendant.name, s.facility.name, new Date(s.startedAt).toLocaleDateString(),
+        s.openingCashBalance, s.closingCashBalance ?? '', s.expectedClosingBalance.toFixed(2),
+        s.variance != null ? s.variance.toFixed(2) : '', shiftReconciliationStatus(s),
+      ]),
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <p className="text-[11px] text-slate-400">Since attendants collect cash directly (Rule per CLAUDE.md §4.H), this tab tracks it against real payment records to catch fraud/discrepancies early - all figures below are recomputed from live Payment rows, not a self-reported number alone.</p>
+
+      <SectionCard
+        title="Daily Cash Collection by Facility"
+        icon={Wallet}
+        action={canExport && <button onClick={() => downloadReportCsv('cash-digital-split', {})} className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-emerald-700"><Download className="w-3.5 h-3.5" /> Export CSV</button>}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <MetricTile label="Total Cash Collected" value={`${totalCash.toFixed(0)} ETB`} />
+          <MetricTile label="Total Digital Collected" value={`${totalDigital.toFixed(0)} ETB`} />
+        </div>
+        {splitRows.length === 0 ? <EmptyState text="No payment data for this period." /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="text-slate-400 uppercase font-bold border-b border-slate-100">
+                <tr><th className="py-2 pr-4">Facility</th><th className="py-2 pr-4">Cash</th><th className="py-2 pr-4">Digital</th><th className="py-2 pr-4">Cash Share</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {splitRows.map((r) => (
+                  <tr key={r.facilityId}>
+                    <td className="py-2 pr-4 font-semibold text-slate-800">{r.facilityName}</td>
+                    <td className="py-2 pr-4 text-slate-700">{r.revenueCash.toFixed(0)} ETB</td>
+                    <td className="py-2 pr-4 text-slate-700">{r.revenueDigital.toFixed(0)} ETB</td>
+                    <td className="py-2 pr-4 text-slate-600">{(r.cashSharePct * 100).toFixed(1)}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+      </SectionCard>
+
+      <SectionCard
+        title={`Shift Reconciliation Reports (${list.length})`}
+        icon={ShieldAlert}
+        action={
+          <div className="flex items-center gap-3">
+            {discrepancies.length > 0 && <span className="text-xs font-bold text-red-600">{discrepancies.length} discrepanc{discrepancies.length === 1 ? 'y' : 'ies'}</span>}
+            {canExport && <button onClick={exportCsv} className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-emerald-700"><Download className="w-3.5 h-3.5" /> Export CSV</button>}
+          </div>
+        }
+      >
+        {shifts.loading ? <LoadingState /> : shifts.error ? <ErrorState text={shifts.error} /> : list.length === 0 ? (
+          <EmptyState text="No shifts recorded for the selected date range/facility filter." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="text-slate-400 uppercase font-bold border-b border-slate-100">
+                <tr>
+                  <th className="py-2 pr-4">Attendant</th><th className="py-2 pr-4">Facility</th><th className="py-2 pr-4">Shift Date</th>
+                  <th className="py-2 pr-4">Opening</th><th className="py-2 pr-4">Closing</th><th className="py-2 pr-4">Expected</th>
+                  <th className="py-2 pr-4">Variance</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {list.map((s) => {
+                  const statusLabel = shiftReconciliationStatus(s);
+                  const isDiscrepancy = statusLabel === 'Discrepancy';
+                  return (
+                    <tr key={s.id} className={isDiscrepancy ? 'bg-red-50' : ''}>
+                      <td className="py-2 pr-4 font-semibold text-slate-800">{s.attendant.name}</td>
+                      <td className="py-2 pr-4 text-slate-600">{s.facility.name}</td>
+                      <td className="py-2 pr-4 text-slate-500">{new Date(s.startedAt).toLocaleDateString()}</td>
+                      <td className="py-2 pr-4 text-slate-600">{s.openingCashBalance} ETB</td>
+                      <td className="py-2 pr-4 text-slate-600">{s.closingCashBalance ?? '—'} {s.closingCashBalance != null && 'ETB'}</td>
+                      <td className="py-2 pr-4 text-slate-600">{s.expectedClosingBalance.toFixed(2)} ETB</td>
+                      <td className={`py-2 pr-4 font-semibold ${isDiscrepancy ? 'text-red-700' : 'text-slate-600'}`}>{s.variance != null ? `${s.variance >= 0 ? '+' : ''}${s.variance.toFixed(2)} ETB` : '—'}</td>
+                      <td className="py-2 pr-4"><ReconciliationBadge status={statusLabel} /></td>
+                      <td className="py-2 pr-4 text-right space-x-2 whitespace-nowrap">
+                        <button onClick={() => setViewing(s)} className="text-emerald-600 hover:text-emerald-700 font-semibold">View</button>
+                        {isDiscrepancy && (
+                          <button disabled={flaggingId === s.id} onClick={() => handleFlag(s)} className="text-red-600 hover:text-red-700 font-semibold disabled:opacity-50 inline-flex items-center gap-1"><Flag className="w-3 h-3" /> Flag</button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+
+      {viewing && <ShiftDetailModal shift={viewing} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+function shiftReconciliationStatus(s: AdminShift): 'Active' | 'Reconciled' | 'Discrepancy' {
+  if (s.status === 'ACTIVE') return 'Active';
+  if (s.variance == null) return 'Reconciled';
+  return Math.abs(s.variance) > RECONCILIATION_TOLERANCE_ETB ? 'Discrepancy' : 'Reconciled';
+}
+
+function ReconciliationBadge({ status }: { status: 'Active' | 'Reconciled' | 'Discrepancy' }) {
+  const color = status === 'Discrepancy' ? 'bg-red-100 text-red-700 border-red-200' : status === 'Active' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  return <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${color}`}>{status}</span>;
+}
+
+function ShiftDetailModal({ shift, onClose }: { shift: AdminShift; onClose: () => void }) {
+  const statusLabel = shiftReconciliationStatus(shift);
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+          <h2 className="font-bold text-slate-900 text-lg">Shift Details</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-5 space-y-3 text-sm">
+          <div>
+            <p className="font-bold text-slate-900">{shift.attendant.name}</p>
+            <p className="text-slate-500 text-xs">{shift.facility.name} · {shift.facility.company?.name ?? 'No operator'}</p>
+          </div>
+          <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 space-y-1.5 text-xs">
+            <div className="flex justify-between"><span className="text-slate-500">Shift Started</span><span className="font-mono text-slate-700">{new Date(shift.startedAt).toLocaleString()}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Shift Ended</span><span className="font-mono text-slate-700">{shift.endedAt ? new Date(shift.endedAt).toLocaleString() : 'In progress'}</span></div>
+            <div className="flex justify-between pt-1.5 border-t border-slate-200"><span className="text-slate-500">Opening Balance</span><span className="font-mono text-slate-700">{shift.openingCashBalance} ETB</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Cash Collected (from Payments)</span><span className="font-mono text-slate-700">{shift.cashCollectedDuringShift.toFixed(2)} ETB</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Expected Closing</span><span className="font-mono text-slate-700">{shift.expectedClosingBalance.toFixed(2)} ETB</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Actual Closing</span><span className="font-mono text-slate-700">{shift.closingCashBalance ?? '—'}</span></div>
+            <div className="flex justify-between pt-1.5 border-t border-slate-200 font-bold"><span className="text-slate-700">Variance</span><span className={`font-mono ${shift.variance != null && Math.abs(shift.variance) > RECONCILIATION_TOLERANCE_ETB ? 'text-red-700' : 'text-emerald-700'}`}>{shift.variance != null ? `${shift.variance >= 0 ? '+' : ''}${shift.variance.toFixed(2)} ETB` : '—'}</span></div>
+          </div>
+          <ReconciliationBadge status={statusLabel} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Financial Configuration (read-only)
+// ---------------------------------------------------------------------------
+function FinancialConfigTab({ config }: { config: Loadable<FinancialConfig | null> }) {
+  return (
+    <div className="space-y-6">
+      <div className="bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs p-3 rounded-xl">
+        This tab is read-only. Some of the financial controls a platform like this eventually needs (settlement scheduling, per-gateway toggles) don&apos;t exist as adjustable settings anywhere in this system yet - shown honestly below rather than as fake switches.
+      </div>
+
+      <SectionCard title="Refund Approval Threshold (Rule #9)" icon={ShieldAlert}>
+        {config.loading ? <LoadingState /> : config.error ? <ErrorState text={config.error} /> : config.data && (
+          <>
+            <MetricTile label="Auto-Approve Below" value={`${config.data.refundAutoApproveLimitEtb.toFixed(0)} ETB`} />
+            <p className="text-[11px] text-slate-400">Refunds below this amount are approved automatically; at or above it, they require separate Finance/Super Admin approval. Configured via a server environment variable (<code className="font-mono">REFUND_AUTO_APPROVE_LIMIT_ETB</code>) - not adjustable from this UI yet.</p>
+          </>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Platform Commission Rate" icon={Landmark}>
+        {config.loading ? <LoadingState /> : config.data && (
+          <>
+            <MetricTile label="Default for New Operators" value={`${(config.data.defaultCommissionRateForNewOperators * 100).toFixed(0)}%`} />
+            <p className="text-[11px] text-slate-400">This is the database schema&apos;s default commission rate applied when a new operator signs up - not a global switch that changes existing operators. Each operator&apos;s rate can be adjusted individually from the Operators page.</p>
+          </>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Settlement Cycle Configuration" icon={CalendarRange}>
+        <EmptyState text="Not available - settlements are only ever calculated on-demand for a chosen date range (see the Settlements tab); there is no recurring Daily/Weekly/Monthly payout schedule configured anywhere in this system." />
+      </SectionCard>
+
+      <SectionCard title="Payment Method Management" icon={ToggleLeft}>
+        <div className="flex flex-wrap gap-2">
+          {Object.values(METHOD_LABELS).map((label) => (
+            <span key={label} className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{label} - always enabled</span>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-400">These are the only three payment methods this system supports (a fixed field, not a configurable list) - there is no per-gateway enable/disable toggle, and no Telebirr/CBE Birr-specific control since the schema doesn&apos;t distinguish sub-providers within Mobile Money/Bank.</p>
       </SectionCard>
     </div>
   );

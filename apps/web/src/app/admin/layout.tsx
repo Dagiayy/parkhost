@@ -110,7 +110,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     { name: t.adminNav.operators, href: '/admin/operators', icon: Briefcase },
     { name: t.adminNav.facilities, href: '/admin/facilities', icon: MapPin },
     { name: t.adminNav.bookings, href: '/admin/bookings', icon: CalendarCheck },
-    { name: t.adminNav.financials, href: '/admin/finance', icon: DollarSign },
+    { name: t.adminNav.financials, href: '/admin/revenue', icon: DollarSign },
   ];
 
   const moreNavItems = [

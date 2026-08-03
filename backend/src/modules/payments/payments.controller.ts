@@ -14,6 +14,7 @@ import {
   listSettlements,
   settleCompanyPayout,
   recordCashPayment,
+  getFinancialConfig,
 } from './payments.service';
 import { finalizeBookingConfirmationIfPending } from '../bookings/bookings.service';
 import {
@@ -75,6 +76,14 @@ export async function listAdminPaymentsHandler(req: Request, res: Response, next
     const validated = listAdminPaymentsQuerySchema.parse(req.query);
     const result = await listAdminPayments(validated);
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getFinancialConfigHandler(_req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(getFinancialConfig());
   } catch (error) {
     next(error);
   }

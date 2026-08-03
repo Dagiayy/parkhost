@@ -376,6 +376,25 @@ export async function listAdminPayments(query: ListAdminPaymentsQuery) {
   return { payments, total, page, pageSize };
 }
 
+/**
+ * Financial Configuration tab (read-only) - most of what that tab's spec asks for
+ * (settlement-cycle scheduling, per-gateway enable/disable) doesn't exist as configurable
+ * state anywhere in this system, so there's nothing to return for it; surfacing a
+ * fabricated "setting" would be worse than omitting it. What actually IS real
+ * configuration: the Rule #9 auto-approve threshold (an env var, read fresh every call -
+ * see executeProviderRefund's caller) and the DB schema's default commission rate applied
+ * to a newly-created Company (Company.commissionRate's @default in schema.prisma) -
+ * neither is editable from this API today, both are real.
+ */
+export function getFinancialConfig() {
+  return {
+    refundAutoApproveLimitEtb: env.REFUND_AUTO_APPROVE_LIMIT_ETB,
+    defaultCommissionRateForNewOperators: 0.10,
+    settlementCycle: null,
+    paymentGatewayToggles: null,
+  };
+}
+
 export interface CreateRefundInput {
   paymentId: string;
   amount: number;
@@ -625,7 +644,18 @@ export async function listRefundRequests(actor: Actor) {
   return await prisma.refundRequest.findMany({
     where,
     include: {
-      payment: { select: { id: true, amount: true, method: true, bookingId: true, sessionId: true } },
+      // Widened for the Financial Management page's enhanced refund queue (original
+      // payment method was already here; booking/session nesting adds "linked booking
+      // details" and "customer info" without a second round trip). Walk-in
+      // (session-linked) refunds have a plate but no registered driver - there's
+      // genuinely no phone number to show for those, not an omission.
+      payment: {
+        select: {
+          id: true, amount: true, method: true, bookingId: true, sessionId: true,
+          booking: { select: { id: true, bookingNumber: true, startTime: true, driver: { select: { id: true, name: true, phone: true } }, facility: { select: { id: true, name: true } } } },
+          session: { select: { id: true, plateNumber: true, entryTime: true, facility: { select: { id: true, name: true } } } },
+        },
+      },
       requestedBy: { select: { id: true, name: true, role: true } },
       reviewedBy: { select: { id: true, name: true } },
     },
