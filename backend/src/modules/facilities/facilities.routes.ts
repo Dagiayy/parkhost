@@ -12,6 +12,7 @@ import {
   getFacilityCapacityHandler,
   getFacilityHandler,
   listFacilitiesHandler,
+  notifyAffectedCustomersHandler,
   occupyWalkinHandler,
   releaseSpaceHandler,
   releaseWalkinHandler,
@@ -131,6 +132,19 @@ facilitiesRouter.patch(
   idempotent(),
   validateBody(updateFacilityStatusSchema),
   asyncHandler(updateFacilityStatusHandler),
+);
+
+// Manual re-send of the "facility closed" notification to every driver with a still-live
+// CONFIRMED reservation there (see facilities.service.ts::notifyAffectedCustomers for why
+// this is more than just re-triggering the automatic on-transition hook). Same role list
+// as the operational-status toggle, minus ONFIELD_ATTENDANT/ONBOARDING_OFFICER - this is a
+// customer-communication action, not a day-to-day operational one.
+facilitiesRouter.post(
+  '/facilities/:id/notify-offline',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  idempotent(),
+  asyncHandler(notifyAffectedCustomersHandler),
 );
 
 // Attendant / Manager / Admin: Walk-in entry occupancy

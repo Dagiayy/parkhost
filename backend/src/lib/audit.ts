@@ -52,6 +52,7 @@ export const AUDIT_ACTIONS = [
   'facility.operational_status_update',
   'facility.entrance_photo_upload',
   'facility.photo_upload',
+  'facility.notify_affected_customers',
   // Dormant - capacity.service.ts's reserveCapacity()/releaseCapacity() have no real
   // caller yet (no Booking model - see planjobqueue.md), but the audit trail these
   // produce is Rule #1-critical the moment they're wired up, so the vocabulary is fixed now.

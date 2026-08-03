@@ -601,6 +601,51 @@ export async function updateFacility(
   return updated;
 }
 
+/**
+ * Manual re-send of the same "facility closed/changed" notification
+ * updateFacilityStatus already fires automatically on a transition - useful when a
+ * booking is made *after* the facility already went offline (never covered by that
+ * one-time transition hook), or the admin just wants to make sure affected drivers were
+ * actually reached. Real recipients only: every driver with a still-live CONFIRMED
+ * reservation starting from now onward at this facility, exactly the same "affected"
+ * definition the automatic hook uses.
+ */
+export async function notifyAffectedCustomers(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  req?: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  const affectedBookings = await prisma.booking.findMany({
+    where: { facilityId, status: 'CONFIRMED', startTime: { gte: new Date() } },
+    select: { driverId: true, bookingNumber: true },
+  });
+
+  for (const booking of affectedBookings) {
+    await NotificationService.sendSafe({
+      userId: booking.driverId,
+      type: 'FACILITY_CLOSED',
+      title: `Alert: ${facility.name} is currently closed`,
+      body: `${facility.name} is currently closed. Your reservation ${booking.bookingNumber} may be affected - please contact support for a refund or an alternative facility.`,
+      payload: { facilityId, bookingNumber: booking.bookingNumber, operationalStatus: facility.operationalStatus },
+    });
+  }
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.notify_affected_customers',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: facility.companyId,
+    afterState: { notifiedCount: affectedBookings.length, operationalStatus: facility.operationalStatus },
+    req,
+  });
+
+  return { notifiedCount: affectedBookings.length };
+}
+
 export async function updateFacilityStatus(
   facilityId: string,
   actor: { id: string; role: Role; companyId?: string | null },

@@ -185,17 +185,23 @@ export function getFacility(id: string) {
   return apiFetch<{ facility: Facility }>(`/facilities/${id}`);
 }
 
+export interface FacilityCapacity {
+  facilityId: string;
+  totalCapacity: number;
+  reservableCapacity: number;
+  walkinCapacity: number;
+  reservableOccupied: number;
+  walkinOccupied: number;
+  reservableAvailable: number;
+  walkinAvailable: number;
+}
+
+// Backend wraps this in a { capacity } envelope (see getFacilityCapacityHandler) - the
+// type here previously claimed the flat shape came back directly, which silently
+// produced NaN everywhere this was rendered (capacity.data.totalCapacity was always
+// undefined).
 export function getFacilityCapacity(id: string) {
-  return apiFetch<{
-    facilityId: string;
-    totalCapacity: number;
-    reservableCapacity: number;
-    walkinCapacity: number;
-    reservableOccupied: number;
-    walkinOccupied: number;
-    reservableAvailable: number;
-    walkinAvailable: number;
-  }>(`/facilities/${id}/capacity`);
+  return apiFetch<{ capacity: FacilityCapacity }>(`/facilities/${id}/capacity`);
 }
 
 export function updateFacility(id: string, input: Partial<CreateFacilityInput>) {
@@ -224,6 +230,38 @@ export function updateOperationalStatus(id: string, operationalStatus: Operation
     method: 'PATCH',
     body: JSON.stringify({ operationalStatus }),
   });
+}
+
+// Manual re-send of the "facility closed" notification to every driver with a still-live
+// CONFIRMED reservation there - covers bookings made after the automatic on-transition
+// notification already fired. See facilities.service.ts::notifyAffectedCustomers.
+export function notifyAffectedCustomers(facilityId: string) {
+  return apiFetch<{ notifiedCount: number }>(`/facilities/${facilityId}/notify-offline`, {
+    method: 'POST',
+  });
+}
+
+// Generic per-entity audit trail - same AuditLog rows companies.ts's
+// getCompanyActivityLog/adminUsers.ts's getAuditLogs read, just filtered to this
+// facility's own entries (entityType=Facility) rather than by companyId/actorId.
+export interface FacilityAuditLogEntry {
+  id: string;
+  actorId: string;
+  actorRole: string;
+  action: string;
+  success: boolean;
+  entityType: string;
+  entityId: string | null;
+  beforeState: unknown;
+  afterState: unknown;
+  createdAt: string;
+  actor?: { id: string; name: string; email: string };
+}
+
+export function getFacilityActivityLog(facilityId: string) {
+  return apiFetch<{ logs: FacilityAuditLogEntry[]; total: number; page: number; pageSize: number }>(
+    `/admin/audit-logs?entityType=Facility&entityId=${facilityId}&pageSize=20`,
+  );
 }
 
 export function occupyWalkin(facilityId: string) {

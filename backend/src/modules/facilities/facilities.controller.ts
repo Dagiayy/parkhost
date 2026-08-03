@@ -53,6 +53,11 @@ export async function updateFacilityStatusHandler(req: Request, res: Response) {
   res.json({ facility });
 }
 
+export async function notifyAffectedCustomersHandler(req: Request, res: Response) {
+  const result = await facilitiesService.notifyAffectedCustomers(req.params.id, req.user!, req);
+  res.json(result);
+}
+
 export async function getFacilityCapacityHandler(req: Request, res: Response) {
   const capacity = await capacityService.getFacilityCapacity(req.params.id);
   res.json({ capacity });

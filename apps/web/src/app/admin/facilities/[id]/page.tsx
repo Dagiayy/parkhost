@@ -5,18 +5,23 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, MapPin, Clock, Car, ShieldCheck, Camera, Moon, Accessibility, Umbrella,
   DollarSign, Users, Calendar, AlertTriangle, Star, Wrench, Image as ImageIcon,
-  Video, Phone, RefreshCw, ChevronRight, LayoutGrid,
+  Video, Phone, RefreshCw, ChevronRight, LayoutGrid, Mail, Building2, Power, BellRing,
+  RefreshCcw, ShieldAlert, UserX, Loader2, X,
 } from 'lucide-react';
-import { Facility, getFacility, getFacilityCapacity } from '@/lib/facilities';
+import { Facility, getFacility, getFacilityCapacity, updateOperationalStatus, notifyAffectedCustomers, getFacilityActivityLog, FacilityAuditLogEntry } from '@/lib/facilities';
 import { FacilityPricing, getFacilityPricing } from '@/lib/pricing';
 import { getBookingsRevenueReport, getCashDigitalSplitReport, BookingsRevenueRow, CashDigitalSplitRow } from '@/lib/reports';
 import { getFacilityAttendants, getFacilitySettlement, getFacilityUpcomingArrivals, getFacilityBusyPeriods, FacilityAttendant, FacilitySettlement, UpcomingArrival, FacilityBusyPeriods } from '@/lib/adminFacilities';
 import { listFacilityShifts, FacilityShifts } from '@/lib/shifts';
 import { listMaintenanceLogs, createMaintenanceLog, resolveMaintenanceLog, MaintenanceLog } from '@/lib/maintenanceLogs';
-import { listFacilityBookings, Booking } from '@/lib/bookings';
-import { listIncidents, Incident } from '@/lib/incidents';
+import { listFacilityBookings, cancelBooking, Booking } from '@/lib/bookings';
+import { listIncidents, fileIncident, Incident } from '@/lib/incidents';
 import { listFacilityReviews, Review } from '@/lib/reviews';
 import { listParkingSpaces, ParkingSpace } from '@/lib/parkingSpaces';
+import { listFacilitySessions, ParkingSession } from '@/lib/sessions';
+import { Company, getCompany } from '@/lib/companies';
+import { createRefundRequest } from '@/lib/payments';
+import { ApiError } from '@/lib/api';
 
 type Loadable<T> = { data: T | null; error: string | null; loading: boolean };
 
@@ -39,7 +44,7 @@ export default function FacilityDetailPage() {
   const id = params.id as string;
 
   const facility = useLoadable(() => getFacility(id).then((r) => r.facility), [id]);
-  const capacity = useLoadable(() => getFacilityCapacity(id), [id]);
+  const capacity = useLoadable(() => getFacilityCapacity(id).then((r) => r.capacity), [id]);
   const pricing = useLoadable(() => getFacilityPricing(id).then((r) => r.pricing), [id]);
   const revenue = useLoadable(() => getBookingsRevenueReport({ facilityId: id }), [id]);
   const cashDigital = useLoadable(() => getCashDigitalSplitReport({ facilityId: id }), [id]);
@@ -53,6 +58,10 @@ export default function FacilityDetailPage() {
   const incidents = useLoadable(() => listIncidents({ facilityId: id, status: undefined }), [id]);
   const reviews = useLoadable(() => listFacilityReviews(id), [id]);
   const spaces = useLoadable(() => listParkingSpaces(id).then((r) => r.spaces), [id]);
+  const sessions = useLoadable(() => listFacilitySessions(id).then((r) => r.sessions), [id]);
+  const activityLog = useLoadable(() => getFacilityActivityLog(id).then((r) => r.logs), [id]);
+  const companyId = facility.data?.companyId ?? null;
+  const company = useLoadable(() => (companyId ? getCompany(companyId).then((r) => r.company) : Promise.resolve(null)), [companyId]);
 
   if (facility.loading) {
     return <div className="max-w-5xl mx-auto py-24 text-center text-slate-400 text-sm font-medium">Loading facility…</div>;
@@ -75,6 +84,20 @@ export default function FacilityDetailPage() {
       </button>
 
       <FacilityHeader facility={f} onManageSpaces={() => router.push(`/admin/facilities/${id}/spaces`)} />
+
+      <OperatorContactSection company={company} />
+
+      {(f.operationalStatus === 'CLOSED' || f.operationalStatus === 'MAINTENANCE') && (
+        <OfflineActionsSection
+          facility={f}
+          activityLog={activityLog}
+          maintenanceLogs={maintenanceLogs}
+          bookings={bookings}
+          sessions={sessions}
+          company={company}
+          onStatusChanged={() => { facility.reload(); activityLog.reload(); }}
+        />
+      )}
 
       <GeneralInfoSection facility={f} />
       <NavigationSection facility={f} />
@@ -139,6 +162,241 @@ function FacilityHeader({ facility, onManageSpaces }: { facility: Facility; onMa
         <LayoutGrid className="w-4 h-4" /> Manage Spaces <ChevronRight className="w-3.5 h-3.5" />
       </button>
     </div>
+  );
+}
+
+// Same actor-role-based derivation the offline-facilities list page uses - a real
+// distinction pulled from AuditLog.actorRole (see
+// facilities.service.ts::updateFacilityStatus), not a fabricated category.
+const ADMIN_DASHBOARD_ROLES = ['SUPER_ADMIN', 'OPS_ADMIN', 'FINANCE_ADMIN', 'SUPPORT_AGENT', 'ONBOARDING_OFFICER', 'REPORTING_ONLY'];
+
+function findLatestStatusChange(logs: FacilityAuditLogEntry[], currentStatus: string) {
+  const matches = logs
+    .filter((l) => l.action === 'facility.operational_status_update' || l.action === 'facility.suspend')
+    .filter((l) => (l.afterState as { operationalStatus?: string } | null)?.operationalStatus === currentStatus)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const latest = matches[0];
+  if (!latest) return null;
+  return {
+    actorName: latest.actor?.name ?? 'Unknown',
+    actorRole: latest.actorRole,
+    createdAt: latest.createdAt,
+    closedByAdmin: ADMIN_DASHBOARD_ROLES.includes(latest.actorRole),
+  };
+}
+
+function OperatorContactSection({ company }: { company: Loadable<Company | null> }) {
+  const c = company.data;
+  return (
+    <SectionCard title="Assigned Operator" icon={Building2}>
+      {company.loading ? <EmptyState text="Loading operator…" /> : company.error ? <ErrorState text={company.error} /> : !c ? (
+        <EmptyState text="This facility has no assigned operator company." />
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex gap-6">
+            <Field label="Operator" value={c.name} />
+            <Field label="Primary Contact" value={c.owner?.name} />
+          </div>
+          <div className="flex gap-2">
+            {c.owner?.phone && (
+              <a href={`tel:${c.owner.phone}`} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold"><Phone className="w-3.5 h-3.5" /> Call</a>
+            )}
+            {c.owner?.email && (
+              <a href={`mailto:${c.owner.email}`} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold"><Mail className="w-3.5 h-3.5" /> Email</a>
+            )}
+          </div>
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
+const GRACE_PERIOD_ALERT_MS = 30 * 60 * 1000;
+
+function OfflineActionsSection({ facility, activityLog, maintenanceLogs, bookings, sessions, company, onStatusChanged }: {
+  facility: Facility;
+  activityLog: Loadable<FacilityAuditLogEntry[]>;
+  maintenanceLogs: Loadable<MaintenanceLog[]>;
+  bookings: Loadable<{ bookings: Booking[] }> & { reload: () => void };
+  sessions: Loadable<ParkingSession[]>;
+  company: Loadable<Company | null>;
+  onStatusChanged: () => void;
+}) {
+  const [forceBusy, setForceBusy] = useState(false);
+  const [notifyBusy, setNotifyBusy] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const statusChange = activityLog.data ? findLatestStatusChange(activityLog.data, facility.operationalStatus) : null;
+  const openMaintenance = (maintenanceLogs.data ?? []).find((l) => l.status !== 'RESOLVED');
+  const reason = facility.operationalStatus === 'MAINTENANCE' && openMaintenance
+    ? (openMaintenance.description ? `${openMaintenance.title} - ${openMaintenance.description}` : openMaintenance.title)
+    : null;
+
+  const now = Date.now();
+  const affectedBookings = (bookings.data?.bookings ?? []).filter((b) => b.status === 'CONFIRMED' && new Date(b.startTime).getTime() >= now);
+  const activeSessions = (sessions.data ?? []).filter((s) => s.status === 'ACTIVE');
+
+  async function handleForceOnline() {
+    if (!confirm('Force this facility back to Active? Only do this if you have confirmed it is physically open.')) return;
+    setForceBusy(true);
+    setActionError(null);
+    try {
+      await updateOperationalStatus(facility.id, 'ACTIVE');
+      onStatusChanged();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to force facility online');
+    } finally {
+      setForceBusy(false);
+    }
+  }
+
+  async function handleNotify() {
+    setNotifyBusy(true);
+    setActionError(null);
+    try {
+      const result = await notifyAffectedCustomers(facility.id);
+      setNotice(`Notified ${result.notifiedCount} affected driver${result.notifiedCount === 1 ? '' : 's'}.`);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to notify affected customers');
+    } finally {
+      setNotifyBusy(false);
+    }
+  }
+
+  async function handleCancelAndRefundAll() {
+    if (affectedBookings.length === 0) return;
+    if (!confirm(`Cancel and refund ${affectedBookings.length} affected booking(s)? This cannot be undone.`)) return;
+    const reasonText = window.prompt(
+      'Reason to record for these cancellations:',
+      `${facility.name} is currently ${facility.operationalStatus === 'MAINTENANCE' ? 'under maintenance' : 'closed'}`,
+    );
+    if (!reasonText) return;
+    setBulkBusy(true);
+    setActionError(null);
+    let cancelled = 0;
+    let refunded = 0;
+    for (const b of affectedBookings) {
+      try {
+        await cancelBooking(b.id, reasonText);
+        cancelled++;
+        const payment = b.payments?.find((p) => p.status === 'SUCCESSFUL');
+        if (payment) {
+          await createRefundRequest(payment.id, parseFloat(payment.amount), reasonText);
+          refunded++;
+        }
+      } catch (err) {
+        setActionError((prev) => prev ?? (err instanceof ApiError ? err.message : 'Some bookings could not be cancelled/refunded'));
+      }
+    }
+    setBulkBusy(false);
+    setNotice(`Cancelled ${cancelled}/${affectedBookings.length} booking(s); submitted ${refunded} refund request(s). Refunds above the auto-approve threshold still need Finance approval (Rule #9).`);
+    bookings.reload();
+  }
+
+  async function handleLogIncident() {
+    const notes = window.prompt(
+      'Describe the incident (goes into the platform incident queue):',
+      reason ?? `${facility.name} is offline: ${facility.operationalStatus}`,
+    );
+    if (!notes) return;
+    try {
+      await fileIncident({ facilityId: facility.id, type: 'LOCATION_CLOSED', notes });
+      setNotice('Incident logged.');
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to log incident');
+    }
+  }
+
+  return (
+    <SectionCard
+      title="Offline Status & Administrative Actions"
+      icon={facility.operationalStatus === 'MAINTENANCE' ? Wrench : statusChange?.closedByAdmin ? ShieldAlert : UserX}
+    >
+      <div className={`rounded-lg border p-3 text-xs ${
+        facility.operationalStatus === 'MAINTENANCE' ? 'bg-orange-50 border-orange-200 text-orange-800'
+        : statusChange?.closedByAdmin ? 'bg-red-50 border-red-200 text-red-800'
+        : 'bg-yellow-50 border-yellow-200 text-yellow-800'
+      }`}>
+        <p className="font-bold uppercase tracking-wide">{facility.operationalStatus === 'MAINTENANCE' ? 'Under Maintenance' : statusChange?.closedByAdmin ? 'Force-Closed by Admin' : statusChange ? 'Closed by Operator' : 'Closed'}</p>
+        {statusChange ? (
+          <p className="mt-1">Changed by {statusChange.actorName} ({statusChange.actorRole}) on {new Date(statusChange.createdAt).toLocaleString()}.</p>
+        ) : activityLog.error ? (
+          <p className="mt-1 italic">Who/when changed this isn&apos;t available to your role (audit log access required).</p>
+        ) : (
+          <p className="mt-1 italic">No matching status-change entry found in the audit log yet.</p>
+        )}
+        <p className="mt-1">Reason: {reason ?? <span className="italic">Not recorded - this system doesn&apos;t capture a free-text reason for Closed status, and no open maintenance log is linked.</span>}</p>
+      </div>
+
+      {actionError && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-2 rounded-lg">{actionError}</div>}
+      {notice && (
+        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs p-2 rounded-lg">
+          {notice} <button onClick={() => setNotice(null)}><X className="w-3.5 h-3.5" /></button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <button disabled={forceBusy} onClick={handleForceOnline} className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold">
+          {forceBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Power className="w-3.5 h-3.5" />} Override Status (Force Online)
+        </button>
+        <button disabled={notifyBusy || affectedBookings.length === 0} onClick={handleNotify} className="flex items-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold">
+          {notifyBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />} Notify Affected Customers
+        </button>
+        <button disabled={bulkBusy || affectedBookings.length === 0} onClick={handleCancelAndRefundAll} className="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold">
+          {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCcw className="w-3.5 h-3.5" />} Cancel & Refund Affected Bookings
+        </button>
+        {company.data?.owner?.phone && (
+          <a href={`tel:${company.data.owner.phone}`} className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold"><Phone className="w-3.5 h-3.5" /> Contact Operator</a>
+        )}
+        <button onClick={handleLogIncident} className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold"><AlertTriangle className="w-3.5 h-3.5" /> Log an Incident</button>
+      </div>
+
+      <div className="pt-2 border-t border-slate-100">
+        <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Affected Upcoming Reservations ({affectedBookings.length})</p>
+        {bookings.loading ? <EmptyState text="Loading…" /> : affectedBookings.length === 0 ? (
+          <EmptyState text="No confirmed upcoming reservations at this facility." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="text-slate-400 uppercase font-bold border-b border-slate-100">
+                <tr><th className="py-2 pr-4">Driver</th><th className="py-2 pr-4">Phone</th><th className="py-2 pr-4">Booking Time</th><th className="py-2 pr-4">Vehicle Plate</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {affectedBookings.map((b) => {
+                  const urgent = new Date(b.startTime).getTime() - now <= GRACE_PERIOD_ALERT_MS;
+                  return (
+                    <tr key={b.id} className={urgent ? 'bg-red-50' : ''}>
+                      <td className="py-2 pr-4 font-semibold text-slate-800">{b.driver?.name ?? '—'}</td>
+                      <td className="py-2 pr-4 text-slate-600">{b.driver?.phone ?? '—'}</td>
+                      <td className="py-2 pr-4 text-slate-600">{new Date(b.startTime).toLocaleString()} {urgent && <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold uppercase">Within grace period</span>}</td>
+                      <td className="py-2 pr-4 font-mono text-slate-600">{b.vehicle?.plateNumber ?? '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="pt-2 border-t border-slate-100">
+        <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Active Sessions ({activeSessions.length})</p>
+        {sessions.loading ? <EmptyState text="Loading…" /> : activeSessions.length === 0 ? (
+          <EmptyState text="No vehicles are currently checked in at this facility." />
+        ) : (
+          <div className="space-y-1.5">
+            {activeSessions.map((s) => (
+              <div key={s.id} className="flex justify-between items-center text-xs bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                <span className="font-semibold text-red-800">{s.plateNumber}</span>
+                <span className="text-red-600">Checked in {new Date(s.entryTime).toLocaleString()} - cannot check out normally while offline</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </SectionCard>
   );
 }
 
