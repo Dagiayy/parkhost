@@ -102,6 +102,39 @@ export const getPopularLocationsReport = (query?: ReportQuery) => apiFetch<Popul
 export const getReconciliationReport = (facilityId: string, date?: string) =>
   apiFetch<ReconciliationReport>(`/reports/facilities/${facilityId}/reconciliation${date ? `?date=${date}` : ''}`);
 
+export interface RevenuePeriodComparison {
+  currentRevenue: number;
+  priorRevenue: number;
+  // null when the prior period had zero revenue - a % change against zero is undefined,
+  // not "infinite growth", so callers should render this as "N/A" rather than a number.
+  growthRatePct: number | null;
+}
+
+// Revenue Management page (CLAUDE.md revenue card) needs a real growth-rate %, not a
+// fabricated one. No backend endpoint for this - compute it client-side by fetching the
+// current window and an equal-length immediately-preceding window from the same
+// DailyFacilityStats-backed report and summing revenueGross across facilities/days.
+export async function getRevenueGrowthComparison(startDate: string, endDate: string): Promise<RevenuePeriodComparison> {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  const priorEnd = new Date(start.getTime() - 86_400_000);
+  const priorStart = new Date(priorEnd.getTime() - (days - 1) * 86_400_000);
+  const toIso = (d: Date) => d.toISOString().slice(0, 10);
+
+  const [current, prior] = await Promise.all([
+    getBookingsRevenueReport({ startDate, endDate }),
+    getBookingsRevenueReport({ startDate: toIso(priorStart), endDate: toIso(priorEnd) }),
+  ]);
+
+  const sumRevenue = (rows: BookingsRevenueRow[]) => rows.reduce((acc, r) => acc + r.revenueGross, 0);
+  const currentRevenue = sumRevenue(current);
+  const priorRevenue = sumRevenue(prior);
+  const growthRatePct = priorRevenue > 0 ? ((currentRevenue - priorRevenue) / priorRevenue) * 100 : null;
+
+  return { currentRevenue, priorRevenue, growthRatePct };
+}
+
 // SUPER_ADMIN-only manual backfill of the nightly aggregation job - mainly useful in a
 // fresh/dev environment where DailyFacilityStats has never been populated yet.
 export function triggerReportAggregation(date?: string) {

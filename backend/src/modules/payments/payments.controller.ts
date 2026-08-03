@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import {
   handlePaymentWebhook,
   listFacilityPayments,
+  listAdminPayments,
   createRefundRequest,
   approveRefundRequest,
   rejectRefundRequest,
@@ -18,6 +19,7 @@ import { finalizeBookingConfirmationIfPending } from '../bookings/bookings.servi
 import {
   paymentWebhookSchema,
   listPaymentsQuerySchema,
+  listAdminPaymentsQuerySchema,
   createRefundSchema,
   rejectRefundSchema,
   calculateSettlementSchema,
@@ -62,6 +64,16 @@ export async function listFacilityPaymentsHandler(req: Request, res: Response, n
   try {
     const validated = listPaymentsQuerySchema.parse(req.query);
     const result = await listFacilityPayments(req.params.facilityId, actorFromReq(req), validated);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listAdminPaymentsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = listAdminPaymentsQuerySchema.parse(req.query);
+    const result = await listAdminPayments(validated);
     res.json(result);
   } catch (error) {
     next(error);

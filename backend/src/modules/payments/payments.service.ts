@@ -8,7 +8,7 @@ import { assertCompanyScope } from '../facilities/facilities.service';
 import { NotificationService } from '../notifications/notifications.service';
 import { validateBookingStatusTransition } from '../bookings/bookingStateMachine';
 import { env } from '../../config/env';
-import { PaymentWebhookInput, ListPaymentsQuery } from './payments.schemas';
+import { PaymentWebhookInput, ListPaymentsQuery, ListAdminPaymentsQuery } from './payments.schemas';
 
 /** Payment success/fail notifications only apply to a driver-owned booking - a walk-in session has no driver account to notify, and cash recorded by an attendant is the attendant confirming what they just physically collected, not something the payer needs told about again. */
 async function notifyPaymentOutcome(bookingId: string | undefined, outcome: 'success' | 'failed', amount: number) {
@@ -322,6 +322,58 @@ export async function listDriverPayments(driverId: string) {
     },
     orderBy: { createdAt: 'desc' },
   });
+}
+
+/**
+ * Admin transaction ledger (CLAUDE.md's revenue-management page) - platform-wide, unlike
+ * listFacilityPayments above. A Payment links to exactly one of booking/session (see the
+ * Payment_linked_to_something_check constraint), never both, so facility/company scoping
+ * and search both have to check both paths.
+ */
+export async function listAdminPayments(query: ListAdminPaymentsQuery) {
+  const { method, status, facilityId, companyId, search, dateFrom, dateTo, page, pageSize } = query;
+
+  const and: Prisma.PaymentWhereInput[] = [];
+  if (method) and.push({ method });
+  if (status) and.push({ status });
+  if (dateFrom || dateTo) {
+    and.push({ createdAt: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } });
+  }
+  if (facilityId) {
+    and.push({ OR: [{ booking: { facilityId } }, { session: { facilityId } }] });
+  } else if (companyId) {
+    and.push({ OR: [{ booking: { facility: { companyId } } }, { session: { facility: { companyId } } }] });
+  }
+  if (search) {
+    and.push({
+      OR: [
+        { id: { contains: search, mode: 'insensitive' } },
+        { booking: { bookingNumber: { contains: search, mode: 'insensitive' } } },
+        { booking: { driver: { name: { contains: search, mode: 'insensitive' } } } },
+        { session: { plateNumber: { contains: search, mode: 'insensitive' } } },
+      ],
+    });
+  }
+  const where: Prisma.PaymentWhereInput = and.length > 0 ? { AND: and } : {};
+
+  const facilitySelect = { id: true, name: true, companyId: true, company: { select: { id: true, name: true } } } as const;
+  const [payments, total] = await prisma.$transaction([
+    prisma.payment.findMany({
+      where,
+      include: {
+        booking: { select: { id: true, bookingNumber: true, driver: { select: { id: true, name: true } }, facility: { select: facilitySelect } } },
+        session: { select: { id: true, plateNumber: true, facility: { select: facilitySelect } } },
+        recordedBy: { select: { id: true, name: true } },
+        refundRequests: { select: { id: true, amount: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.payment.count({ where }),
+  ]);
+
+  return { payments, total, page, pageSize };
 }
 
 export interface CreateRefundInput {

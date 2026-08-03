@@ -105,6 +105,73 @@ export interface CreateRefundResult {
   autoApproved: boolean;
 }
 
+// Platform-wide transaction ledger row shape - GET /admin/payments (SUPER_ADMIN,
+// OPS_ADMIN, FINANCE_ADMIN, REPORTING_ONLY only; never COMPANY_ADMIN, see the route
+// comment in payments.routes.ts). Distinct from Payment above because the admin ledger
+// always includes the facility/company the payment belongs to (needed for the Revenue
+// Management page's facility/operator columns and filters), which the facility-scoped
+// listFacilityPayments never needs to.
+export interface AdminPaymentFacility {
+  id: string;
+  name: string;
+  companyId: string;
+  company: { id: string; name: string };
+}
+
+export interface AdminPayment {
+  id: string;
+  bookingId?: string | null;
+  sessionId?: string | null;
+  method: PaymentMethod;
+  amount: string;
+  status: PaymentStatus;
+  providerReference?: string | null;
+  recordedById?: string | null;
+  createdAt: string;
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    driver?: { id: string; name: string } | null;
+    facility: AdminPaymentFacility;
+  } | null;
+  session?: {
+    id: string;
+    plateNumber: string;
+    facility: AdminPaymentFacility;
+  } | null;
+  recordedBy?: { id: string; name: string } | null;
+  refundRequests: Array<{ id: string; amount: string; status: RefundStatus }>;
+}
+
+export interface ListAdminPaymentsQuery {
+  method?: PaymentMethod;
+  status?: PaymentStatus;
+  facilityId?: string;
+  companyId?: string;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export function listAdminPayments(query?: ListAdminPaymentsQuery) {
+  const params = new URLSearchParams();
+  if (query?.method) params.set('method', query.method);
+  if (query?.status) params.set('status', query.status);
+  if (query?.facilityId) params.set('facilityId', query.facilityId);
+  if (query?.companyId) params.set('companyId', query.companyId);
+  if (query?.search) params.set('search', query.search);
+  if (query?.dateFrom) params.set('dateFrom', query.dateFrom);
+  if (query?.dateTo) params.set('dateTo', query.dateTo);
+  if (query?.page) params.set('page', String(query.page));
+  if (query?.pageSize) params.set('pageSize', String(query.pageSize));
+  const qs = params.toString();
+  return apiFetch<{ payments: AdminPayment[]; total: number; page: number; pageSize: number }>(
+    `/admin/payments${qs ? `?${qs}` : ''}`,
+  );
+}
+
 export function listFacilityPayments(facilityId: string, query?: { method?: PaymentMethod; status?: PaymentStatus; page?: number; pageSize?: number }) {
   const params = new URLSearchParams();
   if (query?.method) params.set('method', query.method);
