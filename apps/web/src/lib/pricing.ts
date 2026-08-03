@@ -107,9 +107,37 @@ export function listFacilityPriceChangeRequests(facilityId: string) {
 }
 
 // SUPER_ADMIN/FINANCE_ADMIN cross-facility queue - not reachable by COMPANY_ADMIN.
-export function listPriceChangeRequestsQueue(status: string = 'PENDING') {
+// status omitted (or 'ALL') returns every status - used for the Price Change History tab,
+// and for computing "approved/rejected today" summary cards without three separate calls.
+export function listPriceChangeRequestsQueue(status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL' = 'PENDING', pageSize = 100) {
+  const qs = new URLSearchParams();
+  if (status !== 'ALL') qs.set('status', status);
+  qs.set('pageSize', String(pageSize));
   return apiFetch<{ requests: PriceChangeRequest[]; total: number; page: number; pageSize: number }>(
-    `/admin/pricing-requests?status=${status}`,
+    `/admin/pricing-requests?${qs.toString()}`,
+  );
+}
+
+// Direct pricing edits (not via the request/approval flow) - real before/after values per
+// field, unlike PriceChangeRequest.requestedChanges which only ever has the new values.
+// See pricing.service.ts::upsertFacilityPricing's 'price.change' audit entry.
+export interface PricingAuditLogEntry {
+  id: string;
+  actorId: string;
+  actorRole: string;
+  action: string;
+  success: boolean;
+  entityType: string;
+  entityId: string | null;
+  beforeState: Record<string, unknown> | null;
+  afterState: Record<string, unknown> | null;
+  createdAt: string;
+  actor?: { id: string; name: string; email: string };
+}
+
+export function getPricingChangeLog(pageSize = 100) {
+  return apiFetch<{ logs: PricingAuditLogEntry[]; total: number; page: number; pageSize: number }>(
+    `/admin/audit-logs?action=price.change&entityType=Facility&pageSize=${pageSize}`,
   );
 }
 

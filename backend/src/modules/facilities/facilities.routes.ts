@@ -185,11 +185,14 @@ facilitiesRouter.post(
 
 // Phase 5: view the facility's configured pricing table - company-scoped like
 // updateFacility (assertCompanyScope inside the service), not public - the raw
-// commission/cancellation-fee/overstay numbers aren't driver-facing.
+// commission/cancellation-fee/overstay numbers aren't driver-facing. FINANCE_ADMIN added
+// alongside SUPER_ADMIN - they can already write pricing via the PATCH below
+// (CAN_CHANGE_PRICES), so excluding them from the read side here was a gap, not a
+// deliberate restriction.
 facilitiesRouter.get(
   '/facilities/:id/pricing',
   requireAuth,
-  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   asyncHandler(getFacilityPricingHandler),
 );
 
@@ -239,7 +242,7 @@ facilitiesRouter.post(
 facilitiesRouter.get(
   '/facilities/:id/pricing/requests',
   requireAuth,
-  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   asyncHandler(listFacilityPriceChangeRequestsHandler),
 );
 
