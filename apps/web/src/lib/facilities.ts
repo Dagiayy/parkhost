@@ -128,6 +128,11 @@ export interface CreateFacilityInput {
   walkinCapacity: number;
   landmarks?: string;
   rules?: string;
+  // Accepted by updateFacilitySchema server-side (PATCH /facilities/:id) but never set at
+  // creation time - only relevant to updateFacility(), not createFacility().
+  cancellationPolicy?: string;
+  supportContact?: string;
+  videoEntranceUrl?: string;
   isCovered?: boolean;
   hasSecurityGuard?: boolean;
   hasCctv?: boolean;

@@ -402,8 +402,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Page Content Viewport */}
-        <main className={`flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
+        {/* Page Content Viewport. overflow-x-clip (not overflow-x-hidden) deliberately - per the
+            CSS spec, any overflow-x value other than visible/clip forces overflow-y to
+            compute to auto, silently turning this into a scroll container even though it
+            never actually scrolls (the window does) - that breaks position:sticky for every
+            descendant, since sticky resolves against the nearest such container, not the
+            real scrolling one. clip suppresses the same horizontal overflow without that
+            side effect. */}
+        <main className={`flex-1 p-4 sm:p-6 lg:p-8 overflow-x-clip ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
           {children}
         </main>
       </div>
