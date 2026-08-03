@@ -138,6 +138,18 @@ export const AUDIT_ACTIONS = [
   'incident.reopen',
   'review.create',
   'review.reply',
+  // Real clock-in/clock-out shift tracking (distinct from reports.service.ts's derived
+  // same-day activity summary, which has no actual Shift row behind it).
+  'shift.start',
+  'shift.end',
+  // Individual-space granularity (see the ParkingSpace model) - the "Phase 2 zone/floor/
+  // individual-space breakdown" the booking.space_move comment above once deferred.
+  'parking_space.create',
+  'parking_space.update',
+  'parking_space.deactivate',
+  'maintenance_log.create',
+  'maintenance_log.status_change',
+  'maintenance_log.resolve',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -158,6 +170,9 @@ export const AUDIT_ENTITY_TYPES = [
   'Notification',
   'Incident',
   'Review',
+  'Shift',
+  'ParkingSpace',
+  'MaintenanceLog',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

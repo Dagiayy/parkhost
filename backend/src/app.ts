@@ -26,6 +26,10 @@ import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
 import aiRouter from './modules/ai/ai.routes';
 import { reviewsRouter } from './modules/reviews/reviews.routes';
+import { shiftsRouter } from './modules/shifts/shifts.routes';
+import { parkingSpacesRouter } from './modules/parking-spaces/parking-spaces.routes';
+import { maintenanceLogsRouter } from './modules/maintenance-logs/maintenance-logs.routes';
+import { adminFacilitiesRouter } from './modules/facilities/admin-facilities.routes';
 import { globalRateLimiter } from './middleware/rateLimit';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
@@ -76,6 +80,10 @@ export function createApp() {
   app.use('/api', syncRouter);
   app.use('/api', incidentsRouter);
   app.use('/api', reportsRouter);
+  app.use('/api', shiftsRouter);
+  app.use('/api', parkingSpacesRouter);
+  app.use('/api', maintenanceLogsRouter);
+  app.use('/api', adminFacilitiesRouter);
   app.use('/api/v1/ai', aiRouter);
   app.use('/api', reviewsRouter);
 

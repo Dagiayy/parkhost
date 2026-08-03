@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { BookingStatus, ParkingSessionStatus, Role } from '@prisma/client';
+import { BookingStatus, ParkingSessionStatus, ParkingSpaceStatus, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
@@ -11,7 +11,7 @@ import { processPayment } from '../payments/payments.service';
 import { CheckInByCodeInput, CheckInByPlateInput, CheckInByPhoneInput, CheckOutSessionInput, WalkInRegistrationInput } from './sessions.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
-type SessionExtra = { entryPhoto?: string; damageNotes?: string };
+type SessionExtra = { entryPhoto?: string; damageNotes?: string; spaceId?: string };
 
 const sessionInclude = {
   facility: { select: { id: true, name: true, address: true, city: true } },
@@ -28,8 +28,23 @@ interface CreateSessionInput {
   attendantId: string;
   entryPhoto?: string;
   damageNotes?: string;
+  spaceId?: string;
   /** Set only when this session was opened via the offline sync batch endpoint. */
   deviceId?: string;
+}
+
+/** Validates an optionally-supplied spaceId belongs to this facility and is actually free before handing it out - never trusts the client's word that a space is available. */
+async function assertSpaceAvailable(spaceId: string, facilityId: string): Promise<void> {
+  const space = await prisma.parkingSpace.findUnique({ where: { id: spaceId } });
+  if (!space || space.facilityId !== facilityId) {
+    throw new AppError('Parking space not found at this facility', 404);
+  }
+  if (!space.isActive) {
+    throw new AppError('This parking space is not active', 409);
+  }
+  if (space.status !== ParkingSpaceStatus.AVAILABLE) {
+    throw new AppError(`This parking space is currently ${space.status.toLowerCase()}`, 409);
+  }
 }
 
 /**
@@ -40,6 +55,10 @@ interface CreateSessionInput {
  * distinguishes a walk-in audit entry from a reservation-linked one.
  */
 async function createParkingSessionRow(input: CreateSessionInput, actor: Actor, companyId: string | null, req?: Request) {
+  if (input.spaceId) {
+    await assertSpaceAvailable(input.spaceId, input.facilityId);
+  }
+
   const session = await prisma.parkingSession.create({
     data: {
       bookingId: input.bookingId,
@@ -50,11 +69,16 @@ async function createParkingSessionRow(input: CreateSessionInput, actor: Actor, 
       entryTime: new Date(),
       entryPhoto: input.entryPhoto,
       damageNotes: input.damageNotes,
+      spaceId: input.spaceId,
       deviceId: input.deviceId,
       syncedAt: input.deviceId ? new Date() : undefined,
     },
     include: sessionInclude,
   });
+
+  if (input.spaceId) {
+    await prisma.parkingSpace.update({ where: { id: input.spaceId }, data: { status: ParkingSpaceStatus.OCCUPIED } });
+  }
 
   await AuditLogger.record({
     actor,
@@ -103,6 +127,7 @@ async function openSessionForBooking(
       attendantId: actor.id,
       entryPhoto: extra.entryPhoto,
       damageNotes: extra.damageNotes,
+      spaceId: extra.spaceId,
       deviceId,
     },
     actor,
@@ -123,7 +148,7 @@ export async function checkInByCode(actor: Actor, data: CheckInByCodeInput, req?
   if (booking.facilityId !== data.facilityId) {
     throw new AppError('This code is not valid for this facility', 404);
   }
-  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes, spaceId: data.spaceId }, req, deviceId);
 }
 
 /** Check-in by plate lookup: finds the soonest CONFIRMED reservation for this plate at this facility. No match -> the attendant should use walk-in registration instead, not an automatic fallback (Rule #2: the two capacity pools must never be conflated silently). */
@@ -152,7 +177,7 @@ export async function checkInByPlate(actor: Actor, data: CheckInByPlateInput, re
     throw new AppError('No confirmed reservation found for this plate at this facility - use walk-in registration instead', 404);
   }
 
-  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes, spaceId: data.spaceId }, req, deviceId);
 }
 
 /** Check-in by phone lookup: finds the soonest CONFIRMED reservation for this driver's phone at this facility. Same "no match -> walk-in instead" contract as plate lookup. */
@@ -181,7 +206,7 @@ export async function checkInByPhone(actor: Actor, data: CheckInByPhoneInput, re
     throw new AppError('No confirmed reservation found for this phone number at this facility - use walk-in registration instead', 404);
   }
 
-  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes }, req, deviceId);
+  return openSessionForBooking(booking, actor, { entryPhoto: data.entryPhoto, damageNotes: data.damageNotes, spaceId: data.spaceId }, req, deviceId);
 }
 
 /** Walk-in registration: no reservation, no Booking row at all - draws from the facility's walk-in pool, never the reservable one (Rule #2). */
@@ -206,6 +231,7 @@ export async function registerWalkIn(actor: Actor, data: WalkInRegistrationInput
         attendantId: actor.id,
         entryPhoto: data.entryPhoto,
         damageNotes: data.damageNotes,
+        spaceId: data.spaceId,
         deviceId,
       },
       actor,
@@ -287,6 +313,10 @@ export async function checkOutSession(sessionId: string, actor: Actor, data: Che
     },
     include: sessionInclude,
   });
+
+  if (session.spaceId) {
+    await prisma.parkingSpace.update({ where: { id: session.spaceId }, data: { status: ParkingSpaceStatus.AVAILABLE } });
+  }
 
   await AuditLogger.record({
     actor,

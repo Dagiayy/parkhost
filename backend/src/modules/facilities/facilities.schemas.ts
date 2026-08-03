@@ -82,6 +82,8 @@ export const updateFacilitySchema = z.object({
   securityInfo: z.record(z.unknown()).optional(),
   rules: z.string().optional(),
   cancellationPolicy: z.string().max(2000).optional(),
+  supportContact: z.string().max(200).optional(),
+  videoEntranceUrl: z.string().url().optional(),
   isCovered: z.boolean().optional(),
   hasSecurityGuard: z.boolean().optional(),
   hasCctv: z.boolean().optional(),
