@@ -44,6 +44,7 @@ export const createFacilitySchema = z
     landmarks: z.string().optional(),
     entranceLocations: z.record(z.unknown()).optional(),
     entrancePhotos: z.array(z.string().url()).optional().default([]),
+    photos: z.array(z.string().url()).optional().default([]),
     operatingHours: operatingHoursSchema.optional(),
     acceptedVehicleTypes: acceptedVehicleTypesSchema.optional().default(['SMALL_CAR', 'SEDAN', 'SUV']),
     securityInfo: z.record(z.unknown()).optional(),
@@ -54,6 +55,9 @@ export const createFacilitySchema = z
     hasCctv: z.boolean().optional().default(false),
     allowsOvernight: z.boolean().optional().default(false),
     isAccessible: z.boolean().optional().default(false),
+    // Company-scoped day-to-day toggle (see updateFacilityStatus), not the admin-approval
+    // status - safe to let the creator set at creation time, defaults ACTIVE.
+    operationalStatus: z.enum(['ACTIVE', 'FULL', 'CLOSED', 'MAINTENANCE']).optional(),
     // Rule #5: arrival grace period, configurable per facility, 15-30 min.
     gracePeriodMinutes: z.number().int().min(15).max(30).optional().default(30),
     totalCapacity: z.number().int().positive(),
@@ -77,6 +81,7 @@ export const updateFacilitySchema = z.object({
   landmarks: z.string().optional(),
   entranceLocations: z.record(z.unknown()).optional(),
   entrancePhotos: z.array(z.string().url()).optional(),
+  photos: z.array(z.string().url()).optional(),
   operatingHours: operatingHoursSchema.optional(),
   acceptedVehicleTypes: acceptedVehicleTypesSchema.optional(),
   securityInfo: z.record(z.unknown()).optional(),

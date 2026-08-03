@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { startShift, endShift, listFacilityShifts } from './shifts.service';
-import { startShiftSchema, endShiftSchema } from './shifts.schemas';
+import { startShift, endShift, listFacilityShifts, listAdminShifts } from './shifts.service';
+import { startShiftSchema, endShiftSchema, listAdminShiftsQuerySchema } from './shifts.schemas';
 
 function actorFromReq(req: Request) {
   return { id: req.user!.id, role: req.user!.role, companyId: req.user!.companyId };
@@ -29,6 +29,16 @@ export async function endShiftHandler(req: Request, res: Response, next: NextFun
 export async function listFacilityShiftsHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const result = await listFacilityShifts(req.params.id, actorFromReq(req));
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listAdminShiftsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const validated = listAdminShiftsQuerySchema.parse(req.query);
+    const result = await listAdminShifts(validated);
     res.json(result);
   } catch (error) {
     next(error);

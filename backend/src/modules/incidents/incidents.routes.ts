@@ -5,11 +5,13 @@ import { idempotent } from '../../middleware/idempotency';
 import {
   fileIncidentHandler,
   listIncidentsHandler,
+  getIncidentHandler,
   assignIncidentHandler,
   appendNoteHandler,
   escalateIncidentHandler,
   resolveIncidentHandler,
   reopenIncidentHandler,
+  setIncidentPriorityHandler,
 } from './incidents.controller';
 
 export const incidentsRouter = Router();
@@ -51,12 +53,31 @@ incidentsRouter.get(
   listIncidentsHandler,
 );
 
+// Single-ticket detail view (Sections A-D of the dispute detail page) - same role list as
+// the list endpoint above, same company-scope check inside getIncidentById.
+incidentsRouter.get(
+  '/incidents/:id',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  getIncidentHandler,
+);
+
 incidentsRouter.post(
   '/incidents/:id/assign',
   requireAuth,
   requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN),
   idempotent(),
   assignIncidentHandler,
+);
+
+// Triage priority override - same role list as resolve/reopen below (support-agent-level
+// triage decision, not a pure admin one like assign).
+incidentsRouter.patch(
+  '/incidents/:id/priority',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  idempotent(),
+  setIncidentPriorityHandler,
 );
 
 incidentsRouter.post(

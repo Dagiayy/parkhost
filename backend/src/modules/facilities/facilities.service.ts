@@ -8,6 +8,7 @@ import { assertCompanyActive } from '../companies/companies.service';
 import * as capacityService from '../capacity/capacity.service';
 import { NotificationService } from '../notifications/notifications.service';
 import { ADMIN_DASHBOARD_ROLES } from '../../lib/roles';
+import { getStorageProvider, entrancePhotoKey, facilityPhotoKey } from '../../lib/storage';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export interface CreateFacilityDto {
@@ -21,6 +22,7 @@ export interface CreateFacilityDto {
   landmarks?: string;
   entranceLocations?: Record<string, unknown>;
   entrancePhotos?: string[];
+  photos?: string[];
   operatingHours?: Record<string, unknown>;
   acceptedVehicleTypes?: string[];
   securityInfo?: Record<string, unknown>;
@@ -33,6 +35,7 @@ export interface CreateFacilityDto {
   hasCctv?: boolean;
   allowsOvernight?: boolean;
   isAccessible?: boolean;
+  operationalStatus?: OperationalStatus;
   gracePeriodMinutes?: number;
   totalCapacity: number;
   reservableCapacity: number;
@@ -79,6 +82,7 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       landmarks: data.landmarks,
       entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? [],
+      photos: data.photos ?? [],
       operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? ['SMALL_CAR', 'SEDAN', 'SUV'],
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
@@ -97,7 +101,7 @@ export async function createFacility(actor: { id: string; role: Role }, data: Cr
       walkinOccupied: 0,
       pricePerHour: data.pricePerHour,
       status: FacilityStatus.PENDING,
-      operationalStatus: OperationalStatus.ACTIVE,
+      operationalStatus: data.operationalStatus ?? OperationalStatus.ACTIVE,
     },
   });
 
@@ -380,6 +384,18 @@ export async function searchFacilities(params: SearchFacilitiesQuery) {
   });
 }
 
+// entrancePhotos/photos historically accepted client-pasted external URLs
+// (createFacilitySchema's entrancePhotos: z.array(z.string().url())) and still does. Photos
+// added via addEntrancePhoto()/addFacilityPhoto() below store a storage *key* in that same
+// array instead - resolved to a fresh signed URL on every read (StorageProvider.getSignedUrl
+// "never returns a permanent/public link" - see lib/storage/types.ts) so a stored key never
+// goes stale, unlike a cached signed URL would. An already-absolute URL passes through unchanged.
+async function resolvePhotoUrls(entries: string[]): Promise<string[]> {
+  return Promise.all(
+    entries.map((entry) => (/^https?:\/\//i.test(entry) ? entry : getStorageProvider().getSignedUrl(entry))),
+  );
+}
+
 export async function getFacilityById(facilityId: string) {
   const facility = await prisma.facility.findUnique({ where: { id: facilityId }, include: facilityInclude });
   if (!facility) {
@@ -387,7 +403,11 @@ export async function getFacilityById(facilityId: string) {
   }
 
   const liveCapacity = await capacityService.getFacilityCapacity(facilityId);
-  return { ...facility, liveCapacity };
+  const [entrancePhotos, photos] = await Promise.all([
+    resolvePhotoUrls(facility.entrancePhotos),
+    resolvePhotoUrls(facility.photos),
+  ]);
+  return { ...facility, entrancePhotos, photos, liveCapacity };
 }
 
 async function getFacilityOrThrow(facilityId: string) {
@@ -413,6 +433,91 @@ export function assertCompanyScope(facility: { companyId: string | null; provide
   if (!inScope) {
     throw new AppError('Unauthorized to modify this facility', 403);
   }
+}
+
+const MAX_ENTRANCE_PHOTOS = 8;
+
+/**
+ * Uploads one entrance/facility photo (create-flow and edit-flow both call this once per
+ * file, after the facility itself already exists - the storage key convention is
+ * `entrance-photos/{facilityId}/...`, see lib/storage/prefixes.ts, so a facility id is a
+ * hard prerequisite). Uses Prisma's atomic array `push` rather than read-modify-write, so
+ * two concurrent uploads for the same facility can never clobber each other.
+ */
+export async function addEntrancePhoto(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  file: Express.Multer.File,
+  req: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  if (facility.entrancePhotos.length >= MAX_ENTRANCE_PHOTOS) {
+    throw new AppError(`A facility can have at most ${MAX_ENTRANCE_PHOTOS} entrance photos`, 409);
+  }
+
+  const key = entrancePhotoKey(facilityId, file.originalname);
+  await getStorageProvider().putObject({ key, body: file.buffer, contentType: file.mimetype });
+
+  const updated = await prisma.facility.update({
+    where: { id: facilityId },
+    data: { entrancePhotos: { push: key } },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.entrance_photo_upload',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    afterState: { key, photoCount: updated.entrancePhotos.length },
+    req,
+  });
+
+  return { key, url: await getStorageProvider().getSignedUrl(key) };
+}
+
+const MAX_FACILITY_PHOTOS = 8;
+
+/**
+ * Uploads one descriptive "what does this spot look like" photo - distinct from
+ * addEntrancePhoto() above, which shows how to get in. Shown to drivers so they can
+ * visually confirm they've found the right place. Same atomic-push pattern as
+ * addEntrancePhoto so concurrent uploads for the same facility can't clobber each other.
+ */
+export async function addFacilityPhoto(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  file: Express.Multer.File,
+  req: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  if (facility.photos.length >= MAX_FACILITY_PHOTOS) {
+    throw new AppError(`A facility can have at most ${MAX_FACILITY_PHOTOS} photos`, 409);
+  }
+
+  const key = facilityPhotoKey(facilityId, file.originalname);
+  await getStorageProvider().putObject({ key, body: file.buffer, contentType: file.mimetype });
+
+  const updated = await prisma.facility.update({
+    where: { id: facilityId },
+    data: { photos: { push: key } },
+  });
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.photo_upload',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: updated.companyId,
+    afterState: { key, photoCount: updated.photos.length },
+    req,
+  });
+
+  return { key, url: await getStorageProvider().getSignedUrl(key) };
 }
 
 export async function updateFacility(
@@ -461,6 +566,7 @@ export async function updateFacility(
       landmarks: data.landmarks ?? undefined,
       entranceLocations: (data.entranceLocations as Prisma.InputJsonValue) ?? undefined,
       entrancePhotos: data.entrancePhotos ?? undefined,
+      photos: data.photos ?? undefined,
       operatingHours: (data.operatingHours as Prisma.InputJsonValue) ?? undefined,
       acceptedVehicleTypes: data.acceptedVehicleTypes ?? undefined,
       securityInfo: (data.securityInfo as Prisma.InputJsonValue) ?? undefined,
@@ -493,6 +599,51 @@ export async function updateFacility(
   });
 
   return updated;
+}
+
+/**
+ * Manual re-send of the same "facility closed/changed" notification
+ * updateFacilityStatus already fires automatically on a transition - useful when a
+ * booking is made *after* the facility already went offline (never covered by that
+ * one-time transition hook), or the admin just wants to make sure affected drivers were
+ * actually reached. Real recipients only: every driver with a still-live CONFIRMED
+ * reservation starting from now onward at this facility, exactly the same "affected"
+ * definition the automatic hook uses.
+ */
+export async function notifyAffectedCustomers(
+  facilityId: string,
+  actor: { id: string; role: Role; companyId?: string | null },
+  req?: Request,
+) {
+  const facility = await getFacilityOrThrow(facilityId);
+  assertCompanyScope(facility, actor);
+
+  const affectedBookings = await prisma.booking.findMany({
+    where: { facilityId, status: 'CONFIRMED', startTime: { gte: new Date() } },
+    select: { driverId: true, bookingNumber: true },
+  });
+
+  for (const booking of affectedBookings) {
+    await NotificationService.sendSafe({
+      userId: booking.driverId,
+      type: 'FACILITY_CLOSED',
+      title: `Alert: ${facility.name} is currently closed`,
+      body: `${facility.name} is currently closed. Your reservation ${booking.bookingNumber} may be affected - please contact support for a refund or an alternative facility.`,
+      payload: { facilityId, bookingNumber: booking.bookingNumber, operationalStatus: facility.operationalStatus },
+    });
+  }
+
+  await AuditLogger.record({
+    actor,
+    action: 'facility.notify_affected_customers',
+    entityType: 'Facility',
+    entityId: facilityId,
+    companyId: facility.companyId,
+    afterState: { notifiedCount: affectedBookings.length, operationalStatus: facility.operationalStatus },
+    req,
+  });
+
+  return { notifiedCount: affectedBookings.length };
 }
 
 export async function updateFacilityStatus(

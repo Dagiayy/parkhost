@@ -8,9 +8,10 @@ export type BookingStatus =
   | 'CANCELLED'
   | 'EXPIRED'
   | 'NO_SHOW'
-  | 'DISPUTED';
+  | 'DISPUTED'
+  | 'REFUNDED';
 
-export type BookingType = 'INSTANT' | 'SCHEDULED';
+export type BookingType = 'INSTANT' | 'EARLY' | 'VERY_EARLY';
 
 export interface Booking {
   id: string;
@@ -60,21 +61,31 @@ export interface Booking {
     plateNumber: string;
     vehicleType: string;
   };
+  payments?: { id: string; method: string; status: string; amount: string }[];
+  session?: { id: string } | null;
+  _count?: { incidents: number };
 }
 
 export interface ListAdminBookingsQuery {
   status?: BookingStatus;
   search?: string;
+  // Filters on startTime (the "Schedule" column), not createdAt.
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export function listAdminBookings(params: ListAdminBookingsQuery = {}) {
   const query = new URLSearchParams();
   if (params.status) query.append('status', params.status);
   if (params.search) query.append('search', params.search);
+  if (params.dateFrom) query.append('dateFrom', params.dateFrom);
+  if (params.dateTo) query.append('dateTo', params.dateTo);
+  if (params.page) query.append('page', String(params.page));
+  if (params.pageSize) query.append('pageSize', String(params.pageSize));
   const qs = query.toString();
-  // Backend caps this at 100 rows with no pagination metadata (see
-  // bookings.service.ts::listAdminBookings) - not a page/pageSize API yet.
-  return apiFetch<{ bookings: Booking[] }>(`/admin/bookings${qs ? `?${qs}` : ''}`);
+  return apiFetch<{ bookings: Booking[]; total: number; page: number; pageSize: number }>(`/admin/bookings${qs ? `?${qs}` : ''}`);
 }
 
 export function listFacilityBookings(facilityId: string, status?: BookingStatus) {
@@ -122,7 +133,7 @@ export function cancelBooking(id: string, cancellationReason?: string) {
   });
 }
 
-export type AdminOverrideAction = 'CANCEL' | 'MODIFY_TIMES' | 'FORCE_CONFIRM';
+export type AdminOverrideAction = 'CANCEL' | 'MODIFY_TIMES' | 'FORCE_CONFIRM' | 'RECORD_NO_SHOW';
 
 export function adminOverrideBooking(
   id: string,

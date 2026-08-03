@@ -1,10 +1,10 @@
 import { Request } from 'express';
-import { Role, ShiftStatus } from '@prisma/client';
+import { Prisma, Role, ShiftStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { AuditLogger } from '../../lib/audit';
 import { assertCompanyScope } from '../facilities/facilities.service';
-import { StartShiftInput, EndShiftInput } from './shifts.schemas';
+import { StartShiftInput, EndShiftInput, ListAdminShiftsQuery } from './shifts.schemas';
 
 type Actor = { id: string; role: Role; companyId?: string | null };
 
@@ -133,4 +133,48 @@ export async function listFacilityShifts(facilityId: string, actor: Actor) {
   ]);
 
   return { active, recent };
+}
+
+/**
+ * Cash Reconciliation tab (Financial Management page) - platform-wide, unlike
+ * listFacilityShifts above. Unlike endShift's one-time computation, this recomputes
+ * cashCollectedDuringShift/expectedClosingBalance/variance for every shift on every call
+ * rather than reading a stored value (Shift has no such columns - see schema comment) -
+ * safe because the underlying Payment rows a shift's cash was collected against are never
+ * deleted, so recomputation always reflects the same real ledger. Active shifts get a
+ * live estimate against now(), not a final variance (they have no closingCashBalance yet).
+ */
+export async function listAdminShifts(query: ListAdminShiftsQuery) {
+  const { facilityId, status, dateFrom, dateTo, page, pageSize } = query;
+  const where: Prisma.ShiftWhereInput = {
+    ...(facilityId ? { facilityId } : {}),
+    ...(status ? { status } : {}),
+    ...(dateFrom || dateTo ? { startedAt: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } } : {}),
+  };
+
+  const [shifts, total] = await prisma.$transaction([
+    prisma.shift.findMany({
+      where,
+      include: {
+        facility: { select: { id: true, name: true, companyId: true, company: { select: { id: true, name: true } } } },
+        attendant: { select: { id: true, name: true, phone: true } },
+      },
+      orderBy: { startedAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.shift.count({ where }),
+  ]);
+
+  const enriched = await Promise.all(
+    shifts.map(async (s) => {
+      const to = s.endedAt ?? new Date();
+      const cashCollectedDuringShift = await cashCollectedDuring(s.facilityId, s.attendantId, s.startedAt, to);
+      const expectedClosingBalance = toNum(s.openingCashBalance) + cashCollectedDuringShift;
+      const variance = s.closingCashBalance != null ? toNum(s.closingCashBalance) - expectedClosingBalance : null;
+      return { ...s, cashCollectedDuringShift, expectedClosingBalance, variance };
+    }),
+  );
+
+  return { shifts: enriched, total, page, pageSize };
 }

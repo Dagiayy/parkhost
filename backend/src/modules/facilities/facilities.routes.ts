@@ -5,12 +5,14 @@ import { requirePermission } from '../../middleware/permission';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
 import { publicRateLimiter } from '../../middleware/rateLimit';
+import { uploadImage } from '../../middleware/upload';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
   createFacilityHandler,
   getFacilityCapacityHandler,
   getFacilityHandler,
   listFacilitiesHandler,
+  notifyAffectedCustomersHandler,
   occupyWalkinHandler,
   releaseSpaceHandler,
   releaseWalkinHandler,
@@ -18,6 +20,8 @@ import {
   searchFacilitiesHandler,
   updateFacilityHandler,
   updateFacilityStatusHandler,
+  uploadEntrancePhotoHandler,
+  uploadFacilityPhotoHandler,
 } from './facilities.controller';
 import {
   createFacilitySchema,
@@ -79,6 +83,33 @@ facilitiesRouter.post(
   asyncHandler(createFacilityHandler),
 );
 
+// Manager/Admin: upload one entrance/facility photo - only reachable once the facility
+// itself exists (the storage key is scoped by facilityId, see prefixes.ts), so the
+// create-facility UI calls POST /facilities first and this once per selected file after.
+// multer runs before idempotent() so a replayed Idempotency-Key can see req.file.
+facilitiesRouter.post(
+  '/facilities/:id/entrance-photo',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  uploadImage.single('photo'),
+  idempotent(),
+  asyncHandler(uploadEntrancePhotoHandler),
+);
+
+// Manager/Admin: upload one descriptive "what does this spot look like" photo - distinct
+// from entrance-photo above (how to get in), shown to drivers so they can visually
+// confirm they've found the right place. Same upload/idempotency pattern.
+facilitiesRouter.post(
+  '/facilities/:id/photo',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requirePermission(Permission.CAN_EDIT_FACILITY),
+  uploadImage.single('photo'),
+  idempotent(),
+  asyncHandler(uploadFacilityPhotoHandler),
+);
+
 // Edit facility details (manager: own facility's hours/entrance-info/capacity split;
 // admin: anything, including reassigning companyId)
 facilitiesRouter.patch(
@@ -101,6 +132,19 @@ facilitiesRouter.patch(
   idempotent(),
   validateBody(updateFacilityStatusSchema),
   asyncHandler(updateFacilityStatusHandler),
+);
+
+// Manual re-send of the "facility closed" notification to every driver with a still-live
+// CONFIRMED reservation there (see facilities.service.ts::notifyAffectedCustomers for why
+// this is more than just re-triggering the automatic on-transition hook). Same role list
+// as the operational-status toggle, minus ONFIELD_ATTENDANT/ONBOARDING_OFFICER - this is a
+// customer-communication action, not a day-to-day operational one.
+facilitiesRouter.post(
+  '/facilities/:id/notify-offline',
+  requireAuth,
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  idempotent(),
+  asyncHandler(notifyAffectedCustomersHandler),
 );
 
 // Attendant / Manager / Admin: Walk-in entry occupancy
@@ -141,11 +185,14 @@ facilitiesRouter.post(
 
 // Phase 5: view the facility's configured pricing table - company-scoped like
 // updateFacility (assertCompanyScope inside the service), not public - the raw
-// commission/cancellation-fee/overstay numbers aren't driver-facing.
+// commission/cancellation-fee/overstay numbers aren't driver-facing. FINANCE_ADMIN added
+// alongside SUPER_ADMIN - they can already write pricing via the PATCH below
+// (CAN_CHANGE_PRICES), so excluding them from the read side here was a gap, not a
+// deliberate restriction.
 facilitiesRouter.get(
   '/facilities/:id/pricing',
   requireAuth,
-  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   asyncHandler(getFacilityPricingHandler),
 );
 
@@ -195,7 +242,7 @@ facilitiesRouter.post(
 facilitiesRouter.get(
   '/facilities/:id/pricing/requests',
   requireAuth,
-  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN),
+  requireRole(Role.COMPANY_ADMIN, Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
   asyncHandler(listFacilityPriceChangeRequestsHandler),
 );
 

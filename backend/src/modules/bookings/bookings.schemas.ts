@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BookingType, PaymentMethod } from '@prisma/client';
+import { BookingStatus, BookingType, PaymentMethod } from '@prisma/client';
 
 export const createBookingSchema = z
   .object({
@@ -34,6 +34,20 @@ export const createBookingOnBehalfSchema = createBookingSchema.and(
 
 export type CreateBookingOnBehalfDto = z.infer<typeof createBookingOnBehalfSchema>;
 
+// Backs the admin bookings table (CLAUDE.md's dashboard "Bookings (30 days)" link) -
+// dateFrom/dateTo filter on startTime, matching what the table actually displays as
+// "Schedule", not createdAt.
+export const listAdminBookingsQuerySchema = z.object({
+  status: z.nativeEnum(BookingStatus).optional(),
+  search: z.string().trim().min(1).max(200).optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+  page: z.coerce.number().int().positive().max(100000).default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(50),
+});
+
+export type ListAdminBookingsQuery = z.infer<typeof listAdminBookingsQuerySchema>;
+
 // Driver-initiated payment resolution - CASH is deliberately excluded (see
 // payments.service.ts::processPayment, which rejects it from a DRIVER actor anyway) since
 // there's no attendant physically present to have collected it through the driver's own
@@ -54,7 +68,7 @@ export type CancelBookingDto = z.infer<typeof cancelBookingSchema>;
 
 export const adminOverrideBookingSchema = z
   .object({
-    action: z.enum(['CANCEL', 'MODIFY_TIMES', 'FORCE_CONFIRM']),
+    action: z.enum(['CANCEL', 'MODIFY_TIMES', 'FORCE_CONFIRM', 'RECORD_NO_SHOW']),
     newStartTime: z.string().datetime().optional(),
     newEndTime: z.string().datetime().optional(),
     reason: z.string().min(5, { message: 'Override reason must be at least 5 characters long' }),

@@ -15,6 +15,7 @@ const STATUS_STYLES: Record<BookingStatus, string> = {
   EXPIRED: 'bg-slate-50 text-slate-400 border-slate-100 line-through',
   NO_SHOW: 'bg-rose-50 text-rose-500 border-rose-100',
   DISPUTED: 'bg-orange-100 text-orange-800 border-orange-200',
+  REFUNDED: 'bg-purple-50 text-purple-600 border-purple-100',
 };
 
 function sameDay(a: Date, b: Date) {

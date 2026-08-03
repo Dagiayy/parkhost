@@ -14,7 +14,7 @@ export interface Shift {
   attendant?: { id: string; name: string; phone: string | null };
   cashCollectedDuringShift?: number;
   expectedClosingBalance?: number;
-  variance?: number;
+  variance?: number | null;
 }
 
 export interface FacilityShifts {
@@ -38,4 +38,37 @@ export function endShift(shiftId: string, closingCashBalance: number) {
     method: 'POST',
     body: JSON.stringify({ closingCashBalance }),
   });
+}
+
+export interface AdminShift extends Shift {
+  facility: { id: string; name: string; companyId: string | null; company: { id: string; name: string } | null };
+  attendant: { id: string; name: string; phone: string | null };
+  cashCollectedDuringShift: number;
+  expectedClosingBalance: number;
+  variance: number | null;
+}
+
+export interface ListAdminShiftsQuery {
+  facilityId?: string;
+  status?: ShiftStatus;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+// Cash Reconciliation tab (Financial Management page) - platform-wide, recomputed
+// opening/closing/expected/variance per shift server-side (see
+// shifts.service.ts::listAdminShifts) rather than reading a stored variance column, since
+// Shift has none.
+export function listAdminShifts(query: ListAdminShiftsQuery = {}) {
+  const params = new URLSearchParams();
+  if (query.facilityId) params.set('facilityId', query.facilityId);
+  if (query.status) params.set('status', query.status);
+  if (query.dateFrom) params.set('dateFrom', query.dateFrom);
+  if (query.dateTo) params.set('dateTo', query.dateTo);
+  if (query.page) params.set('page', String(query.page));
+  if (query.pageSize) params.set('pageSize', String(query.pageSize));
+  const qs = params.toString();
+  return apiFetch<{ shifts: AdminShift[]; total: number; page: number; pageSize: number }>(`/admin/shifts${qs ? `?${qs}` : ''}`);
 }

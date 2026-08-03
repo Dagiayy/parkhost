@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { idempotent } from '../../middleware/idempotency';
-import { startShiftHandler, endShiftHandler, listFacilityShiftsHandler } from './shifts.controller';
+import { startShiftHandler, endShiftHandler, listFacilityShiftsHandler, listAdminShiftsHandler } from './shifts.controller';
 
 export const shiftsRouter = Router();
 
@@ -25,4 +25,15 @@ shiftsRouter.get(
   requireAuth,
   requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.OPS_ADMIN, Role.ONFIELD_ATTENDANT),
   listFacilityShiftsHandler,
+);
+
+// Cash Reconciliation tab (Financial Management page) - platform-wide, no per-company
+// scoping logic (like listAdminPayments), so restricted to roles with real financial
+// visibility per the page's own UX note: only SUPER_ADMIN/FINANCE_ADMIN/OPS_ADMIN should
+// see cash-handling variance data, never COMPANY_ADMIN here.
+shiftsRouter.get(
+  '/admin/shifts',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.FINANCE_ADMIN),
+  listAdminShiftsHandler,
 );
