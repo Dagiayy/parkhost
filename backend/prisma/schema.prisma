@@ -35,6 +35,41 @@ enum CompanyStatus {
   SUSPENDED
 }
 
+enum CompanyEntityType {
+  COMPANY
+  INDIVIDUAL
+}
+
+// Document/identity verification, distinct from CompanyStatus (account activation) -
+// a company can be ACTIVE while re-review is pending, or PENDING while already VERIFIED
+// (docs checked, commercial approval still outstanding). Two independent axes.
+enum CompanyVerificationStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum SettlementMethod {
+  BANK_TRANSFER
+  MOBILE_MONEY
+}
+
+enum SettlementCycle {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+// Four distinct document types the onboarding spec calls out, each independently
+// re-uploadable (e.g. an expired trade license gets replaced without touching the others).
+enum CompanyDocumentType {
+  TRADE_LICENSE
+  LEGAL_REPRESENTATIVE_ID
+  TAX_CLEARANCE
+  OPERATING_AGREEMENT
+}
+
 enum FacilityStatus {
   PENDING
   APPROVED
@@ -180,23 +215,72 @@ model UserPermission {
 }
 
 model Company {
-  id                    String        @id @default(uuid())
+  id                    String                    @id @default(uuid())
   name                  String
-  ownerId               String        @unique
-  owner                 User          @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  status                CompanyStatus @default(PENDING)
-  licenseDocs           String[]      @default([])
-  contractDocs          String[]      @default([])
-  commissionRate        Decimal       @default(0.10) @db.Decimal(5, 4)
+  ownerId               String                    @unique
+  owner                 User                      @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  status                CompanyStatus             @default(PENDING)
+  licenseDocs           String[]                  @default([])
+  contractDocs          String[]                  @default([])
+  commissionRate        Decimal                   @default(0.10) @db.Decimal(5, 4)
   settlementBankDetails Json?
   settlementMobileMoney Json?
-  members               User[]        @relation("CompanyMembers")
+  members               User[]                    @relation("CompanyMembers")
   facilities            Facility[]
   settlements           Settlement[]
-  createdAt             DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime      @updatedAt @db.Timestamptz(3)
+  createdAt             DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                  @updatedAt @db.Timestamptz(3)
+
+  // Basic Company Information (onboarding spec §1) - Company Logo/Trade License/TIN/date
+  // of establishment. Contact Phone/Email/Legal Representative Name deliberately aren't
+  // separate columns here - they're the owner User's phone/email/name, since the owner
+  // account IS the login for whoever signs contracts on the company's behalf; a second,
+  // parallel set of contact fields would just drift out of sync with no one enforcing it.
+  entityType           CompanyEntityType         @default(COMPANY)
+  tradeLicenseNumber   String?
+  tinNumber             String?
+  dateOfEstablishment  DateTime?                 @db.Date
+  logoUrl               String?
+
+  // Headquarters Address (spec §2) - Addis Ababa's landmark-based addressing (CLAUDE.md
+  // §7) means these are supplementary written fields, not a substitute for a facility's
+  // own landmark directions.
+  addressCity           String?
+  addressSubCity        String?
+  addressWoreda         String?
+  addressKebele         String?
+  addressStreet         String?
+
+  // Document Verification & Compliance (spec §3) - distinct from `status` (see the enum's
+  // doc comment above).
+  verificationStatus         CompanyVerificationStatus @default(PENDING_REVIEW)
+  verificationRejectionReason String?
+  documents                   CompanyDocument[]
+
+  // Financial & Settlement Details (spec §4) - `preferredSettlementMethod` records which
+  // of settlementBankDetails/settlementMobileMoney is authoritative when a company has
+  // filled in both (e.g. switching providers without deleting the old details).
+  preferredSettlementMethod SettlementMethod?
+  settlementCycle            SettlementCycle?
 
   @@index([status])
+  @@index([verificationStatus])
+}
+
+// Per-document-type upload with its own expiry tracker (spec §3's "Business License...
+// with an expiry date tracker") - a flat String[] can't carry a type or expiry per entry,
+// which is exactly what licenseDocs/contractDocs above can't do and never will; this is
+// the structured replacement for new uploads, those two arrays stay for old data.
+model CompanyDocument {
+  id         String              @id @default(uuid())
+  companyId  String
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type       CompanyDocumentType
+  key        String
+  expiresAt  DateTime?           @db.Date
+  uploadedAt DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([companyId])
 }
 
 model Facility {

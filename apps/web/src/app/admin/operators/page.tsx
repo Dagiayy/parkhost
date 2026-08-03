@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Briefcase, Search, ShieldCheck,
   Clock, FileText, CheckCircle, XCircle,
-  Building2, Banknote, Loader2, Settings2, LayoutGrid, DollarSign, ArrowUpDown
+  Building2, Banknote, Loader2, Settings2, LayoutGrid, DollarSign, ArrowUpDown, Plus
 } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { listCompanies, updateCompanyStatus, Company, CompanyStatus } from '@/lib/companies';
@@ -116,6 +116,12 @@ export default function OperatorManagement() {
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Operator Management</h1>
           <p className="text-slate-500 mt-1 text-sm">Manage parking companies and review pending applications.</p>
         </div>
+        <button
+          onClick={() => router.push('/admin/operators/new')}
+          className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-sm"
+        >
+          <Plus className="w-4 h-4" /> Create Operator
+        </button>
       </div>
 
       {error && (

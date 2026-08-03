@@ -9,11 +9,14 @@ export type UploadPrefix =
   | 'vehicle-photos'
   | 'incident-photos'
   | 'receipts'
-  | 'license-docs';
+  | 'license-docs'
+  | 'company-logos';
 
 // None of the six have a product reason to be publicly readable today, so all default
 // to signed-URL-only - license-docs is the one CLAUDE.md calls out explicitly as
-// non-negotiable, the rest just inherit the same default.
+// non-negotiable, the rest just inherit the same default. company-logos is the deliberate
+// exception: a logo exists specifically to be shown on receipts/branding, so it's the one
+// prefix NOT in this set.
 export const SIGNED_URL_ONLY_PREFIXES: ReadonlySet<UploadPrefix> = new Set<UploadPrefix>([
   'entrance-photos',
   'facility-photos',
@@ -63,3 +66,6 @@ export const receiptKey = (paymentId: string, filename: string) =>
 
 export const licenseDocKey = (companyId: string, filename: string) =>
   buildObjectKey('license-docs', companyId, filename);
+
+export const companyLogoKey = (companyId: string, filename: string) =>
+  buildObjectKey('company-logos', companyId, filename);

@@ -73,6 +73,12 @@ export const AUDIT_ACTIONS = [
   'company.approve',
   'company.suspend',
   'company.details_update',
+  // Admin-initiated creation (companies.service.ts::createCompanyByAdmin) - distinct from
+  // auth.signup.provider, which fires for the public self-signup path instead.
+  'company.create',
+  'company.verification_update',
+  'company.document_upload',
+  'company.logo_upload',
   // 'price.change' fires on every real FacilityPricing write (Phase 5,
   // pricing.service.ts::upsertFacilityPricing, CAN_CHANGE_PRICES-gated - CLAUDE.md Rule
   // #4). Phase 5b activates the manager-facing request/approve workflow itself:

@@ -7,12 +7,13 @@ import {
   ArrowLeft, Building2, Mail, Phone, Hash, Calendar, CheckCircle2, Ban,
   Download, Settings2, ShieldCheck, ShieldAlert, FileText, DollarSign, MapPin,
   Users, CalendarCheck, FileClock, AlertOctagon, StickyNote, Send, ExternalLink,
-  Banknote, Globe, ChevronRight,
+  Banknote, Globe, ChevronRight, UploadCloud, XCircle, ClipboardCheck, Link2,
 } from 'lucide-react';
 import {
-  Company, CompanyMember, getCompany, updateCompanyStatus, getCompanyActivityLog, CompanyAuditLogEntry,
+  Company, CompanyMember, CompanyDocument, CompanyDocumentType, getCompany, updateCompanyStatus,
+  updateCompanyVerification, uploadCompanyDocument, uploadCompanyLogo, getCompanyActivityLog, CompanyAuditLogEntry,
 } from '@/lib/companies';
-import { Facility, listAdminFacilities } from '@/lib/facilities';
+import { Facility, listAdminFacilities, updateFacility } from '@/lib/facilities';
 import { Booking, listFacilityBookings } from '@/lib/bookings';
 import { getOperatorEarningsReport, getBookingsRevenueReport, getOccupancyReport, OperatorEarningsRow, BookingsRevenueRow, downloadReportCsv } from '@/lib/reports';
 import { Settlement, listSettlements } from '@/lib/payments';
@@ -222,6 +223,7 @@ export default function OperatorDetailPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-slate-900">{c.name}</h1>
               <StatusBadge status={c.status} />
+              <VerificationBadge status={c.verificationStatus} />
             </div>
             <p className="text-xs font-mono text-slate-400 mt-1 flex items-center gap-1"><Hash className="w-3 h-3" /> {c.id}</p>
             <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Registered {new Date(c.createdAt).toLocaleDateString()}</p>
@@ -257,7 +259,7 @@ export default function OperatorDetailPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatTile label="Facilities" value={String(facilities.length)} icon={MapPin} />
         <StatTile label="Team Members" value={String(c._count?.members ?? c.members?.length ?? 0)} icon={Users} />
-        <StatTile label="Documents Uploaded" value={String(c.licenseDocs.length + c.contractDocs.length)} icon={FileText} />
+        <StatTile label="Documents Uploaded" value={String((c.documents?.length ?? 0) + c.licenseDocs.length + c.contractDocs.length)} icon={FileText} />
         <StatTile label="Open Disputes" value={String(openIncidents)} icon={AlertOctagon} tone={openIncidents > 0 ? 'rose' : undefined} />
       </div>
       <div className="flex flex-wrap gap-3 text-xs">
@@ -281,10 +283,18 @@ export default function OperatorDetailPage() {
         ))}
       </div>
 
-      {tab === 'company' && <CompanyInfoTab company={c} notes={notes} />}
-      {tab === 'documents' && <DocumentsTab company={c} />}
+      {tab === 'company' && <CompanyInfoTab company={c} notes={notes} onReload={company.reload} />}
+      {tab === 'documents' && <DocumentsTab company={c} onReload={company.reload} />}
       {tab === 'financial' && <FinancialTab company={c} earnings={thisCompanyEarnings} settlements={settlements} companyId={id} />}
-      {tab === 'facilities' && <FacilitiesTab facilities={facilities} loading={allFacilities.loading} />}
+      {tab === 'facilities' && (
+        <FacilitiesTab
+          companyId={id}
+          facilities={facilities}
+          loading={allFacilities.loading}
+          unassignedFacilities={(allFacilities.data ?? []).filter((f) => f.companyId !== id)}
+          onReassigned={allFacilities.reload}
+        />
+      )}
       {tab === 'bookings' && (
         <BookingsRevenueTab
           facilities={facilities}
@@ -367,10 +377,36 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${color}`}>{status}</span>;
 }
 
-function CompanyInfoTab({ company, notes }: { company: Company; notes: Loadable<AdminUserNote[]> & { reload: () => void } }) {
+function VerificationBadge({ status }: { status: Company['verificationStatus'] }) {
+  const color =
+    status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    : status === 'REJECTED' ? 'bg-rose-50 text-rose-700 border-rose-200'
+    : 'bg-slate-100 text-slate-600 border-slate-200';
+  const label = status === 'VERIFIED' ? 'Verified' : status === 'REJECTED' ? 'Verification Rejected' : 'Pending Review';
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${color}`}>{label}</span>;
+}
+
+function CompanyInfoTab({ company, notes, onReload }: { company: Company; notes: Loadable<AdminUserNote[]> & { reload: () => void }; onReload: () => void }) {
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyErr, setVerifyErr] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoErr, setLogoErr] = useState<string | null>(null);
+
+  async function handleLogoUpload(file: File) {
+    setLogoUploading(true);
+    setLogoErr(null);
+    try {
+      await uploadCompanyLogo(company.id, file);
+      onReload();
+    } catch (error) {
+      setLogoErr(error instanceof ApiError ? error.message : 'Failed to upload logo');
+    } finally {
+      setLogoUploading(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -388,15 +424,104 @@ function CompanyInfoTab({ company, notes }: { company: Company; notes: Loadable<
     }
   }
 
+  async function approveVerification() {
+    setVerifyBusy(true);
+    setVerifyErr(null);
+    try {
+      await updateCompanyVerification(company.id, 'VERIFIED');
+      onReload();
+    } catch (error) {
+      setVerifyErr(error instanceof ApiError ? error.message : 'Failed to update verification status');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  async function rejectVerification() {
+    const reason = window.prompt('Reason for rejection:');
+    if (!reason || !reason.trim()) return;
+    setVerifyBusy(true);
+    setVerifyErr(null);
+    try {
+      await updateCompanyVerification(company.id, 'REJECTED', reason.trim());
+      onReload();
+    } catch (error) {
+      setVerifyErr(error instanceof ApiError ? error.message : 'Failed to update verification status');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  const address = [company.addressStreet, company.addressKebele, company.addressWoreda, company.addressSubCity, company.addressCity]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <SectionCard title="Basic Details" icon={Building2}>
         <div className="grid grid-cols-2 gap-4">
+          <Field label="Entity Type" value={company.entityType === 'INDIVIDUAL' ? 'Individual Operator' : 'Company / Corporation'} />
           <Field label="Commission Rate" value={`${(parseFloat(company.commissionRate) * 100).toFixed(0)}%`} />
+          <Field label="Trade License Number" value={company.tradeLicenseNumber} />
+          <Field label="Tax Identification Number" value={company.tinNumber} />
+          <Field label="Date of Establishment" value={company.dateOfEstablishment ? new Date(company.dateOfEstablishment).toLocaleDateString() : undefined} />
           <Field label="Registered" value={new Date(company.createdAt).toLocaleDateString()} />
         </div>
-        <p className="text-[11px] text-slate-400 pt-1">
-          Trade license number, TIN, and a structured company address/HQ coordinates are not collected by this system yet.
+        <div>
+          <p className="text-[11px] font-bold text-slate-400 uppercase">Headquarters Address</p>
+          <p className="text-sm font-semibold text-slate-800">{address || '—'}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold text-slate-400 uppercase mb-1">Logo</p>
+          <div className="flex items-center gap-3">
+            {company.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={company.logoUrl} alt={`${company.name} logo`} className="h-12 rounded-lg border border-slate-200 object-contain bg-white p-1" />
+            ) : (
+              <span className="text-xs text-slate-400">No logo uploaded</span>
+            )}
+            <label className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
+              <UploadCloud className="w-3.5 h-3.5" /> {logoUploading ? 'Uploading…' : company.logoUrl ? 'Replace' : 'Upload'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                disabled={logoUploading}
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f); e.target.value = ''; }}
+              />
+            </label>
+          </div>
+          {logoErr && <ErrorState text={logoErr} />}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Verification Status" icon={ClipboardCheck}>
+        <div className="flex items-center gap-2">
+          <VerificationBadge status={company.verificationStatus} />
+        </div>
+        {company.verificationStatus === 'REJECTED' && company.verificationRejectionReason && (
+          <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">{company.verificationRejectionReason}</p>
+        )}
+        {verifyErr && <ErrorState text={verifyErr} />}
+        <div className="flex gap-2">
+          <button
+            disabled={verifyBusy || company.verificationStatus === 'VERIFIED'}
+            onClick={approveVerification}
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" /> Approve Verification
+          </button>
+          <button
+            disabled={verifyBusy || company.verificationStatus === 'REJECTED'}
+            onClick={rejectVerification}
+            className="flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold disabled:opacity-50"
+          >
+            <XCircle className="w-3.5 h-3.5" /> Reject
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Verification is independent of Account Status above — an operator can be Active while re-review is pending, or Pending while already Verified.
+          Per-document review (approve/reject an individual file) isn&apos;t built yet; this is a company-level decision.
         </p>
       </SectionCard>
 
@@ -465,41 +590,97 @@ function CompanyInfoTab({ company, notes }: { company: Company; notes: Loadable<
   );
 }
 
-function DocumentsTab({ company }: { company: Company }) {
+const DOCUMENT_TYPE_LABELS: Record<CompanyDocumentType, string> = {
+  TRADE_LICENSE: 'Business / Trade License',
+  LEGAL_REPRESENTATIVE_ID: 'Legal Representative ID',
+  TAX_CLEARANCE: 'Tax Clearance Certificate',
+  OPERATING_AGREEMENT: 'Signed Operating Agreement / Contract',
+};
+
+function DocumentsTab({ company, onReload }: { company: Company; onReload: () => void }) {
+  const [uploadingType, setUploadingType] = useState<CompanyDocumentType | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const documents = company.documents ?? [];
+  const latestByType = new Map<CompanyDocumentType, CompanyDocument>();
+  for (const doc of documents) {
+    if (!latestByType.has(doc.type)) latestByType.set(doc.type, doc); // documents come sorted newest-first
+  }
+
+  async function handleUpload(type: CompanyDocumentType, file: File) {
+    setUploadingType(type);
+    setErr(null);
+    try {
+      await uploadCompanyDocument(company.id, type, file);
+      onReload();
+    } catch (error) {
+      setErr(error instanceof ApiError ? error.message : 'Failed to upload document');
+    } finally {
+      setUploadingType(null);
+    }
+  }
+
+  const isExpired = (doc: CompanyDocument) => doc.expiresAt && new Date(doc.expiresAt).getTime() < Date.now();
+
   return (
-    <SectionCard title="Uploaded Documents" icon={FileText}>
-      <p className="text-[11px] text-slate-400 -mt-2">
-        Per-document verification status, expiry dates, and an approve/reject/request-more-info workflow are not built yet - these are shown as uploaded, not verified.
-      </p>
-      <div>
-        <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">License Documents ({company.licenseDocs.length})</p>
-        {company.licenseDocs.length === 0 ? (
-          <EmptyState text="No license documents uploaded." />
-        ) : (
-          <div className="space-y-1.5">
-            {company.licenseDocs.map((url, i) => (
-              <a key={i} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs text-indigo-600 hover:underline bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-                <FileText className="w-3.5 h-3.5" /> License document {i + 1}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-      <div>
-        <p className="text-[11px] font-bold text-slate-400 uppercase mb-2">Contract Documents ({company.contractDocs.length})</p>
-        {company.contractDocs.length === 0 ? (
-          <EmptyState text="No contract documents uploaded." />
-        ) : (
-          <div className="space-y-1.5">
-            {company.contractDocs.map((url, i) => (
-              <a key={i} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs text-indigo-600 hover:underline bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-                <FileText className="w-3.5 h-3.5" /> Contract document {i + 1}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-    </SectionCard>
+    <div className="space-y-6">
+      <SectionCard title="Compliance Documents" icon={FileText}>
+        <p className="text-[11px] text-slate-400 -mt-2">
+          Per-document approve/reject/request-more-info is not built yet - verification (see the Company Info tab) is a single company-level decision. Re-uploading a document keeps the previous file&apos;s history rather than deleting it.
+        </p>
+        {err && <ErrorState text={err} />}
+        <div className="space-y-2">
+          {(Object.keys(DOCUMENT_TYPE_LABELS) as CompanyDocumentType[]).map((type) => {
+            const doc = latestByType.get(type);
+            return (
+              <div key={type} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
+                <div className="flex-1">
+                  <p className="text-xs font-semibold text-slate-700">{DOCUMENT_TYPE_LABELS[type]}</p>
+                  {doc ? (
+                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                      <a href={doc.url} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">View file</a>
+                      <span>· Uploaded {new Date(doc.uploadedAt).toLocaleDateString()}</span>
+                      {doc.expiresAt && (
+                        <span className={isExpired(doc) ? 'text-rose-600 font-semibold' : ''}>
+                          · {isExpired(doc) ? 'Expired' : 'Expires'} {new Date(doc.expiresAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Not uploaded</p>
+                  )}
+                </div>
+                <label className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap">
+                  <UploadCloud className="w-3.5 h-3.5" /> {uploadingType === type ? 'Uploading…' : doc ? 'Replace' : 'Upload'}
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={uploadingType !== null}
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUpload(type, f); e.target.value = ''; }}
+                  />
+                </label>
+              </div>
+            );
+          })}
+        </div>
+      </SectionCard>
+
+      {(company.licenseDocs.length > 0 || company.contractDocs.length > 0) && (
+        <SectionCard title="Legacy Uploaded Documents" icon={FileText}>
+          <p className="text-[11px] text-slate-400 -mt-2">Uploaded before per-document types existed - kept for record, not categorized.</p>
+          {company.licenseDocs.map((url, i) => (
+            <a key={`l${i}`} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs text-indigo-600 hover:underline bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+              <FileText className="w-3.5 h-3.5" /> License document {i + 1}
+            </a>
+          ))}
+          {company.contractDocs.map((url, i) => (
+            <a key={`c${i}`} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs text-indigo-600 hover:underline bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+              <FileText className="w-3.5 h-3.5" /> Contract document {i + 1}
+            </a>
+          ))}
+        </SectionCard>
+      )}
+    </div>
   );
 }
 
@@ -531,12 +712,24 @@ function FinancialTab({ company, earnings, settlements, companyId }: { company: 
       </SectionCard>
 
       <SectionCard title="Settlement Details" icon={Banknote}>
+        <div className="grid grid-cols-2 gap-4">
+          <Field
+            label="Preferred Settlement Method"
+            value={company.preferredSettlementMethod === 'MOBILE_MONEY' ? 'Mobile Money' : company.preferredSettlementMethod === 'BANK_TRANSFER' ? 'Bank Transfer' : undefined}
+          />
+          <Field
+            label="Settlement Cycle"
+            value={company.settlementCycle ? company.settlementCycle.charAt(0) + company.settlementCycle.slice(1).toLowerCase() : undefined}
+          />
+        </div>
         {bank.bankName || mobile.provider ? (
           <div className="grid grid-cols-2 gap-4">
             {bank.bankName && (
               <>
                 <Field label="Bank Name" value={bank.bankName} />
+                <Field label="Branch Name" value={bank.branchName} />
                 <Field label="Account Number" value={bank.accountNumber} />
+                <Field label="Account Holder Name" value={bank.accountHolderName} />
               </>
             )}
             {mobile.provider && (
@@ -549,7 +742,7 @@ function FinancialTab({ company, earnings, settlements, companyId }: { company: 
         ) : (
           <EmptyState text="No settlement method configured yet." />
         )}
-        <p className="text-[11px] text-slate-400">Settlement cycle and minimum payout threshold are not configurable per-operator in this system yet.</p>
+        <p className="text-[11px] text-slate-400">Minimum payout threshold is not configurable per-operator in this system yet.</p>
       </SectionCard>
 
       <SectionCard title="Settlement / Payment History" icon={FileText}>
@@ -594,8 +787,15 @@ function FinancialTab({ company, earnings, settlements, companyId }: { company: 
   );
 }
 
-function FacilitiesTab({ facilities, loading }: { facilities: Facility[]; loading: boolean }) {
+function FacilitiesTab({
+  companyId, facilities, loading, unassignedFacilities, onReassigned,
+}: {
+  companyId: string; facilities: Facility[]; loading: boolean; unassignedFacilities: Facility[]; onReassigned: () => void;
+}) {
   const router = useRouter();
+  const [selectedFacilityId, setSelectedFacilityId] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const totals = facilities.reduce(
     (acc, f) => ({
       total: acc.total + f.totalCapacity,
@@ -605,8 +805,44 @@ function FacilitiesTab({ facilities, loading }: { facilities: Facility[]; loadin
     { total: 0, reservable: 0, walkin: 0 },
   );
 
+  async function assignFacility() {
+    if (!selectedFacilityId) return;
+    setAssigning(true);
+    setErr(null);
+    try {
+      await updateFacility(selectedFacilityId, { companyId });
+      setSelectedFacilityId('');
+      onReassigned();
+    } catch (error) {
+      setErr(error instanceof ApiError ? error.message : 'Failed to assign facility');
+    } finally {
+      setAssigning(false);
+    }
+  }
+
   return (
     <SectionCard title={`Assigned Facilities (${facilities.length})`} icon={MapPin}>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
+        <Link2 className="w-4 h-4 text-slate-400 hidden sm:block" />
+        <select
+          value={selectedFacilityId}
+          onChange={(e) => setSelectedFacilityId(e.target.value)}
+          className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"
+        >
+          <option value="">Select a facility to assign to this operator…</option>
+          {unassignedFacilities.map((f) => (
+            <option key={f.id} value={f.id}>{f.name} ({f.city}){f.companyId ? ' · currently assigned elsewhere' : ' · unassigned'}</option>
+          ))}
+        </select>
+        <button
+          disabled={!selectedFacilityId || assigning}
+          onClick={assignFacility}
+          className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg disabled:opacity-50 whitespace-nowrap"
+        >
+          {assigning ? 'Assigning…' : 'Assign Facility'}
+        </button>
+      </div>
+      {err && <ErrorState text={err} />}
       <div className="grid grid-cols-3 gap-4">
         <Field label="Total Capacity" value={`${totals.total} spaces`} />
         <Field label="Total Reservable" value={`${totals.reservable} spaces`} />
