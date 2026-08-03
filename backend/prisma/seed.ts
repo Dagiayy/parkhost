@@ -143,6 +143,125 @@ async function main() {
     await upsertUser(user);
   }
 
+  // Seed Sample Facilities for Company
+  const provider = await prisma.user.findUnique({ where: { email: requireEnv('SEED_PROVIDER_EMAIL') } });
+  if (provider && companyId) {
+    const facilitiesData = [
+      {
+        id: 'a1a1a1a1-0000-4000-8000-000000000101',
+        name: 'Bole Medhanealem Plaza Parking',
+        description: 'Prime underground and outdoor parking near Bole Medhanealem Church.',
+        address: 'Bole Road, Sub City Bole',
+        city: 'Addis Ababa',
+        latitude: 8.995,
+        longitude: 38.788,
+        totalCapacity: 150,
+        reservableCapacity: 100,
+        walkinCapacity: 50,
+        pricePerHour: 30.00,
+        status: 'APPROVED' as const,
+        operationalStatus: 'ACTIVE' as const,
+      },
+      {
+        id: 'a1a1a1a1-0000-4000-8000-000000000102',
+        name: 'Meskel Square Hub Lot',
+        description: 'Large surface parking lot in central Addis Ababa.',
+        address: 'Meskel Square, Kirkos',
+        city: 'Addis Ababa',
+        latitude: 9.010,
+        longitude: 38.761,
+        totalCapacity: 300,
+        reservableCapacity: 200,
+        walkinCapacity: 100,
+        pricePerHour: 25.00,
+        status: 'APPROVED' as const,
+        operationalStatus: 'ACTIVE' as const,
+      },
+      {
+        id: 'a1a1a1a1-0000-4000-8000-000000000103',
+        name: 'Piazza Central Garage',
+        description: 'Multi-story secure garage with 24/7 security guard.',
+        address: 'Piazza, Arada',
+        city: 'Addis Ababa',
+        latitude: 9.035,
+        longitude: 38.752,
+        totalCapacity: 80,
+        reservableCapacity: 50,
+        walkinCapacity: 30,
+        pricePerHour: 35.00,
+        status: 'APPROVED' as const,
+        operationalStatus: 'ACTIVE' as const,
+      },
+    ];
+
+    for (const fac of facilitiesData) {
+      await prisma.facility.upsert({
+        where: { id: fac.id },
+        update: { ...fac, companyId, providerId: provider.id },
+        create: { ...fac, companyId, providerId: provider.id },
+      });
+
+      await prisma.facilityPricing.upsert({
+        where: { facilityId: fac.id },
+        update: { hourlyRate: fac.pricePerHour, overstayChargePerHour: fac.pricePerHour * 1.5 },
+        create: { facilityId: fac.id, hourlyRate: fac.pricePerHour, overstayChargePerHour: fac.pricePerHour * 1.5 },
+      });
+    }
+    console.log('Seeded 3 Sample Facilities & Pricing.');
+
+    // Seed Sample Vehicles & Bookings for Driver
+    const driver = await prisma.user.findUnique({ where: { email: requireEnv('SEED_DRIVER_EMAIL') } });
+    if (driver) {
+      const vehicle = await prisma.vehicle.upsert({
+        where: { driverId_plateNumber: { driverId: driver.id, plateNumber: 'AA-2-B12345' } },
+        update: { vehicleType: 'SEDAN', isDefault: true },
+        create: { driverId: driver.id, plateNumber: 'AA-2-B12345', vehicleType: 'SEDAN', isDefault: true },
+      });
+
+      // Seed DailyFacilityStats for past 30 days
+      const today = new Date();
+      for (let i = 0; i < 30; i++) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        const dateStr = d.toISOString().split('T')[0];
+        const dateObj = new Date(dateStr);
+
+        for (const fac of facilitiesData) {
+          const bookingsCreated = Math.floor(Math.random() * 25) + 10;
+          const completedBookings = Math.floor(bookingsCreated * 0.85);
+          const grossRevenue = completedBookings * Number(fac.pricePerHour) * 2;
+
+          await prisma.dailyFacilityStats.upsert({
+            where: { facilityId_date: { facilityId: fac.id, date: dateObj } },
+            update: {
+              bookingsCreated,
+              bookingsCompleted: completedBookings,
+              bookingsCancelled: 2,
+              bookingsNoShow: 1,
+              walkIns: 5,
+              revenueGross: grossRevenue,
+              occupancyMinutes: 240,
+              totalCapacitySnapshot: fac.totalCapacity,
+            },
+            create: {
+              facilityId: fac.id,
+              date: dateObj,
+              bookingsCreated,
+              bookingsCompleted: completedBookings,
+              bookingsCancelled: 2,
+              bookingsNoShow: 1,
+              walkIns: 5,
+              revenueGross: grossRevenue,
+              occupancyMinutes: 240,
+              totalCapacitySnapshot: fac.totalCapacity,
+            },
+          });
+        }
+      }
+      console.log('Seeded 30 days of DailyFacilityStats for dashboards.');
+    }
+  }
+
   console.log('\nSeed complete. Dev credentials (rotate before any shared/prod use):');
   console.log(`  ${'COMPANY_ADMIN'.padEnd(20)} ${requireEnv('SEED_PROVIDER_EMAIL')} / ${requireEnv('SEED_PROVIDER_PASSWORD')}`);
   for (const u of seedUsers) {

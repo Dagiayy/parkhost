@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
@@ -70,17 +71,17 @@ class AppTheme {
         backgroundColor: backgroundLight,
         elevation: 0,
         indicatorColor: accentLight.withOpacity(0.3),
-        labelTextStyle: MaterialStateProperty.all(
+        labelTextStyle: WidgetStateProperty.all(
           baseFont(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
       cardColor: cardLight,
-      cardTheme: CardTheme(
+      cardTheme: const CardThemeData(
         color: cardLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: borderLight, width: 0.8),
+          borderRadius: BorderRadius.all(Radius.circular(22)),
+          side: BorderSide(color: borderLight, width: 0.8),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -155,17 +156,17 @@ class AppTheme {
         backgroundColor: const Color(0xFF0C0C0E),
         elevation: 0,
         indicatorColor: accentDark.withOpacity(0.25),
-        labelTextStyle: MaterialStateProperty.all(
+        labelTextStyle: WidgetStateProperty.all(
           baseFont(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
       cardColor: const Color(0xFF18181B),
-      cardTheme: CardTheme(
-        color: const Color(0xFF18181B),
+      cardTheme: const CardThemeData(
+        color: Color(0xFF18181B),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF2C2C30), width: 0.8),
+          borderRadius: BorderRadius.all(Radius.circular(20)),
+          side: BorderSide(color: Color(0xFF2C2C30), width: 0.8),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(

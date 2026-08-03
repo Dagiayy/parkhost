@@ -63,6 +63,135 @@ async function registerFailedLogin(user: { id: string; failedLoginCount: number 
   }
 }
 
+// A plain REST call to Supabase's own token-verification endpoint - deliberately not
+// @supabase/supabase-js's createClient(), which eagerly constructs a Realtime client
+// requiring a native WebSocket global (Node 22+); we only ever need GET /auth/v1/user,
+// so pulling in the full client (and its Node-version floor) buys nothing here.
+async function verifySupabaseAccessToken(accessToken: string): Promise<{ email: string; name?: string } | null> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
+
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: env.SUPABASE_ANON_KEY,
+    },
+  });
+  if (!res.ok) return null;
+
+  const body = (await res.json()) as { email?: string; user_metadata?: Record<string, unknown> };
+  if (!body.email) return null;
+
+  const metadata = body.user_metadata ?? {};
+  const name =
+    (typeof metadata.full_name === 'string' && metadata.full_name) ||
+    (typeof metadata.name === 'string' && metadata.name) ||
+    undefined;
+
+  return { email: body.email, name };
+}
+
+export async function loginWithGoogle(data: { accessToken?: string }, req: Request) {
+  if (!data.accessToken) {
+    throw new AuthError('Google access token is required', 400);
+  }
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    throw new AuthError('Google login is not configured', 500);
+  }
+
+  // The access token is opaque to us until Supabase confirms it belongs to a real,
+  // signed-in session - this is what stops a caller from just POSTing an arbitrary
+  // email/role in the request body and walking into any account, admin or not.
+  const verified = await verifySupabaseAccessToken(data.accessToken);
+  if (!verified) {
+    throw new AuthError('Invalid or expired Google session', 401);
+  }
+
+  const verifiedEmail = verified.email;
+  const name = verified.name || verifiedEmail.split('@')[0];
+
+  let user = await prisma.user.findUnique({ where: { email: verifiedEmail } });
+
+  if (!user) {
+    // Google sign-in only ever creates a DRIVER. COMPANY_ADMIN (and every other
+    // elevated role) may only be assigned by signupProvider or an admin re-role - see
+    // CLAUDE.md §5 - never by a self-service login endpoint.
+    user = await prisma.user.create({
+      data: {
+        email: verifiedEmail,
+        name,
+        passwordHash: await bcrypt.hash(randomUUID(), 12),
+        role: Role.DRIVER,
+        isActive: true,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    await setDefaultPermissions(prisma, user.id, user.role);
+
+    await AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.signup.driver',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { email: user.email, provider: 'google', role: user.role },
+      req,
+    });
+  } else {
+    // Existing account: Google login only authenticates it. Role never changes here.
+    const existingPerms = await prisma.userPermission.count({ where: { userId: user.id } });
+    if (existingPerms === 0) {
+      await setDefaultPermissions(prisma, user.id, user.role);
+    }
+
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null },
+      });
+    }
+  }
+
+  const accessToken = signAccessToken(user);
+  const { token: refreshToken, hash } = generateRefreshToken();
+  const expiresAt = refreshTokenExpiry();
+  const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hash,
+      expiresAt,
+      userAgent: req.get('user-agent') ?? undefined,
+      ip: req.ip,
+      deviceSessionId,
+    },
+  });
+
+  await AuditLogger.record({
+    actor: { id: user.id, role: user.role },
+    action: 'auth.login',
+    entityType: 'User',
+    entityId: user.id,
+    companyId: user.companyId,
+    req,
+  });
+
+  const permissions = Array.from(await getUserPermissions(user.id));
+
+  return {
+    accessToken,
+    refreshToken,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      companyId: user.companyId,
+      permissions,
+    },
+  };
+}
+
 export async function login(email: string, password: string, req: Request) {
   const user = await prisma.user.findUnique({ where: { email } });
 

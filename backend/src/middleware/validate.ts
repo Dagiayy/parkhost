@@ -6,10 +6,9 @@ export function validateBody(schema: ZodSchema) {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({
-        error: 'ValidationError',
-        details: result.error.flatten().fieldErrors,
-      });
+      const details = result.error.flatten().fieldErrors;
+      const message = Object.values(details).flat().find((m): m is string => !!m) ?? 'Invalid request';
+      return res.status(400).json({ error: 'ValidationError', message, details });
     }
     req.body = result.data;
     next();
@@ -21,10 +20,9 @@ export function validateQuery(schema: ZodSchema) {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.query);
     if (!result.success) {
-      return res.status(400).json({
-        error: 'ValidationError',
-        details: result.error.flatten().fieldErrors,
-      });
+      const details = result.error.flatten().fieldErrors;
+      const message = Object.values(details).flat().find((m): m is string => !!m) ?? 'Invalid request';
+      return res.status(400).json({ error: 'ValidationError', message, details });
     }
     req.query = result.data;
     next();

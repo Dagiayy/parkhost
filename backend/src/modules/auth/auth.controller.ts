@@ -38,6 +38,22 @@ export async function loginHandler(req: Request, res: Response) {
   res.json({ accessToken: result.accessToken, user: result.user });
 }
 
+export async function googleLoginHandler(req: Request, res: Response) {
+  const { accessToken } = req.body;
+  if (!accessToken) {
+    return res.status(400).json({ error: 'BadRequest', message: 'Google access token is required' });
+  }
+  const result = await authService.loginWithGoogle({ accessToken }, req);
+
+  if (isMobileClient(req)) {
+    return res.json({ accessToken: result.accessToken, refreshToken: result.refreshToken, user: result.user });
+  }
+
+  setRefreshCookie(res, result.refreshToken);
+  setRoleHintCookie(res, result.user.role);
+  res.json({ accessToken: result.accessToken, user: result.user });
+}
+
 export async function signupDriverHandler(req: Request, res: Response) {
   const result = await authService.signupDriver(req.body, req);
 

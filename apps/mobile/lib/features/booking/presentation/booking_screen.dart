@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/bookings/data/bookings_api.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
@@ -42,6 +42,12 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   @override
   void initState() {
     super.initState();
+    // selectedDateProvider isn't autoDispose, so without this it keeps whatever moment
+    // it was first ever read across the app's lifetime - stale by more than the
+    // backend's 5-minute grace period (createBookingSchema) if the driver browses for a
+    // while before landing here, which the backend correctly rejects but this screen
+    // never re-primes on its own.
+    ref.read(selectedDateProvider.notifier).state = DateTime.now();
     _loadVehicles();
     _loadQuote();
   }

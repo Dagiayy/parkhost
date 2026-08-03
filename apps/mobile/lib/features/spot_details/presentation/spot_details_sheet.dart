@@ -1,14 +1,18 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:park_spot/core/location/location_service.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/booking/presentation/booking_screen.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
+import 'package:park_spot/features/navigation/presentation/in_app_navigation_screen.dart';
 import 'package:park_spot/features/reviews/data/review_models.dart';
 import 'package:park_spot/features/reviews/data/reviews_api.dart';
 import 'package:park_spot/features/support/presentation/support_screen.dart';
+import 'package:park_spot/providers/app_providers.dart';
 import 'package:park_spot/shared/widgets/primary_button.dart';
 import 'package:park_spot/providers/saved_spots_provider.dart';
 
@@ -294,11 +298,42 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                 ),
                 child: SafeArea(
                   top: false,
-                  child: PrimaryButton(
-                    text: facility.reservableAvailable > 0 ? 'Reserve Now' : 'Fully Booked',
-                    onPressed: facility.reservableAvailable > 0
-                        ? () => Navigator.push(context, MaterialPageRoute(builder: (context) => BookingScreen(facility: facility)))
-                        : null,
+                  child: Row(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: IconButton(
+                          icon: const Icon(LucideIcons.navigation, color: Color(0xFF10B981)),
+                          tooltip: 'Direct Me In-App',
+                          onPressed: () async {
+                            final origin = await LocationService.getCurrentLocation() ?? kDefaultMapCenter;
+                            if (!context.mounted) return;
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => InAppNavigationScreen(
+                                  spotName: facility.name,
+                                  spotLocation: LatLng(facility.latitude, facility.longitude),
+                                  originLocation: origin,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PrimaryButton(
+                          text: facility.reservableAvailable > 0 ? 'Reserve Now' : 'Fully Booked',
+                          onPressed: facility.reservableAvailable > 0
+                              ? () => Navigator.push(context, MaterialPageRoute(builder: (context) => BookingScreen(facility: facility)))
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

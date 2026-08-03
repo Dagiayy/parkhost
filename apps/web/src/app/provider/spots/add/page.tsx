@@ -6,6 +6,7 @@ import { UploadCloud, MapPin, ArrowLeft, AlertCircle, Clock } from 'lucide-react
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
 import { createFacility } from '@/lib/facilities';
+import { LocationPickerMap } from '@/components/LocationPickerMap';
 
 export default function AddSpot() {
   const router = useRouter();
@@ -129,31 +130,37 @@ export default function AddSpot() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Latitude</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Latitude</label>
                 <input
                   type="number"
                   step="any"
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
-                  placeholder="37.7749"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                  placeholder="8.995"
+                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Longitude</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Longitude</label>
                 <input
                   type="number"
                   step="any"
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
-                  placeholder="-122.4194"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                  placeholder="38.788"
+                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-slate-900 dark:text-white"
                 />
               </div>
             </div>
-            <div className="h-40 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center">
-              <span className="text-slate-400 font-medium flex items-center"><MapPin className="w-5 h-5 mr-2" /> Map preview coming soon</span>
-            </div>
+
+            <LocationPickerMap
+              latitude={latitude}
+              longitude={longitude}
+              onChange={(lat, lng) => {
+                setLatitude(String(lat));
+                setLongitude(String(lng));
+              }}
+            />
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Description (optional)</label>
               <textarea

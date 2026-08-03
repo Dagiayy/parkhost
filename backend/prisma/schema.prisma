@@ -5,7 +5,16 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
+  // Supabase's Supavisor transaction pooler (port 6543, pgbouncer=true) - fine for
+  // normal query traffic but can't hold the advisory lock `prisma migrate` needs, since
+  // pgbouncer transaction mode hands out a different underlying connection per
+  // statement. directUrl below is what migrate/introspection actually use instead.
   url        = env("DATABASE_URL")
+  // Session-mode pooler (port 5432) - holds one real connection for the session's
+  // duration, so advisory locks work. Supabase's actual direct connection
+  // (db.<ref>.supabase.co:5432) is IPv6-only and unreachable from IPv4-only networks,
+  // which is why this is the pooler's session-mode port rather than the direct host.
+  directUrl  = env("DIRECT_URL")
   extensions = [pg_trgm, postgis]
 }
 

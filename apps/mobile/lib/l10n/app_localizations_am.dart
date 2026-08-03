@@ -1,0 +1,169 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Amharic (`am`).
+class AppLocalizationsAm extends AppLocalizations {
+  AppLocalizationsAm([String locale = 'am']) : super(locale);
+
+  @override
+  String get appTitle => 'ParkSpot';
+
+  @override
+  String get welcomeToParkSpot => 'ወደ ParkSpot እንኳን በደህና መጡ';
+
+  @override
+  String get signInSubtitle => 'የመኪና ማቆሚያ ቦታዎችን ለማግኘት እና ለመያዝ ይግቡ';
+
+  @override
+  String get enterEmailPassword => 'እባክዎ ኢሜይልዎን እና የይለፍ ቃልዎን ያስገቡ';
+
+  @override
+  String get email => 'ኢሜይል';
+
+  @override
+  String get password => 'የይለፍ ቃል';
+
+  @override
+  String get signIn => 'ይግቡ';
+
+  @override
+  String get noAccountSignUp => 'መለያ የለዎትም? ይመዝገቡ';
+
+  @override
+  String get termsPrivacy => 'በመቀጠልዎ፣ በአገልግሎት ውሎቻችን እና በግላዊነት መመሪያችን ይስማማሉ።';
+
+  @override
+  String get createAccount => 'መለያ ይፍጠሩ';
+
+  @override
+  String get signUpSubtitle => 'የመኪና ማቆሚያ ቦታዎችን መፈለግ ለመጀመር ይመዝገቡ';
+
+  @override
+  String get fullName => 'ሙሉ ስም';
+
+  @override
+  String get signUp => 'ይመዝገቡ';
+
+  @override
+  String get hasAccountSignIn => 'ቀድሞውኑ መለያ አሎት? ይግቡ';
+
+  @override
+  String get fillAllFields => 'እባክዎ ሁሉንም መስኮች ይሙሉ';
+
+  @override
+  String get explore => 'ፈልግ';
+
+  @override
+  String get saved => 'የተቀመጡ';
+
+  @override
+  String get bookings => 'ምዝገባዎች';
+
+  @override
+  String get profile => 'መገለጫ';
+
+  @override
+  String get editProfile => 'መገለጫን ያርትዑ';
+
+  @override
+  String get accountSettings => 'የመለያ ቅንብሮች';
+
+  @override
+  String get paymentMethods => 'የመክፈያ ዘዴዎች';
+
+  @override
+  String get myVehicles => 'ተሽከርካሪዎቼ';
+
+  @override
+  String get emergencyContact => 'የአደጋ ጊዜ አድራሻ';
+
+  @override
+  String get notSet => 'አልተዘጋጀም';
+
+  @override
+  String get preferences => 'ምርጫዎች';
+
+  @override
+  String get language => 'ቋንቋ';
+
+  @override
+  String get notifications => 'ማሳወቂያዎች';
+
+  @override
+  String get darkMode => 'ጨለማ ገጽታ';
+
+  @override
+  String get legal => 'ህጋዊ';
+
+  @override
+  String get termsOfService => 'የአገልግሎት ውሎች';
+
+  @override
+  String get privacyPolicy => 'የግላዊነት መመሪያ';
+
+  @override
+  String get logOut => 'ውጣ';
+
+  @override
+  String get deleteAccount => 'መለያ ሰርዝ';
+
+  @override
+  String get driver => 'አሽከርካሪ';
+
+  @override
+  String get savedSpots => 'የተቀመጡ ቦታዎች';
+
+  @override
+  String get noSavedSpots => 'ምንም የተቀመጠ ቦታ የለም';
+
+  @override
+  String get tapHeartToSave => 'ለበኋላ ለማስቀመጥ በየትኛውም ቦታ ላይ የልብ ምልክቱን ይጫኑ።';
+
+  @override
+  String get upcomingActive => 'መጪ እና ንቁ';
+
+  @override
+  String get completed => 'ተጠናቅቋል';
+
+  @override
+  String get statusActive => 'ንቁ';
+
+  @override
+  String get statusUpcoming => 'መጪ';
+
+  @override
+  String get statusCompleted => 'ተጠናቅቋል';
+
+  @override
+  String get modify => 'አስተካክል';
+
+  @override
+  String get cancel => 'ሰርዝ';
+
+  @override
+  String get leaveReview => 'ግምገማ ይተዉ';
+
+  @override
+  String get reportIssue => 'ችግር ሪፖርት ያድርጉ';
+
+  @override
+  String get activeSessions => 'ንቁ ክፍለ ጊዜዎች';
+
+  @override
+  String get thisDevice => 'ይህ መሣሪያ';
+
+  @override
+  String get lastLogin => 'የመጨረሻ መግቢያ';
+
+  @override
+  String get signOutDevice => 'ይህን መሣሪያ አውጣ';
+
+  @override
+  String get noActiveSessions => 'ምንም ንቁ ክፍለ ጊዜዎች የሉም።';
+
+  @override
+  String get failedToLoadSessions => 'ክፍለ ጊዜዎችን መጫን አልተሳካም';
+}

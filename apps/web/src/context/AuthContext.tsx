@@ -34,6 +34,7 @@ interface AuthContextValue {
   status: 'loading' | 'authenticated' | 'unauthenticated';
   login: (email: string, password: string) => Promise<AuthUser>;
   signup: (data: SignupInput) => Promise<AuthUser>;
+  loginWithGoogleSession: (googleSessionData: { accessToken: string }) => Promise<AuthUser>;
   logout: () => Promise<void>;
   updateProfile: (data: { name?: string; phone?: string }) => Promise<AuthUser>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -85,6 +86,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user;
   }, []);
 
+  const loginWithGoogleSession = useCallback(
+    async (googleSessionData: { accessToken: string }) => {
+      const data = await apiFetch<{ accessToken: string; user: AuthUser }>('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify(googleSessionData),
+      });
+      setAccessToken(data.accessToken);
+      setUser(data.user);
+      setStatus('authenticated');
+      return data.user;
+    },
+    []
+  );
+
   const logout = useCallback(async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
@@ -115,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, status, login, signup, logout, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, status, login, signup, loginWithGoogleSession, logout, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );
