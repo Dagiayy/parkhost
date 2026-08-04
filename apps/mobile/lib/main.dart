@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:park_spot/l10n/app_localizations.dart';
 import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
