@@ -9,6 +9,9 @@ import { PaymentMethod } from '@prisma/client';
 const sessionExtraFields = {
   entryPhoto: z.string().url().optional(),
   damageNotes: z.string().max(1000).optional(),
+  // Optional - assigning a specific bay is only meaningful for a facility that has set up
+  // ParkingSpace rows at all (see parking-spaces module). Never required, never inferred.
+  spaceId: z.string().uuid().optional(),
 };
 
 // Check-in by QR scan or by numeric code are the same request shape and the same

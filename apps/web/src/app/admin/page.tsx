@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { 
   Users, MapPin, CalendarCheck, TrendingUp, DollarSign, Activity, 
   ArrowUpRight, FileText, Zap,
@@ -136,14 +137,14 @@ export default function AdminOverview() {
 
       {/* Primary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard isDark={isDark} title="Total Registered Drivers" value={driverCount.toLocaleString()} icon={Users} color="bg-blue-500" />
+        <KpiCard isDark={isDark} title="Total Registered Drivers" value={driverCount.toLocaleString()} icon={Users} color="bg-blue-500" href="/admin/users" />
         <KpiCard isDark={isDark} title="Active Parking Facilities" value={activeFacilities.toLocaleString()} icon={MapPin} color="bg-emerald-500" />
-        <KpiCard isDark={isDark} title="Total Reservable Spaces" value={totalReservableSpaces.toLocaleString()} icon={LayoutGrid} color="bg-amber-500" />
-        <KpiCard isDark={isDark} title="Bookings (30 days)" value={totalBookings.toLocaleString()} icon={CalendarCheck} color="bg-purple-500" />
-        <KpiCard isDark={isDark} title="Registered Operators" value={companyCount.toLocaleString()} icon={Briefcase} color="bg-indigo-500" />
-        <KpiCard isDark={isDark} title="Revenue (30 days)" value={`${totalRevenue.toFixed(0)} ETB`} icon={DollarSign} color="bg-emerald-600" />
-        <KpiCard isDark={isDark} title="Facilities Offline" value={offlineFacilities.toLocaleString()} icon={Activity} color="bg-rose-500" />
-        <KpiCard isDark={isDark} title="Total Facilities" value={facilities.length.toLocaleString()} icon={BarChart2} color="bg-sky-500" />
+        <KpiCard isDark={isDark} title="Total Reservable Spaces" value={totalReservableSpaces.toLocaleString()} icon={LayoutGrid} color="bg-amber-500" href="/admin/capacity" />
+        <KpiCard isDark={isDark} title="Bookings (30 days)" value={totalBookings.toLocaleString()} icon={CalendarCheck} color="bg-purple-500" href="/admin/bookings?range=30d" />
+        <KpiCard isDark={isDark} title="Registered Operators" value={companyCount.toLocaleString()} icon={Briefcase} color="bg-indigo-500" href="/admin/operators" />
+        <KpiCard isDark={isDark} title="Revenue (30 days)" value={`${totalRevenue.toFixed(0)} ETB`} icon={DollarSign} color="bg-emerald-600" href="/admin/revenue" />
+        <KpiCard isDark={isDark} title="Facilities Offline" value={offlineFacilities.toLocaleString()} icon={Activity} color="bg-rose-500" href="/admin/facilities/offline" />
+        <KpiCard isDark={isDark} title="Total Facilities" value={facilities.length.toLocaleString()} icon={BarChart2} color="bg-sky-500" href="/admin/facilities" />
       </div>
 
       {/* Alerts & Action Items */}
@@ -273,11 +274,14 @@ export default function AdminOverview() {
   );
 }
 
-function KpiCard({ title, value, icon: Icon, color, isDark }: { title: string, value: string, icon: React.ElementType, color: string, isDark: boolean }) {
-  return (
-    <div className={`border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all cursor-default group relative overflow-hidden ${
-      isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-500/40'
-    }`}>
+function KpiCard({ title, value, icon: Icon, color, isDark, href }: { title: string, value: string, icon: React.ElementType, color: string, isDark: boolean, href?: string }) {
+  const className = `border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all group relative overflow-hidden ${
+    href ? 'cursor-pointer' : 'cursor-default'
+  } ${
+    isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-500/40'
+  }`;
+  const content = (
+    <>
       <div className="flex justify-between items-start mb-4 relative z-10">
         <div className={`w-11 h-11 rounded-xl ${color} flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform`}>
           <Icon className="w-5 h-5" />
@@ -287,13 +291,16 @@ function KpiCard({ title, value, icon: Icon, color, isDark }: { title: string, v
         <p className={`text-2xl font-black font-mono tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>{value}</p>
         <h3 className="text-slate-500 dark:text-slate-400 text-xs font-semibold mt-1">{title}</h3>
       </div>
-    </div>
+    </>
   );
+  // Link (not a plain <a>) - a raw href triggers a full page reload (white flash while the
+  // whole app shell re-fetches/re-hydrates); Link does client-side navigation instead.
+  return href ? <Link href={href} className={className}>{content}</Link> : <div className={className}>{content}</div>;
 }
 
 function AlertCard({ title, count, icon: Icon, color, bg, href, isDark }: { title: string, count: number, icon: React.ElementType, color: string, bg: string, href: string, isDark: boolean }) {
   return (
-    <a href={href} className={`rounded-2xl p-5 border ${bg} backdrop-blur-xl flex items-center justify-between cursor-pointer hover:shadow-md transition-all group`}>
+    <Link href={href} className={`rounded-2xl p-5 border ${bg} backdrop-blur-xl flex items-center justify-between cursor-pointer hover:shadow-md transition-all group`}>
       <div className="flex items-center gap-4">
         <div className={`p-3 rounded-xl ${isDark ? 'bg-slate-950/60' : 'bg-white'} ${color} shadow-inner`}>
           <Icon className="w-6 h-6" />
@@ -304,7 +311,7 @@ function AlertCard({ title, count, icon: Icon, color, bg, href, isDark }: { titl
         </div>
       </div>
       <ArrowUpRight className={`w-5 h-5 ${color} opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all`} />
-    </a>
+    </Link>
   );
 }
 

@@ -281,11 +281,19 @@ export async function upsertFacilityPricing(
     entityType: 'Facility',
     entityId: facilityId,
     companyId: facility.companyId,
+    // Widened to every field this endpoint can actually change (was missing
+    // cancellationFee/overstayChargePerHour/min-maxBookingMinutes) - Rule #3 says every
+    // manual change gets logged, and a partial capture meant those four fields' history
+    // was silently unrecoverable even though the write itself was fully audited.
     beforeState: before
       ? {
           hourlyRate: before.hourlyRate,
           dailyRate: before.dailyRate,
           overnightRate: before.overnightRate,
+          cancellationFee: before.cancellationFee,
+          overstayChargePerHour: before.overstayChargePerHour,
+          minBookingMinutes: before.minBookingMinutes,
+          maxBookingMinutes: before.maxBookingMinutes,
           platformCommissionRate: before.platformCommissionRate,
         }
       : null,
@@ -293,6 +301,10 @@ export async function upsertFacilityPricing(
       hourlyRate: updated.hourlyRate,
       dailyRate: updated.dailyRate,
       overnightRate: updated.overnightRate,
+      cancellationFee: updated.cancellationFee,
+      overstayChargePerHour: updated.overstayChargePerHour,
+      minBookingMinutes: updated.minBookingMinutes,
+      maxBookingMinutes: updated.maxBookingMinutes,
       platformCommissionRate: updated.platformCommissionRate,
     },
     req,

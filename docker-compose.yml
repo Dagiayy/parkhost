@@ -87,8 +87,11 @@ services:
     environment:
       APP_ENV: local
       # DATABASE_URL/DIRECT_URL (Supabase) come from env_file above, not hardcoded here -
-      # they contain the DB password, which must never land in a committed file. See
-      # schema.prisma's datasource comment for why there are two separate URLs.
+      # they contain the DB password, which must never land in a committed file. The
+      # Supabase pooler URL is a real external hostname, equally reachable from inside this
+      # container as from the host (unlike "localhost", which only ever means "this
+      # container" from in here). See schema.prisma's datasource comment for why there are
+      # two separate URLs.
       REDIS_URL: "redis://redis:6379"
       CORS_ORIGINS: "http://localhost:3000"
       PORT: 4000
@@ -98,8 +101,6 @@ services:
     ports:
       - "4000:4000"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_started
     networks: [parkspot]
@@ -123,8 +124,6 @@ services:
       # service's comment for why they're not hardcoded here.
       REDIS_URL: "redis://redis:6379"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_started
       backend:

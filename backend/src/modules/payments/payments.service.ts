@@ -8,7 +8,7 @@ import { assertCompanyScope } from '../facilities/facilities.service';
 import { NotificationService } from '../notifications/notifications.service';
 import { validateBookingStatusTransition } from '../bookings/bookingStateMachine';
 import { env } from '../../config/env';
-import { PaymentWebhookInput, ListPaymentsQuery } from './payments.schemas';
+import { PaymentWebhookInput, ListPaymentsQuery, ListAdminPaymentsQuery } from './payments.schemas';
 
 /** Payment success/fail notifications only apply to a driver-owned booking - a walk-in session has no driver account to notify, and cash recorded by an attendant is the attendant confirming what they just physically collected, not something the payer needs told about again. */
 async function notifyPaymentOutcome(bookingId: string | undefined, outcome: 'success' | 'failed', amount: number) {
@@ -312,6 +312,89 @@ export async function listFacilityPayments(facilityId: string, actor: Actor, que
   return { payments, total, page: query.page, pageSize: query.pageSize };
 }
 
+/** Admin user-profile page's Payments tab - Payment has no direct driverId (see schema.prisma), joins via booking. */
+export async function listDriverPayments(driverId: string) {
+  return prisma.payment.findMany({
+    where: { booking: { driverId } },
+    include: {
+      booking: { select: { id: true, bookingNumber: true, facility: { select: { id: true, name: true } } } },
+      refundRequests: { select: { id: true, amount: true, status: true, reason: true, createdAt: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
+ * Admin transaction ledger (CLAUDE.md's revenue-management page) - platform-wide, unlike
+ * listFacilityPayments above. A Payment links to exactly one of booking/session (see the
+ * Payment_linked_to_something_check constraint), never both, so facility/company scoping
+ * and search both have to check both paths.
+ */
+export async function listAdminPayments(query: ListAdminPaymentsQuery) {
+  const { method, status, facilityId, companyId, search, dateFrom, dateTo, page, pageSize } = query;
+
+  const and: Prisma.PaymentWhereInput[] = [];
+  if (method) and.push({ method });
+  if (status) and.push({ status });
+  if (dateFrom || dateTo) {
+    and.push({ createdAt: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } });
+  }
+  if (facilityId) {
+    and.push({ OR: [{ booking: { facilityId } }, { session: { facilityId } }] });
+  } else if (companyId) {
+    and.push({ OR: [{ booking: { facility: { companyId } } }, { session: { facility: { companyId } } }] });
+  }
+  if (search) {
+    and.push({
+      OR: [
+        { id: { contains: search, mode: 'insensitive' } },
+        { booking: { bookingNumber: { contains: search, mode: 'insensitive' } } },
+        { booking: { driver: { name: { contains: search, mode: 'insensitive' } } } },
+        { session: { plateNumber: { contains: search, mode: 'insensitive' } } },
+      ],
+    });
+  }
+  const where: Prisma.PaymentWhereInput = and.length > 0 ? { AND: and } : {};
+
+  const facilitySelect = { id: true, name: true, companyId: true, company: { select: { id: true, name: true } } } as const;
+  const [payments, total] = await prisma.$transaction([
+    prisma.payment.findMany({
+      where,
+      include: {
+        booking: { select: { id: true, bookingNumber: true, driver: { select: { id: true, name: true } }, facility: { select: facilitySelect } } },
+        session: { select: { id: true, plateNumber: true, facility: { select: facilitySelect } } },
+        recordedBy: { select: { id: true, name: true } },
+        refundRequests: { select: { id: true, amount: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.payment.count({ where }),
+  ]);
+
+  return { payments, total, page, pageSize };
+}
+
+/**
+ * Financial Configuration tab (read-only) - most of what that tab's spec asks for
+ * (settlement-cycle scheduling, per-gateway enable/disable) doesn't exist as configurable
+ * state anywhere in this system, so there's nothing to return for it; surfacing a
+ * fabricated "setting" would be worse than omitting it. What actually IS real
+ * configuration: the Rule #9 auto-approve threshold (an env var, read fresh every call -
+ * see executeProviderRefund's caller) and the DB schema's default commission rate applied
+ * to a newly-created Company (Company.commissionRate's @default in schema.prisma) -
+ * neither is editable from this API today, both are real.
+ */
+export function getFinancialConfig() {
+  return {
+    refundAutoApproveLimitEtb: env.REFUND_AUTO_APPROVE_LIMIT_ETB,
+    defaultCommissionRateForNewOperators: 0.10,
+    settlementCycle: null,
+    paymentGatewayToggles: null,
+  };
+}
+
 export interface CreateRefundInput {
   paymentId: string;
   amount: number;
@@ -561,7 +644,18 @@ export async function listRefundRequests(actor: Actor) {
   return await prisma.refundRequest.findMany({
     where,
     include: {
-      payment: { select: { id: true, amount: true, method: true, bookingId: true, sessionId: true } },
+      // Widened for the Financial Management page's enhanced refund queue (original
+      // payment method was already here; booking/session nesting adds "linked booking
+      // details" and "customer info" without a second round trip). Walk-in
+      // (session-linked) refunds have a plate but no registered driver - there's
+      // genuinely no phone number to show for those, not an omission.
+      payment: {
+        select: {
+          id: true, amount: true, method: true, bookingId: true, sessionId: true,
+          booking: { select: { id: true, bookingNumber: true, startTime: true, driver: { select: { id: true, name: true, phone: true } }, facility: { select: { id: true, name: true } } } },
+          session: { select: { id: true, plateNumber: true, entryTime: true, facility: { select: { id: true, name: true } } } },
+        },
+      },
       requestedBy: { select: { id: true, name: true, role: true } },
       reviewedBy: { select: { id: true, name: true } },
     },

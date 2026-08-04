@@ -15,9 +15,12 @@ export function getStorageProvider(): StorageProvider {
       break;
     case 'cloud':
     case 's3':
+    case 'supabase':
       // env.ts already refuses to boot without credentials when STORAGE_PROVIDER is
-      // cloud/s3; env.storageBucket always resolves (explicit STORAGE_BUCKET, or
-      // `parkspot-uploads-${APP_ENV}` when unset - see config/env.ts).
+      // cloud/s3/supabase; env.storageBucket always resolves (explicit STORAGE_BUCKET, or
+      // `parkspot-uploads-${APP_ENV}` when unset - see config/env.ts). Supabase Storage
+      // speaks the same S3 API as MinIO/AWS (its S3-compatible endpoint), so it's just
+      // another config combination for the same S3StorageProvider, never new code.
       instance = new S3StorageProvider({
         bucket: env.storageBucket,
         region: env.STORAGE_REGION,

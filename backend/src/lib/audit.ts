@@ -30,6 +30,8 @@ export const AUDIT_ACTIONS = [
   // specific attendant.create instead.
   'user.create',
   'user.suspend',
+  'user.activate',
+  'user.note_add',
   'user.role_change',
   'user.session_revoke',
   // Full-replace of a user's UserPermission rows via the admin roles UI (see
@@ -48,6 +50,9 @@ export const AUDIT_ACTIONS = [
   'facility.reject',
   'facility.suspend',
   'facility.operational_status_update',
+  'facility.entrance_photo_upload',
+  'facility.photo_upload',
+  'facility.notify_affected_customers',
   // Dormant - capacity.service.ts's reserveCapacity()/releaseCapacity() have no real
   // caller yet (no Booking model - see planjobqueue.md), but the audit trail these
   // produce is Rule #1-critical the moment they're wired up, so the vocabulary is fixed now.
@@ -68,6 +73,12 @@ export const AUDIT_ACTIONS = [
   'company.approve',
   'company.suspend',
   'company.details_update',
+  // Admin-initiated creation (companies.service.ts::createCompanyByAdmin) - distinct from
+  // auth.signup.provider, which fires for the public self-signup path instead.
+  'company.create',
+  'company.verification_update',
+  'company.document_upload',
+  'company.logo_upload',
   // 'price.change' fires on every real FacilityPricing write (Phase 5,
   // pricing.service.ts::upsertFacilityPricing, CAN_CHANGE_PRICES-gated - CLAUDE.md Rule
   // #4). Phase 5b activates the manager-facing request/approve workflow itself:
@@ -93,6 +104,7 @@ export const AUDIT_ACTIONS = [
   'booking.admin_override.cancel',
   'booking.admin_override.modify_times',
   'booking.admin_override.force_confirm',
+  'booking.admin_override.record_no_show',
   // Phase 7: attendant-facing check-in/session management. 'session.check_in' covers all
   // three booking-linked entry paths (QR scan, numeric code, plate lookup) - they share
   // one underlying open-session function, so they share one audit action too, same
@@ -136,8 +148,21 @@ export const AUDIT_ACTIONS = [
   'incident.escalate',
   'incident.resolve',
   'incident.reopen',
+  'incident.priority_change',
   'review.create',
   'review.reply',
+  // Real clock-in/clock-out shift tracking (distinct from reports.service.ts's derived
+  // same-day activity summary, which has no actual Shift row behind it).
+  'shift.start',
+  'shift.end',
+  // Individual-space granularity (see the ParkingSpace model) - the "Phase 2 zone/floor/
+  // individual-space breakdown" the booking.space_move comment above once deferred.
+  'parking_space.create',
+  'parking_space.update',
+  'parking_space.deactivate',
+  'maintenance_log.create',
+  'maintenance_log.status_change',
+  'maintenance_log.resolve',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -158,6 +183,9 @@ export const AUDIT_ENTITY_TYPES = [
   'Notification',
   'Incident',
   'Review',
+  'Shift',
+  'ParkingSpace',
+  'MaintenanceLog',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

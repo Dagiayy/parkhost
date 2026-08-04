@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { FacilityStatus } from '@prisma/client';
 import * as facilitiesService from './facilities.service';
 import * as capacityService from '../capacity/capacity.service';
+import { AppError } from '../../lib/errors';
 import { SearchFacilitiesQuery } from './facilities.schemas';
 
 export async function createFacilityHandler(req: Request, res: Response) {
@@ -26,6 +27,22 @@ export async function getFacilityHandler(req: Request, res: Response) {
   res.json({ facility });
 }
 
+export async function uploadEntrancePhotoHandler(req: Request, res: Response) {
+  if (!req.file) {
+    throw new AppError('A photo file is required (field name "photo")', 400);
+  }
+  const result = await facilitiesService.addEntrancePhoto(req.params.id, req.user!, req.file, req);
+  res.status(201).json(result);
+}
+
+export async function uploadFacilityPhotoHandler(req: Request, res: Response) {
+  if (!req.file) {
+    throw new AppError('A photo file is required (field name "photo")', 400);
+  }
+  const result = await facilitiesService.addFacilityPhoto(req.params.id, req.user!, req.file, req);
+  res.status(201).json(result);
+}
+
 export async function updateFacilityHandler(req: Request, res: Response) {
   const facility = await facilitiesService.updateFacility(req.params.id, req.user!, req.body, req);
   res.json({ facility });
@@ -34,6 +51,11 @@ export async function updateFacilityHandler(req: Request, res: Response) {
 export async function updateFacilityStatusHandler(req: Request, res: Response) {
   const facility = await facilitiesService.updateFacilityStatus(req.params.id, req.user!, req.body, req);
   res.json({ facility });
+}
+
+export async function notifyAffectedCustomersHandler(req: Request, res: Response) {
+  const result = await facilitiesService.notifyAffectedCustomers(req.params.id, req.user!, req);
+  res.json(result);
 }
 
 export async function getFacilityCapacityHandler(req: Request, res: Response) {

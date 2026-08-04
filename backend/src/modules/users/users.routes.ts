@@ -6,12 +6,21 @@ import { validateBody, validateQuery } from '../../middleware/validate';
 import { idempotent } from '../../middleware/idempotency';
 import { asyncHandler } from '../../lib/asyncHandler';
 import {
+  activateUserHandler,
+  addUserNoteHandler,
   createAttendantHandler,
   deactivateAttendantHandler,
   deactivateUserHandler,
+  getUserBookingsHandler,
+  getUserPaymentsHandler,
   getUserPermissionsHandler,
+  getUserProfileHandler,
+  getUserReviewsHandler,
+  getUserSessionsHandler,
+  getUserStatsHandler,
   listAllUsersHandler,
   listAttendantsHandler,
+  listUserNotesHandler,
   revokeAttendantSessionsHandler,
   revokeUserSessionsHandler,
   updateUserPermissionsHandler,
@@ -19,9 +28,11 @@ import {
 } from './users.controller';
 import {
   createAttendantSchema,
+  createUserNoteSchema,
   listAllUsersQuerySchema,
   updateUserPermissionsSchema,
   updateUserRoleSchema,
+  userStatsQuerySchema,
 } from './users.schemas';
 
 export const usersRouter = Router();
@@ -64,12 +75,77 @@ usersRouter.post(
 // a mutation) - widened to every role that plausibly needs to find an account for their
 // own job (support investigating a ticket, finance tracing a payment, onboarding
 // checking an operator's account).
+// Same admin-lookup role set as GET /admin/users below, applied to every read-only
+// user-profile endpoint (stats, profile, bookings, payments, reviews, sessions, notes) -
+// none of these mutate anything, so no requirePermission() beyond "is a lookup-capable
+// admin role" is needed. Registered before /admin/users/:id so "stats" is never swallowed
+// as an :id path param.
+const ADMIN_USER_LOOKUP_ROLES = [Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.FINANCE_ADMIN, Role.SUPPORT_AGENT, Role.ONBOARDING_OFFICER] as const;
+
+usersRouter.get(
+  '/admin/users/stats',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  validateQuery(userStatsQuerySchema),
+  asyncHandler(getUserStatsHandler),
+);
 usersRouter.get(
   '/admin/users',
   requireAuth,
-  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.FINANCE_ADMIN, Role.SUPPORT_AGENT, Role.ONBOARDING_OFFICER),
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
   validateQuery(listAllUsersQuerySchema),
   asyncHandler(listAllUsersHandler),
+);
+usersRouter.get(
+  '/admin/users/:id',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(getUserProfileHandler),
+);
+usersRouter.get(
+  '/admin/users/:id/bookings',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(getUserBookingsHandler),
+);
+usersRouter.get(
+  '/admin/users/:id/payments',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(getUserPaymentsHandler),
+);
+usersRouter.get(
+  '/admin/users/:id/reviews',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(getUserReviewsHandler),
+);
+usersRouter.get(
+  '/admin/users/:id/sessions',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(getUserSessionsHandler),
+);
+usersRouter.get(
+  '/admin/users/:id/notes',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  asyncHandler(listUserNotesHandler),
+);
+usersRouter.post(
+  '/admin/users/:id/notes',
+  requireAuth,
+  requireRole(...ADMIN_USER_LOOKUP_ROLES),
+  idempotent(),
+  validateBody(createUserNoteSchema),
+  asyncHandler(addUserNoteHandler),
+);
+usersRouter.patch(
+  '/admin/users/:id/activate',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  requirePermission(Permission.CAN_SUSPEND_ACCOUNTS),
+  asyncHandler(activateUserHandler),
 );
 usersRouter.patch(
   '/admin/users/:id/deactivate',

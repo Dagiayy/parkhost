@@ -6,6 +6,8 @@ import { idempotent } from '../../middleware/idempotency';
 import {
   paymentWebhookHandler,
   listFacilityPaymentsHandler,
+  listAdminPaymentsHandler,
+  getFinancialConfigHandler,
   createRefundHandler,
   approveRefundHandler,
   rejectRefundHandler,
@@ -39,6 +41,27 @@ paymentsRouter.get(
   requireAuth,
   requireRole(Role.SUPER_ADMIN, Role.COMPANY_ADMIN, Role.ONFIELD_ATTENDANT),
   listFacilityPaymentsHandler,
+);
+
+// Admin transaction ledger - platform-wide with no per-company scoping logic (unlike the
+// facility-scoped route above), so restricted to roles that never have their own
+// companyId (CLAUDE.md §5) - a COMPANY_ADMIN here would see every other operator's
+// transactions, not just their own.
+paymentsRouter.get(
+  '/admin/payments',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.FINANCE_ADMIN, Role.REPORTING_ONLY),
+  listAdminPaymentsHandler,
+);
+
+// Financial Configuration tab (read-only) - same role restriction as the transaction
+// ledger above, for the same reason (no per-company scoping, and per the page's own UX
+// note, financial config is SUPER_ADMIN/FINANCE_ADMIN-only visibility).
+paymentsRouter.get(
+  '/admin/financial-config',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.FINANCE_ADMIN),
+  getFinancialConfigHandler,
 );
 
 // Refund endpoints (Rule #9 threshold approval queue). Creating/listing stays

@@ -17,9 +17,32 @@ export const listAllUsersQuerySchema = z.object({
   role: z.nativeEnum(Role).optional(),
   page: z.coerce.number().int().positive().max(100000).default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(20),
+  // name/phone/email substring match (case-insensitive) - see listAllUsers.
+  search: z.string().trim().min(1).max(200).optional(),
+  isActive: z.coerce.boolean().optional(),
+  phoneVerified: z.coerce.boolean().optional(),
+  // "Booking Activity" filter - true means "has a live CONFIRMED/CHECKED_IN booking right
+  // now" (same definition as getUserStats' withActiveBookings), false means the opposite.
+  hasActiveBooking: z.coerce.boolean().optional(),
+  createdFrom: z.coerce.date().optional(),
+  createdTo: z.coerce.date().optional(),
+  sortBy: z.enum(['createdAt', 'totalBookings']).default('createdAt'),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
 });
 
 export type ListAllUsersQuery = z.infer<typeof listAllUsersQuerySchema>;
+
+export const userStatsQuerySchema = z.object({
+  role: z.nativeEnum(Role).optional(),
+});
+
+export type UserStatsQuery = z.infer<typeof userStatsQuerySchema>;
+
+export const createUserNoteSchema = z.object({
+  note: z.string().trim().min(1).max(2000),
+});
+
+export type CreateUserNoteInput = z.infer<typeof createUserNoteSchema>;
 
 export const updateUserRoleSchema = z.object({
   role: z.nativeEnum(Role),

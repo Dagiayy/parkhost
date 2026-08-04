@@ -19,6 +19,23 @@ export const listPaymentsQuerySchema = z.object({
 
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;
 
+// Admin transaction ledger (CLAUDE.md's revenue-management page) - platform-wide, unlike
+// listPaymentsQuerySchema above which is always scoped to one facility. dateFrom/dateTo
+// filter on Payment.createdAt.
+export const listAdminPaymentsQuerySchema = z.object({
+  method: z.nativeEnum(PaymentMethod).optional(),
+  status: z.nativeEnum(PaymentStatus).optional(),
+  facilityId: z.string().uuid().optional(),
+  companyId: z.string().uuid().optional(),
+  search: z.string().trim().min(1).max(200).optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+  page: z.coerce.number().int().positive().max(100000).default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(50),
+});
+
+export type ListAdminPaymentsQuery = z.infer<typeof listAdminPaymentsQuerySchema>;
+
 export const createRefundSchema = z.object({
   paymentId: z.string().uuid(),
   amount: z.number().positive(),
