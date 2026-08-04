@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft, ChevronRight, Clock, Car, CalendarDays, Loader2, X, Plus, Search,
   Filter, AlertTriangle, ShieldCheck, Printer, Download, Send, Phone, User,
-  CheckCircle, AlertCircle, Eye, Sliders, Calendar, Layers, Ban, BellRing, Sparkles, RefreshCw
+  CheckCircle, AlertCircle, Eye, Sliders, Calendar, Layers, Ban, BellRing, Sparkles, RefreshCw,
+  TrendingUp, CheckSquare, XCircle, UserX, MessageSquare
 } from 'lucide-react';
 import Link from 'next/link';
 import { listMyFacilities, Facility, updateOperationalStatus } from '@/lib/facilities';
@@ -51,6 +52,7 @@ export default function AvailabilityCalendarPage() {
   const [selectedBookingModal, setSelectedBookingModal] = useState<Booking | null>(null);
   const [showBlockTimeModal, setShowBlockTimeModal] = useState(false);
   const [showNewBookingModal, setShowNewBookingModal] = useState(false);
+  const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [contactModalUser, setContactModalUser] = useState<{ name: string; phone: string } | null>(null);
 
   const loadData = async () => {
@@ -112,15 +114,17 @@ export default function AvailabilityCalendarPage() {
   const totalCapacity = selectedFacility?.totalCapacity ?? 100;
   const reservableCapacity = selectedFacility?.reservableCapacity ?? 50;
   const walkinCapacity = selectedFacility?.walkinCapacity ?? 50;
+  
   const dayConfirmed = selectedDayBookings.filter((b) => b.status === 'CONFIRMED').length;
   const dayCheckedIn = selectedDayBookings.filter((b) => b.status === 'CHECKED_IN').length;
   const dayCompleted = selectedDayBookings.filter((b) => b.status === 'COMPLETED').length;
   const dayCancelled = selectedDayBookings.filter((b) => b.status === 'CANCELLED').length;
   const dayNoShow = selectedDayBookings.filter((b) => b.status === 'NO_SHOW').length;
+  
   const dayOccupied = dayCheckedIn + dayConfirmed;
   const dayAvailable = Math.max(0, totalCapacity - dayOccupied);
   const dayExpectedRevenue = selectedDayBookings.reduce((sum, b) => sum + parseFloat(b.total || '0'), 0);
-  const occupancyPct = Math.round((dayOccupied / totalCapacity) * 100);
+  const occupancyPct = Math.min(100, Math.round((dayOccupied / totalCapacity) * 100));
 
   // Month Grid Calculation
   const year = currentMonth.getFullYear();
@@ -165,11 +169,11 @@ export default function AvailabilityCalendarPage() {
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase tracking-widest">
-              Section 4.C · Facility Availability Command
+              Availability & Schedule Command
             </span>
-            <h1 className="text-3xl font-black mt-2 tracking-tight">Availability Calendar & Schedule</h1>
+            <h1 className="text-3xl font-black mt-2 tracking-tight">Availability Calendar</h1>
             <p className="text-emerald-100/80 text-sm mt-1">
-              Interactive monthly calendar, day timelines, real-time capacity stats, and time-block management.
+              Monthly occupancy matrix, hourly timeline breakdowns, capacity controls, and date schedule actions.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -177,19 +181,19 @@ export default function AvailabilityCalendarPage() {
               onClick={() => setShowBlockTimeModal(true)}
               className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all border border-white/20 flex items-center shadow-sm"
             >
-              <Ban className="w-4 h-4 mr-2 text-amber-400" /> Block Time / Special Event
+              <Ban className="w-4 h-4 mr-2 text-amber-400" /> Block Time / Event
             </button>
             <button
               onClick={() => setShowNewBookingModal(true)}
               className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white rounded-xl text-xs font-bold transition-all flex items-center shadow-lg shadow-emerald-500/20"
             >
-              <Plus className="w-4 h-4 mr-2" /> + Manual Reservation
+              <Plus className="w-4 h-4 mr-2" /> + Create New Booking
             </button>
           </div>
         </div>
       </div>
 
-      {/* Facility & View Controls */}
+      {/* Facility & View Controls Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
         {/* Facility Selector */}
         {facilities.length > 0 && (
@@ -254,7 +258,7 @@ export default function AvailabilityCalendarPage() {
       <div className="flex flex-col lg:flex-row gap-6">
         {/* Left Column: Calendar Grid */}
         <div className="flex-1 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden">
-          {/* Calendar Month Header */}
+          {/* Calendar Month Header & Legend */}
           <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center space-x-4">
               <h2 className="text-xl font-black text-slate-900 dark:text-white">{monthLabel}</h2>
@@ -285,15 +289,16 @@ export default function AvailabilityCalendarPage() {
               </div>
             </div>
 
-            {/* Occupancy Legend */}
+            {/* Visual Indicators Legend */}
             <div className="flex items-center gap-3 text-[11px] font-bold text-slate-500">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> 0-33%</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 34-66%</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> 67-100%</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Low (0-33%)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Med (34-66%)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> High (67-100%)</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Closed</span>
             </div>
           </div>
 
-          {/* MONTH VIEW */}
+          {/* MONTH VIEW GRID */}
           {viewMode === 'month' && (
             <div className="p-4 sm:p-6 overflow-auto">
               <div className="grid grid-cols-7 gap-2 sm:gap-3">
@@ -312,18 +317,29 @@ export default function AvailabilityCalendarPage() {
                   const dayOcc = dayBookings.length;
                   const occRatio = dayOcc / totalCapacity;
 
+                  // Color coding per requirement 1A
                   let colorBadge = 'border-slate-100 dark:border-slate-800';
-                  if (dayOcc > 0) {
-                    if (occRatio >= 0.67) colorBadge = 'border-rose-400 bg-rose-50/30 dark:bg-rose-950/20';
-                    else if (occRatio >= 0.34) colorBadge = 'border-amber-400 bg-amber-50/30 dark:bg-amber-950/20';
-                    else colorBadge = 'border-emerald-400 bg-emerald-50/30 dark:bg-emerald-950/20';
+                  let statusMarker = null;
+
+                  if (selectedFacility?.operationalStatus === 'CLOSED') {
+                    colorBadge = 'border-slate-300 bg-slate-100 dark:bg-slate-800/60 opacity-60';
+                    statusMarker = <span className="text-[9px] font-bold text-slate-500 uppercase">Closed</span>;
+                  } else if (dayOcc > 0) {
+                    if (occRatio >= 0.8) {
+                      colorBadge = 'border-rose-400 bg-rose-50/40 dark:bg-rose-950/20';
+                      statusMarker = <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400">🔥 FULL</span>;
+                    } else if (occRatio >= 0.34) {
+                      colorBadge = 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/20';
+                    } else {
+                      colorBadge = 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20';
+                    }
                   }
 
                   return (
                     <div
                       key={dayNum}
                       onClick={() => setSelectedDate(dayDate)}
-                      className={`min-h-[110px] border rounded-2xl p-2.5 hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${colorBadge} ${
+                      className={`min-h-[115px] border rounded-2xl p-2.5 hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${colorBadge} ${
                         isSelected ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-md' : ''
                       }`}
                     >
@@ -331,10 +347,12 @@ export default function AvailabilityCalendarPage() {
                         <span className={`text-xs font-black ${isToday ? 'bg-emerald-600 text-white w-6 h-6 rounded-full flex items-center justify-center shadow-sm' : 'text-slate-800 dark:text-slate-200'}`}>
                           {dayNum}
                         </span>
-                        {dayOcc > 0 && (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {dayOcc} bkgs
-                          </span>
+                        {statusMarker ?? (
+                          dayOcc > 0 && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                              {dayOcc} bkgs
+                            </span>
+                          )
                         )}
                       </div>
 
@@ -346,8 +364,10 @@ export default function AvailabilityCalendarPage() {
                         ))}
                       </div>
 
-                      <div className="text-[9px] font-mono text-slate-400 text-right">
-                        {dayOcc}/{totalCapacity} slots
+                      {/* Capacity Indicator per 1A */}
+                      <div className="text-[9px] font-mono text-slate-400 flex justify-between items-center">
+                        <span>{dayOcc}/{totalCapacity} slots</span>
+                        <span className="font-bold">{Math.round(occRatio * 100)}%</span>
                       </div>
                     </div>
                   );
@@ -379,15 +399,15 @@ export default function AvailabilityCalendarPage() {
             </div>
           )}
 
-          {/* DAY VIEW (HOURLY TIMELINE) */}
+          {/* DAY / WEEK VIEW (HOURLY TIMELINE) */}
           {(viewMode === 'day' || viewMode === 'week') && (
             <div className="p-6 space-y-4">
-              <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                Hourly Timeline & Occupancy Breakdown ({selectedDate.toDateString()})
+              <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-emerald-500" /> Timeline & Hourly Occupancy ({selectedDate.toDateString()})
               </h3>
               <div className="space-y-2">
-                {Array.from({ length: 12 }).map((_, i) => {
-                  const hour = i + 8; // 8:00 to 19:00
+                {Array.from({ length: 14 }).map((_, i) => {
+                  const hour = i + 7; // 7:00 to 20:00
                   const isPeak = hour >= 10 && hour <= 14;
                   return (
                     <div key={hour} className="flex items-center gap-4 text-xs font-mono">
@@ -395,8 +415,8 @@ export default function AvailabilityCalendarPage() {
                       <div className={`flex-1 h-8 rounded-xl border p-2 flex items-center justify-between ${
                         isPeak ? 'bg-amber-500/10 border-amber-500/30 text-amber-600' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-600'
                       }`}>
-                        <span>{isPeak ? '🔥 Peak Hours' : 'Normal Flow'}</span>
-                        <span className="font-bold">{isPeak ? '85% Capacity' : '30% Capacity'}</span>
+                        <span>{isPeak ? '🔥 Peak Demand Hours' : 'Standard Availability'}</span>
+                        <span className="font-bold">{isPeak ? '85% Capacity' : '25% Capacity'}</span>
                       </div>
                     </div>
                   );
@@ -407,47 +427,58 @@ export default function AvailabilityCalendarPage() {
         </div>
 
         {/* 2. Selected Date Detail Panel (Right Sidebar) */}
-        <div className="w-full lg:w-96 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden shrink-0 space-y-6 p-6">
+        <div className="w-full lg:w-96 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden shrink-0 space-y-5 p-6">
           {/* A. Date Header */}
           <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
-            <span className="text-[10px] font-extrabold uppercase text-emerald-500 tracking-wider">Selected Date</span>
+            <span className="text-[10px] font-extrabold uppercase text-emerald-500 tracking-wider">Selected Date Detail</span>
             <h2 className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
               {selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
             </h2>
             <div className="flex justify-between items-center mt-3 text-xs">
-              <span className="text-slate-500 font-semibold">Status: <strong>Open 24/7</strong></span>
+              <span className="text-slate-500 font-semibold">Hours: <strong>06:00 - 24:00</strong></span>
               <button
                 onClick={() => handleFacilityStatusToggle(selectedFacility?.operationalStatus === 'ACTIVE' ? 'CLOSED' : 'ACTIVE')}
                 className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
               >
-                Toggle Status
+                {selectedFacility?.operationalStatus === 'ACTIVE' ? 'Close Facility' : 'Open Facility'}
               </button>
             </div>
           </div>
 
-          {/* B. Summary Statistics & Capacity Overview */}
+          {/* 1B & 2B. Quick Stats & Capacity Overview */}
           <div className="space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">Capacity & Revenue Forecast</h3>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">Quick Stats & Revenue Forecast</h3>
+            
+            {/* Quick Stats Grid per Requirement 1B */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-500">Confirmed Bookings</span>
+                <span className="text-slate-500">Reservations</span>
                 <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">{selectedDayBookings.length}</p>
               </div>
               <div className="bg-emerald-50 dark:bg-emerald-950/30 p-3 rounded-2xl border border-emerald-100 dark:border-emerald-900">
                 <span className="text-emerald-700 dark:text-emerald-300">Revenue Forecast</span>
                 <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono mt-0.5">{dayExpectedRevenue.toFixed(0)} ETB</p>
               </div>
+              <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-2xl border border-blue-100 dark:border-blue-900">
+                <span className="text-blue-700 dark:text-blue-300">Occupancy %</span>
+                <p className="text-xl font-black text-blue-700 dark:text-blue-300 font-mono mt-0.5">{occupancyPct}%</p>
+              </div>
+              <div className="bg-amber-50 dark:bg-amber-950/30 p-3 rounded-2xl border border-amber-100 dark:border-amber-900">
+                <span className="text-amber-700 dark:text-amber-300">Walk-in Slots</span>
+                <p className="text-xl font-black text-amber-700 dark:text-amber-300 font-mono mt-0.5">{walkinCapacity}</p>
+              </div>
             </div>
 
+            {/* Booking Breakdown per Requirement 2B */}
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 text-xs space-y-1.5">
-              <div className="flex justify-between"><span>Reservable Capacity:</span><span className="font-mono font-bold">{reservableCapacity} Slots</span></div>
-              <div className="flex justify-between"><span>Walk-in Capacity:</span><span className="font-mono font-bold">{walkinCapacity} Slots</span></div>
-              <div className="flex justify-between"><span>Occupied Today:</span><span className="font-mono font-bold text-emerald-600">{dayOccupied} Slots</span></div>
-              <div className="flex justify-between"><span>Available Spaces:</span><span className="font-mono font-bold text-indigo-500">{dayAvailable} Slots</span></div>
+              <div className="flex justify-between"><span>Confirmed:</span><span className="font-mono font-bold text-emerald-600">{dayConfirmed}</span></div>
+              <div className="flex justify-between"><span>Checked-In:</span><span className="font-mono font-bold text-blue-600">{dayCheckedIn}</span></div>
+              <div className="flex justify-between"><span>Completed:</span><span className="font-mono font-bold text-slate-600">{dayCompleted}</span></div>
+              <div className="flex justify-between"><span>Cancelled / No-show:</span><span className="font-mono font-bold text-rose-500">{dayCancelled + dayNoShow}</span></div>
             </div>
           </div>
 
-          {/* D. Today's Bookings List */}
+          {/* D. Today's Bookings List Table */}
           <div className="flex-1 space-y-3 overflow-y-auto max-h-72">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">Date Reservations ({selectedDayBookings.length})</h3>
             {selectedDayBookings.length === 0 ? (
@@ -460,24 +491,26 @@ export default function AvailabilityCalendarPage() {
                   className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs space-y-1.5 cursor-pointer hover:border-emerald-500 transition-colors"
                 >
                   <div className="flex justify-between font-mono font-bold">
-                    <span>{new Date(b.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{new Date(b.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(b.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     <span className="text-emerald-600">{b.total} ETB</span>
                   </div>
                   <div className="flex justify-between items-center text-slate-800 dark:text-slate-200">
                     <span className="font-bold">{b.driver?.name ?? 'Driver'}</span>
                     <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${STATUS_BADGES[b.status]}`}>{b.status}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400 font-mono text-[10px]">
+                  <div className="flex justify-between items-center text-slate-400 font-mono text-[10px]">
                     <span>Plate: {b.vehicle?.plateNumber ?? 'N/A'}</span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setContactModalUser({ name: b.driver?.name ?? 'Driver', phone: b.driver?.phone ?? '+251 91 100 2233' });
-                      }}
-                      className="text-emerald-500 font-bold hover:underline flex items-center gap-1"
-                    >
-                      <Phone className="w-3 h-3" /> Contact
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setContactModalUser({ name: b.driver?.name ?? 'Driver', phone: b.driver?.phone ?? '+251 91 100 2233' });
+                        }}
+                        className="text-emerald-500 font-bold hover:underline flex items-center gap-0.5"
+                      >
+                        <Phone className="w-3 h-3" /> Contact
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))
@@ -487,18 +520,21 @@ export default function AvailabilityCalendarPage() {
           {/* E. Actions for Selected Date */}
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="grid grid-cols-2 gap-2 text-xs">
+              <button onClick={() => setShowNotificationModal(true)} className="py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 font-bold rounded-xl flex items-center justify-center gap-1">
+                <Send className="w-3.5 h-3.5" /> Notify Customers
+              </button>
               <button onClick={handleExportDayReport} className="py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold rounded-xl text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1">
                 <Download className="w-3.5 h-3.5" /> Export CSV
               </button>
-              <button onClick={() => window.print()} className="py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold rounded-xl text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1">
-                <Printer className="w-3.5 h-3.5" /> Print Schedule
-              </button>
             </div>
+            <button onClick={() => window.print()} className="w-full py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold rounded-xl text-xs text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1">
+              <Printer className="w-3.5 h-3.5" /> Print Daily Schedule
+            </button>
             <Link
               href="/provider/bookings"
               className="block w-full py-2.5 text-center bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-md transition-all"
             >
-              View All Reservations
+              View All Bookings Page
             </Link>
           </div>
         </div>
@@ -558,6 +594,21 @@ export default function AvailabilityCalendarPage() {
             <input type="text" placeholder="Vehicle Plate (e.g. AA 3-99182)" className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl font-mono" />
             <button onClick={() => { alert('Manual reservation created.'); setShowNewBookingModal(false); }} className="w-full py-2.5 bg-emerald-600 text-white font-bold rounded-xl text-sm">
               Save Reservation
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Send Notifications Modal per Requirement 2E */}
+      {showNotificationModal && (
+        <Modal title="Broadcast Notification to Date Customers" onClose={() => setShowNotificationModal(false)}>
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold mb-1">Message Content</label>
+              <textarea placeholder="e.g. Friendly reminder: Entrance is via Gate B today due to construction." className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl h-24" />
+            </div>
+            <button onClick={() => { alert(`Broadcast notification sent to all ${selectedDayBookings.length} customers.`); setShowNotificationModal(false); }} className="w-full py-2.5 bg-indigo-600 text-white font-bold rounded-xl text-sm">
+              Send SMS & App Alert
             </button>
           </div>
         </Modal>
