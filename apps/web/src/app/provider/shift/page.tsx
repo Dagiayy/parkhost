@@ -56,7 +56,7 @@ export default function CashReconciliationPage() {
   }, [facilityId, date]);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <Banknote className="w-48 h-48" />
@@ -78,34 +78,34 @@ export default function CashReconciliationPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center gap-4">
+      <div className="card-3d bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center gap-4">
         {facilities.length > 0 && (
           <div className="flex items-center gap-2">
-            <label className="text-sm font-bold text-slate-700">Facility:</label>
+            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Facility:</label>
             <select
               value={facilityId}
               onChange={(e) => setFacilityId(e.target.value)}
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               {facilities.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.city})</option>)}
             </select>
           </div>
         )}
         <div className="flex items-center gap-2">
-          <label className="text-sm font-bold text-slate-700">Date:</label>
+          <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Date:</label>
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             max={new Date().toISOString().slice(0, 10)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
       </div>
 
-      {error && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl">{error}</div>}
+      {error && <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-sm p-4 rounded-xl">{error}</div>}
       {forbidden && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-4 rounded-xl flex items-center gap-2">
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-sm p-4 rounded-xl flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 flex-shrink-0" />
           This report needs the CAN_VIEW_FINANCIAL_REPORTS permission — ask your Super Admin to grant it.
         </div>
@@ -118,21 +118,21 @@ export default function CashReconciliationPage() {
       ) : report && !forbidden ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2"><Receipt className="w-5 h-5 text-slate-400" /> Transactions ({report.transactionCount})</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2"><Receipt className="w-5 h-5 text-slate-400" /> Transactions ({report.transactionCount})</h3>
               </div>
               {report.transactions.length === 0 ? (
                 <p className="text-sm text-slate-400 text-center py-8">No cash transactions recorded for this date.</p>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto">
                   {report.transactions.map((t) => (
-                    <div key={t.paymentId} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm">
+                    <div key={t.paymentId} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-lg text-sm">
                       <div>
-                        <p className="font-bold text-slate-800">{t.reference ?? t.paymentId.slice(0, 8)}</p>
-                        <p className="text-xs text-slate-500">{t.recordedBy} · {new Date(t.time).toLocaleTimeString()}</p>
+                        <p className="font-bold text-slate-800 dark:text-slate-200">{t.reference ?? t.paymentId.slice(0, 8)}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{t.recordedBy} · {new Date(t.time).toLocaleTimeString()}</p>
                       </div>
-                      <span className="font-mono font-bold text-emerald-700">{t.amount.toFixed(2)} ETB</span>
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{t.amount.toFixed(2)} ETB</span>
                     </div>
                   ))}
                 </div>
@@ -141,20 +141,20 @@ export default function CashReconciliationPage() {
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-center">
-                <Wallet className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
-                <p className="text-2xl font-bold text-emerald-800">{report.totalCashCollected.toFixed(2)} ETB</p>
-                <p className="text-xs text-emerald-600 font-bold uppercase">Total Cash Collected</p>
+            <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 space-y-4">
+              <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 rounded-xl p-4 text-center">
+                <Wallet className="w-6 h-6 text-emerald-600 dark:text-emerald-400 mx-auto mb-1" />
+                <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-300">{report.totalCashCollected.toFixed(2)} ETB</p>
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold uppercase">Total Cash Collected</p>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500 flex items-center gap-1.5"><Clock className="w-4 h-4" /> Date</span>
-                <span className="font-semibold text-slate-800">{report.date}</span>
+                <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><Clock className="w-4 h-4" /> Date</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{report.date}</span>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-              <h3 className="font-bold text-slate-900 flex items-center mb-4">
+            <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6">
+              <h3 className="font-bold text-slate-900 dark:text-white flex items-center mb-4">
                 <Users className="w-5 h-5 mr-2 text-slate-400" /> By Attendant
               </h3>
               {report.byAttendant.length === 0 ? (
@@ -162,9 +162,9 @@ export default function CashReconciliationPage() {
               ) : (
                 <div className="space-y-2">
                   {report.byAttendant.map((a) => (
-                    <div key={a.attendantId} className="flex justify-between items-center p-2.5 bg-slate-50 rounded-lg text-sm">
-                      <span className="font-semibold text-slate-700">{a.attendantName}</span>
-                      <span className="font-mono font-bold text-slate-900">{a.total.toFixed(2)} ETB <span className="text-xs text-slate-400 font-normal">({a.count})</span></span>
+                    <div key={a.attendantId} className="flex justify-between items-center p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-lg text-sm">
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{a.attendantName}</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">{a.total.toFixed(2)} ETB <span className="text-xs text-slate-400 font-normal">({a.count})</span></span>
                     </div>
                   ))}
                 </div>

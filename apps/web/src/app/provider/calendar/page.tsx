@@ -183,7 +183,7 @@ export default function AvailabilityCalendarPage() {
     <div
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12 focus:outline-none"
+      className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12 focus:outline-none"
     >
       {/* Header */}
       <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">

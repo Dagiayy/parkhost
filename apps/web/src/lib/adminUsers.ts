@@ -230,3 +230,28 @@ export function getUserActivityLog(id: string) {
     `/admin/audit-logs?actorId=${id}&pageSize=50`,
   );
 }
+
+// CLAUDE.md §5 - the 8 independently-toggleable Permission enum values. SUPER_ADMIN-only
+// endpoints (GET/PATCH /admin/users/:id/permissions), same gate as the existing
+// /admin/roles page - this reuses that backend surface for COMPANY_ADMIN targets instead
+// of Admin Dashboard staff.
+export type PermissionFlag =
+  | 'CAN_VIEW_FINANCIAL_REPORTS'
+  | 'CAN_APPROVE_OPERATORS'
+  | 'CAN_CHANGE_PRICES'
+  | 'CAN_PROCESS_REFUNDS'
+  | 'CAN_SUSPEND_ACCOUNTS'
+  | 'CAN_EXPORT_DATA'
+  | 'CAN_MANAGE_STAFF'
+  | 'CAN_EDIT_FACILITY';
+
+export function getUserPermissions(id: string) {
+  return apiFetch<{ permissions: PermissionFlag[] }>(`/admin/users/${id}/permissions`);
+}
+
+export function updateUserPermissions(id: string, permissions: PermissionFlag[]) {
+  return apiFetch<{ permissions: PermissionFlag[] }>(`/admin/users/${id}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions }),
+  });
+}

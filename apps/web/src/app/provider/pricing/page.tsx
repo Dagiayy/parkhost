@@ -98,7 +98,7 @@ export default function PricingPage() {
   const selectedFacility = facilities.find((f) => f.id === selectedFacilityId);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       <div className="bg-gradient-to-r from-slate-900 to-emerald-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <DollarSign className="w-48 h-48" />
@@ -113,12 +113,12 @@ export default function PricingPage() {
 
       {/* Facility Selector */}
       {facilities.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
-          <label className="text-sm font-bold text-slate-700">Select Facility:</label>
+        <div className="card-3d bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4">
+          <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Select Facility:</label>
           <select
             value={selectedFacilityId}
             onChange={(e) => setSelectedFacilityId(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             {facilities.map((f) => (
               <option key={f.id} value={f.id}>
@@ -132,7 +132,9 @@ export default function PricingPage() {
       {message && (
         <div
           className={`p-4 rounded-xl text-sm font-medium ${
-            message.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'
+            message.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
+              : 'bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-900'
           }`}
         >
           {message.text}
@@ -142,50 +144,50 @@ export default function PricingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Approved Rates & Request Form */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 space-y-6">
+          <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-8 space-y-6">
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-bold text-slate-900 flex items-center">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center">
                 <Lock className="w-5 h-5 mr-2 text-slate-400" />
                 Approved Base Rates
               </h2>
-              <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold flex items-center">
+              <span className="bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 px-3 py-1 rounded-full text-xs font-bold flex items-center">
                 <CheckCircle className="w-3 h-3 mr-1" /> Active
               </span>
             </div>
-            
-            <p className="text-sm text-slate-500">
+
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Under Rule #4, Facility Managers cannot edit base prices directly. Submitting a change request creates a pending entry for Super Admin review.
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                <p className="text-xs font-medium text-slate-500 mb-1">Hourly Rate</p>
-                <p className="text-3xl font-bold text-slate-900">
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Hourly Rate</p>
+                <p className="text-3xl font-bold text-slate-900 dark:text-white">
                   {pricing?.hourlyRate ?? selectedFacility?.pricePerHour ?? '20'} ETB
                 </p>
               </div>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                <p className="text-xs font-medium text-slate-500 mb-1">Daily Rate</p>
-                <p className="text-3xl font-bold text-slate-900">
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Daily Rate</p>
+                <p className="text-3xl font-bold text-slate-900 dark:text-white">
                   {pricing?.dailyRate ?? 'Not set'} {pricing?.dailyRate && 'ETB'}
                 </p>
               </div>
-              <div className="p-4 bg-rose-50 border border-rose-100 rounded-xl">
-                <p className="text-xs font-medium text-rose-600 mb-1 flex items-center">
+              <div className="p-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900 rounded-xl">
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400 mb-1 flex items-center">
                   <AlertTriangle className="w-3 h-3 mr-1" /> Overstay Penalty
                 </p>
-                <p className="text-3xl font-bold text-rose-700">
+                <p className="text-3xl font-bold text-rose-700 dark:text-rose-400">
                   {pricing?.overstayChargePerHour ?? '30'} <span className="text-xs font-medium">ETB / hr</span>
                 </p>
               </div>
             </div>
 
             {/* Request Form */}
-            <form onSubmit={handleSubmitRequest} className="border-t border-slate-100 pt-6 space-y-4">
-              <h3 className="font-bold text-slate-900 text-base">Request Price Change</h3>
+            <form onSubmit={handleSubmitRequest} className="border-t border-slate-100 dark:border-slate-800 pt-6 space-y-4">
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">Request Price Change</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Proposed Hourly Rate (ETB)</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Proposed Hourly Rate (ETB)</label>
                   <input
                     required
                     type="number"
@@ -194,11 +196,11 @@ export default function PricingPage() {
                     placeholder="e.g. 25.00"
                     value={proposedRate}
                     onChange={(e) => setProposedRate(e.target.value)}
-                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Overstay Charge (ETB/hr)</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Overstay Charge (ETB/hr)</label>
                   <input
                     required
                     type="number"
@@ -207,15 +209,15 @@ export default function PricingPage() {
                     placeholder="e.g. 30.00"
                     value={proposedOverstayRate}
                     onChange={(e) => setProposedOverstayRate(e.target.value)}
-                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Reason for Change</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Reason for Change</label>
                   <select
                     value={reasonPreset}
                     onChange={(e) => setReasonPreset(e.target.value)}
-                    className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-medium"
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-medium"
                   >
                     <option value="Market Adjustment">Market Adjustment</option>
                     <option value="Facility Upgrade">Facility Upgrade</option>
@@ -238,37 +240,37 @@ export default function PricingPage() {
 
         {/* Request History */}
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900 flex items-center">
-              <Clock className="w-5 h-5 mr-2 text-indigo-600" />
+          <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center">
+              <Clock className="w-5 h-5 mr-2 text-indigo-600 dark:text-indigo-400" />
               Request History
             </h2>
-            
+
             {history.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-6">No previous price change requests for this facility.</p>
             ) : (
               <div className="space-y-3">
                 {history.map((req) => (
-                  <div key={req.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-1 text-xs">
+                  <div key={req.id} className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-xl space-y-1 text-xs">
                     <div className="flex justify-between font-bold">
-                      <span className="text-slate-800">
+                      <span className="text-slate-800 dark:text-slate-200">
                         Hourly: {String(req.requestedChanges?.hourlyRate ?? '-')} ETB
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] uppercase ${
                           req.status === 'APPROVED'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
                             : req.status === 'PENDING'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
+                            : 'bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300'
                         }`}
                       >
                         {req.status}
                       </span>
                     </div>
-                    {req.note && <p className="text-slate-500 italic">&quot;{req.note}&quot;</p>}
+                    {req.note && <p className="text-slate-500 dark:text-slate-400 italic">&quot;{req.note}&quot;</p>}
                     {req.status === 'REJECTED' && req.rejectionReason && (
-                      <p className="text-rose-600">Rejected: &quot;{req.rejectionReason}&quot;</p>
+                      <p className="text-rose-600 dark:text-rose-400">Rejected: &quot;{req.rejectionReason}&quot;</p>
                     )}
                     <p className="text-slate-400 text-[10px]">{new Date(req.createdAt).toLocaleDateString()}</p>
                   </div>

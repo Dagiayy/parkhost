@@ -1,10 +1,22 @@
 @import "tailwindcss";
 
+/* Tailwind v4 defaults `dark:` to the OS prefers-color-scheme media query. This app
+   toggles a `.dark`/`.light` class on <html> instead (see ThemeContext.tsx), so without
+   this line every `dark:` utility in the codebase silently ignores the in-app toggle and
+   follows the OS setting - the exact cause of pages rendering with a mismatched light
+   sidebar + dark content (or vice versa) regardless of what the theme switch says. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #090d16;
-  --foreground: #f8fafc;
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.dark {
+  --background: #090d16;
+  --foreground: #f8fafc;
 }
 
 @layer base {
@@ -19,6 +31,7 @@
     background-color: var(--background);
     color: var(--foreground);
     line-height: 1.5;
+    transition: background-color 0.3s ease, color 0.3s ease;
   }
 }
 
@@ -79,4 +92,86 @@
 
 .animate-pulse-glow {
   animation: pulseGlow 4s infinite ease-in-out;
+}
+
+/* 3D Depth System - tinted shadows (not flat black), a physical hover lift, and a glass
+   inner highlight to simulate edge refraction. Applied to stat tiles and primary cards. */
+.card-3d {
+  position: relative;
+  transform: translateZ(0);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 20px -8px rgba(15, 23, 42, 0.12);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease;
+}
+
+.card-3d:hover {
+  transform: translateY(-3px) translateZ(0);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 20px 32px -12px rgba(16, 185, 129, 0.18);
+}
+
+.dark .card-3d {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
+}
+
+.dark .card-3d:hover {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 20px 36px -12px rgba(16, 185, 129, 0.25);
+}
+
+/* Inner highlight ring that simulates a refracted glass edge, on top of the existing
+   flat .glass-panel / .glass-panel-dark background fills. */
+.glass-edge {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.dark .glass-edge {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Cursor-tracked spotlight border - set --x/--y from a mousemove handler (see
+   SpotlightCard in components/SpotlightCard.tsx) to light up the edge under the pointer. */
+.spotlight-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.spotlight-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    240px circle at var(--x, 50%) var(--y, 50%),
+    rgba(16, 185, 129, 0.55),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.spotlight-border:hover::before {
+  opacity: 1;
+}
+
+/* Fixed-perspective tilt for stat tiles / metric cards - a static "leaning toward the
+   viewer" 3D presence rather than a flat rectangle. */
+.tile-3d {
+  transform: perspective(800px) rotateX(1.5deg);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tile-3d:hover {
+  transform: perspective(800px) rotateX(0deg) translateY(-2px) scale(1.015);
 }

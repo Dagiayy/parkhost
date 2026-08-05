@@ -19,6 +19,7 @@ import {
   Briefcase,
   CalendarCheck,
   Shield,
+  ShieldCheck,
   Search,
   Sparkles,
   UserCircle,
@@ -119,6 +120,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     { name: t.adminNav.notifications, href: '/admin/notifications', icon: Bell },
     { name: t.adminNav.analytics, href: '/admin/analytics', icon: PieChart },
     ...(user?.role === 'SUPER_ADMIN' ? [{ name: t.adminNav.roles, href: '/admin/roles', icon: Shield }] : []),
+    ...(user?.role === 'SUPER_ADMIN' ? [{ name: t.adminNav.operatorPermissions, href: '/admin/operators/permissions', icon: ShieldCheck }] : []),
     { name: t.adminNav.settings, href: '/admin/settings', icon: Settings },
   ];
 

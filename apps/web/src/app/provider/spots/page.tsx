@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { ApiError } from '@/lib/api';
 import { listMyFacilities, updateOperationalStatus, type Facility } from '@/lib/facilities';
 import { listFacilityBookings, type Booking } from '@/lib/bookings';
+import { SpotlightCard } from '@/components/SpotlightCard';
 
 const OP_STATUS_BADGES: Record<Facility['operationalStatus'], { label: string; badge: string }> = {
   ACTIVE: { label: 'Active', badge: 'bg-emerald-500/20 text-emerald-600 border-emerald-500/30' },
@@ -25,7 +26,6 @@ export default function FacilityManagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Facility | null>(null);
   const [activeTab, setActiveTab] = useState<ViewTab>('facilities');
 
   // Modals
@@ -73,7 +73,7 @@ export default function FacilityManagementPage() {
   const maintCount = spots.filter((s) => s.operationalStatus === 'MAINTENANCE').length;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       {/* Header & Global Controls */}
       <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
@@ -117,26 +117,26 @@ export default function FacilityManagementPage() {
 
           {/* Section A: Top Summary Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
+            <SpotlightCard className="tile-3d glass-edge bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
               <p className="text-2xl font-black font-mono text-white">{spots.length}</p>
               <p className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mt-0.5">Total Facilities</p>
-            </div>
-            <div className="bg-emerald-500/20 backdrop-blur-md rounded-2xl p-4 border border-emerald-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-emerald-500/20 backdrop-blur-md rounded-2xl p-4 border border-emerald-500/30">
               <p className="text-2xl font-black font-mono text-emerald-400">{activeCount}</p>
               <p className="text-[11px] font-semibold text-emerald-200 uppercase tracking-wider mt-0.5">Active</p>
-            </div>
-            <div className="bg-amber-500/20 backdrop-blur-md rounded-2xl p-4 border border-amber-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-amber-500/20 backdrop-blur-md rounded-2xl p-4 border border-amber-500/30">
               <p className="text-2xl font-black font-mono text-amber-400">{fullCount}</p>
               <p className="text-[11px] font-semibold text-amber-200 uppercase tracking-wider mt-0.5">Full</p>
-            </div>
-            <div className="bg-slate-500/20 backdrop-blur-md rounded-2xl p-4 border border-slate-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-slate-500/20 backdrop-blur-md rounded-2xl p-4 border border-slate-500/30">
               <p className="text-2xl font-black font-mono text-slate-300">{closedCount}</p>
               <p className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mt-0.5">Closed</p>
-            </div>
-            <div className="bg-orange-500/20 backdrop-blur-md rounded-2xl p-4 border border-orange-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-orange-500/20 backdrop-blur-md rounded-2xl p-4 border border-orange-500/30">
               <p className="text-2xl font-black font-mono text-orange-400">{maintCount}</p>
               <p className="text-[11px] font-semibold text-orange-200 uppercase tracking-wider mt-0.5">Maintenance</p>
-            </div>
+            </SpotlightCard>
           </div>
         </div>
       </div>
@@ -214,7 +214,7 @@ export default function FacilityManagementPage() {
                 return (
                   <div
                     key={spot.id}
-                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-md p-6 space-y-6"
+                    className="card-3d bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-6"
                   >
                     {/* Facility Header */}
                     <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -310,9 +310,9 @@ export default function FacilityManagementPage() {
 
                     {/* Action Bar */}
                     <div className="flex justify-end gap-3 pt-2">
-                      <button onClick={() => setSelected(spot)} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-white rounded-xl text-xs font-bold transition-all">
+                      <Link href={`/provider/spots/${spot.id}`} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-white rounded-xl text-xs font-bold transition-all">
                         View Full Specifications
-                      </button>
+                      </Link>
                       <Link href="/provider/settings" className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all">
                         Edit Facility Details
                       </Link>

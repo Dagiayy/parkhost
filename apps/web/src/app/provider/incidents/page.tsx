@@ -109,7 +109,7 @@ export default function IncidentsPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       <div className="bg-gradient-to-r from-slate-900 to-red-900 rounded-2xl p-8 text-white shadow-lg relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <ShieldAlert className="w-48 h-48" />
@@ -122,19 +122,19 @@ export default function IncidentsPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="card-3d bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
         {/* Tabs */}
-        <div className="p-4 border-b border-slate-100 bg-slate-50 flex gap-4 items-center">
-          <div className="flex bg-slate-200/50 p-1 rounded-xl w-full md:w-auto">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex gap-4 items-center">
+          <div className="flex bg-slate-200/50 dark:bg-slate-800 p-1 rounded-xl w-full md:w-auto">
             <button
               onClick={() => setActiveTab('new')}
-              className={`flex-1 md:flex-none px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'new' ? 'bg-white text-red-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`flex-1 md:flex-none px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'new' ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               Report Incident
             </button>
             <button
               onClick={() => setActiveTab('tracking')}
-              className={`flex-1 md:flex-none px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'tracking' ? 'bg-white text-red-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`flex-1 md:flex-none px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'tracking' ? 'bg-white dark:bg-slate-900 text-red-700 dark:text-red-400 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               Incident Tracker ({incidents.length})
             </button>
@@ -143,28 +143,28 @@ export default function IncidentsPage() {
 
         {activeTab === 'new' && (
           <form onSubmit={handleSubmit} className="p-8 max-w-3xl mx-auto">
-            <h2 className="text-2xl font-bold text-slate-900 mb-6">Create New Report</h2>
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">Create New Report</h2>
 
             {submitMsg && (
-              <div className={`mb-6 p-3 rounded-lg text-sm border ${submitMsg.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+              <div className={`mb-6 p-3 rounded-lg text-sm border ${submitMsg.type === 'ok' ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300'}`}>
                 {submitMsg.text}
               </div>
             )}
 
             <div className="space-y-6">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">Facility</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Facility</label>
                 <select
                   value={facilityId}
                   onChange={(e) => setFacilityId(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-red-500 outline-none text-sm font-semibold"
+                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-red-500 outline-none text-sm font-semibold"
                 >
                   {facilities.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.city})</option>)}
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">Type of Incident</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Type of Incident</label>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   {Object.entries(TYPE_LABELS).map(([id, label]) => (
                     <button
@@ -172,7 +172,9 @@ export default function IncidentsPage() {
                       type="button"
                       onClick={() => setIncidentType(id as IncidentType)}
                       className={`p-3 text-sm font-bold rounded-xl border-2 transition-all text-left ${
-                        incidentType === id ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                        incidentType === id
+                          ? 'border-red-500 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                       }`}
                     >
                       {label}
@@ -183,29 +185,29 @@ export default function IncidentsPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">Related Booking ID (Optional)</label>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Related Booking ID (Optional)</label>
                   <input
                     type="text"
                     value={linkedBookingId}
                     onChange={(e) => setLinkedBookingId(e.target.value)}
                     placeholder="Booking UUID, if known"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-red-500 outline-none font-mono text-sm"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-red-500 outline-none font-mono text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">License Plate (Optional)</label>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">License Plate (Optional)</label>
                   <input
                     type="text"
                     value={plateNumber}
                     onChange={(e) => setPlateNumber(e.target.value)}
                     placeholder="e.g. AA-12345"
-                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-red-500 outline-none uppercase font-mono text-sm"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-red-500 outline-none uppercase font-mono text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">Description & Notes</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Description & Notes</label>
                 <textarea
                   required
                   minLength={5}
@@ -213,11 +215,11 @@ export default function IncidentsPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Provide a detailed description of what happened..."
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-red-500 outline-none resize-none"
+                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-red-500 outline-none resize-none"
                 />
               </div>
 
-              <div className="pt-4 flex justify-end border-t border-slate-100">
+              <div className="pt-4 flex justify-end border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="submit"
                   disabled={submitting}
@@ -233,13 +235,13 @@ export default function IncidentsPage() {
 
         {activeTab === 'tracking' && (
           <div className="overflow-x-auto">
-            {error && <div className="m-6 bg-rose-50 border border-rose-200 text-rose-700 text-sm p-4 rounded-xl">{error}</div>}
+            {error && <div className="m-6 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-sm p-4 rounded-xl">{error}</div>}
             {loading ? (
               <div className="text-center py-12 text-slate-400 text-sm">Loading incidents...</div>
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-sm font-semibold text-slate-500 uppercase tracking-wider">
+                  <tr className="bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <th className="p-4 pl-6">Incident</th>
                     <th className="p-4">Type</th>
                     <th className="p-4">Status</th>
@@ -248,19 +250,19 @@ export default function IncidentsPage() {
                     <th className="p-4 pr-6 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {incidents.length === 0 ? (
                     <tr><td colSpan={6} className="text-center py-12 text-slate-400 text-sm">No incidents reported yet.</td></tr>
                   ) : (
                     incidents.map((inc) => (
-                      <tr key={inc.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="p-4 pl-6 font-mono font-bold text-slate-900">{inc.id.slice(0, 8)}...</td>
-                        <td className="p-4 font-medium text-slate-700">{TYPE_LABELS[inc.type]}</td>
+                      <tr key={inc.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="p-4 pl-6 font-mono font-bold text-slate-900 dark:text-white">{inc.id.slice(0, 8)}...</td>
+                        <td className="p-4 font-medium text-slate-700 dark:text-slate-300">{TYPE_LABELS[inc.type]}</td>
                         <td className="p-4"><StatusBadge status={inc.status} /></td>
-                        <td className="p-4 text-sm text-slate-600">{inc.reporter?.name ?? 'Unknown'}</td>
-                        <td className="p-4 text-sm text-slate-500">{new Date(inc.createdAt).toLocaleString()}</td>
+                        <td className="p-4 text-sm text-slate-600 dark:text-slate-400">{inc.reporter?.name ?? 'Unknown'}</td>
+                        <td className="p-4 text-sm text-slate-500 dark:text-slate-400">{new Date(inc.createdAt).toLocaleString()}</td>
                         <td className="p-4 pr-6 text-right">
-                          <button onClick={() => setSelected(inc)} className="text-sm font-bold text-emerald-600 hover:underline">View Details</button>
+                          <button onClick={() => setSelected(inc)} className="text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline">View Details</button>
                         </td>
                       </tr>
                     ))
@@ -315,34 +317,34 @@ function IncidentModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+    <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <h2 className="font-bold text-slate-900 text-lg">{TYPE_LABELS[incident.type]}</h2>
+            <h2 className="font-bold text-slate-900 dark:text-white text-lg">{TYPE_LABELS[incident.type]}</h2>
             <p className="text-xs text-slate-400 font-mono mt-0.5">{incident.id}</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-white"><X className="w-5 h-5" /></button>
         </div>
         <div className="p-5 space-y-4">
-          {err && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg">{err}</div>}
+          {err && <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs p-3 rounded-lg">{err}</div>}
 
           <div className="flex items-center gap-2">
             <StatusBadge status={incident.status} />
-            <span className="text-xs text-slate-500">Reported by {incident.reporter?.name ?? 'Unknown'} ({incident.reporterRole}) at {incident.facility?.name ?? '—'}</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">Reported by {incident.reporter?.name ?? 'Unknown'} ({incident.reporterRole}) at {incident.facility?.name ?? '—'}</span>
           </div>
 
-          <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-sm text-slate-700 whitespace-pre-wrap">
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-lg p-3 text-sm text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
             {incident.notes}
           </div>
 
           {incident.resolutionNotes && (
-            <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-sm text-emerald-800">
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 rounded-lg p-3 text-sm text-emerald-800 dark:text-emerald-300">
               <span className="font-bold">Resolution:</span> {incident.resolutionNotes}
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             {!incident.assignedToUserId && currentUserId && (
               <ActionButton icon={User} label="Assign to Me" busy={busy === 'assign'} onClick={() => run('assign', () => assignIncident(incident.id, currentUserId))} />
             )}
@@ -395,10 +397,10 @@ function ActionButton({
 }) {
   const colors =
     variant === 'rose'
-      ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200'
+      ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border-rose-200 dark:border-rose-900'
       : variant === 'emerald'
       ? 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600'
-      : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200';
+      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700';
   return (
     <button
       onClick={onClick}
@@ -412,13 +414,13 @@ function ActionButton({
 }
 
 function StatusBadge({ status }: { status: IncidentStatus }) {
-  let color = 'bg-slate-100 text-slate-600 border-slate-200';
+  let color = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
   let Icon = Clock;
-  if (status === 'OPEN') { color = 'bg-rose-50 text-rose-700 border-rose-200'; Icon = AlertTriangle; }
-  if (status === 'ASSIGNED' || status === 'IN_REVIEW') { color = 'bg-blue-50 text-blue-700 border-blue-200'; Icon = Clock; }
-  if (status === 'ESCALATED') { color = 'bg-indigo-50 text-indigo-700 border-indigo-200 font-extrabold'; Icon = AlertOctagon; }
-  if (status === 'RESOLVED') { color = 'bg-emerald-50 text-emerald-700 border-emerald-200'; Icon = CheckCircle2; }
-  if (status === 'REOPENED') { color = 'bg-amber-50 text-amber-700 border-amber-200'; Icon = RotateCcw; }
+  if (status === 'OPEN') { color = 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900'; Icon = AlertTriangle; }
+  if (status === 'ASSIGNED' || status === 'IN_REVIEW') { color = 'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900'; Icon = Clock; }
+  if (status === 'ESCALATED') { color = 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900 font-extrabold'; Icon = AlertOctagon; }
+  if (status === 'RESOLVED') { color = 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'; Icon = CheckCircle2; }
+  if (status === 'REOPENED') { color = 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900'; Icon = RotateCcw; }
 
   return (
     <span className={`px-2.5 py-1 text-xs font-bold rounded-md border inline-flex items-center gap-1 ${color}`}>

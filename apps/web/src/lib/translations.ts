@@ -48,6 +48,7 @@ export interface TranslationDictionary {
     notifications: string;
     analytics: string;
     roles: string;
+    operatorPermissions: string;
     settings: string;
   };
   providerNav: {
@@ -156,6 +157,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       notifications: 'Notifications',
       analytics: 'Analytics',
       roles: 'Roles & RBAC',
+      operatorPermissions: 'Operator Permissions',
       settings: 'Settings',
     },
     providerNav: {
@@ -262,6 +264,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       notifications: 'ማስታወቂያዎች',
       analytics: 'አናሊቲክስ',
       roles: 'ስልጣኖች (RBAC)',
+      operatorPermissions: 'የኦፐሬተር ፍቃዶች',
       settings: 'ማስተካከያዎች',
     },
     providerNav: {

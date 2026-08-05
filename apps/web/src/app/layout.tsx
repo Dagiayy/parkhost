@@ -27,7 +27,7 @@ export default function RootLayout({
           crossOrigin=""
         />
       </head>
-      <body className="min-h-full flex flex-col font-sans bg-slate-950 text-slate-100 dark:bg-slate-950 dark:text-slate-100 antialiased">
+      <body className="min-h-full flex flex-col font-sans bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased">
         <AuthProvider>
           <LanguageProvider>
             <ThemeProvider>{children}</ThemeProvider>

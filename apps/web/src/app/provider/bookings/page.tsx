@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import {
   ListOrdered, Search, MapPin, Car, CheckCircle, Clock, RefreshCw, User, X, Hash,
   CreditCard, Calendar, AlertCircle, AlertTriangle, ArrowRight, UserX, MoveRight,
-  Plus, BellRing, Phone
+  Plus, BellRing, Phone, Mail, History
 } from 'lucide-react';
 import { listMyFacilities, Facility } from '@/lib/facilities';
 import { listFacilityBookings, cancelBooking, Booking } from '@/lib/bookings';
+import { SpotlightCard } from '@/components/SpotlightCard';
 
 export default function ReservationsManagementPage() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
@@ -135,7 +136,7 @@ export default function ReservationsManagementPage() {
   });
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
       {/* Header & Section A */}
       <div className="bg-gradient-to-r from-slate-900 via-amber-950 to-slate-900 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
@@ -170,22 +171,22 @@ export default function ReservationsManagementPage() {
 
           {/* Section 4A Top Metrics Summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
+            <SpotlightCard className="tile-3d glass-edge bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
               <p className="text-2xl font-black font-mono text-white">{upcoming48h.length}</p>
               <p className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider mt-0.5">Total Upcoming (48h)</p>
-            </div>
-            <div className="bg-emerald-500/20 backdrop-blur-md rounded-2xl p-4 border border-emerald-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-emerald-500/20 backdrop-blur-md rounded-2xl p-4 border border-emerald-500/30">
               <p className="text-2xl font-black font-mono text-emerald-400">{arrivingToday.length}</p>
               <p className="text-[11px] font-semibold text-emerald-200 uppercase tracking-wider mt-0.5">Arriving Today</p>
-            </div>
-            <div className="bg-amber-500/20 backdrop-blur-md rounded-2xl p-4 border border-amber-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-amber-500/20 backdrop-blur-md rounded-2xl p-4 border border-amber-500/30">
               <p className="text-2xl font-black font-mono text-amber-300">{arrivingTomorrow.length}</p>
               <p className="text-[11px] font-semibold text-amber-200 uppercase tracking-wider mt-0.5">Arriving Tomorrow</p>
-            </div>
-            <div className="bg-rose-500/20 backdrop-blur-md rounded-2xl p-4 border border-rose-500/30">
+            </SpotlightCard>
+            <SpotlightCard className="tile-3d glass-edge bg-rose-500/20 backdrop-blur-md rounded-2xl p-4 border border-rose-500/30">
               <p className="text-2xl font-black font-mono text-rose-300">{lateArrivals.length}</p>
               <p className="text-[11px] font-semibold text-rose-200 uppercase tracking-wider mt-0.5">High Risk / Late</p>
-            </div>
+            </SpotlightCard>
           </div>
 
           {/* Alerts Banner */}
@@ -221,7 +222,7 @@ export default function ReservationsManagementPage() {
       )}
 
       {/* Section 4B Reservations Table & Filter Tabs */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden space-y-4">
+      <div className="card-3d bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden space-y-4">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
           <div className="flex gap-2">
             <button
@@ -362,6 +363,7 @@ export default function ReservationsManagementPage() {
       {selected && (
         <BookingDetailModal
           booking={selected}
+          allFacilityBookings={bookings}
           onClose={() => setSelected(null)}
           onCheckIn={() => { setSelected(null); handleCheckIn(selected); }}
           onNoShow={() => { setSelected(null); handleNoShow(selected); }}
@@ -396,6 +398,7 @@ export default function ReservationsManagementPage() {
 
 function BookingDetailModal({
   booking,
+  allFacilityBookings,
   onClose,
   onCheckIn,
   onNoShow,
@@ -403,12 +406,20 @@ function BookingDetailModal({
   onCancel,
 }: {
   booking: Booking;
+  allFacilityBookings: Booking[];
   onClose: () => void;
   onCheckIn: () => void;
   onNoShow: () => void;
   onMoveSpot: () => void;
   onCancel?: () => void;
 }) {
+  // Driver history at this facility - derived from the bookings already loaded for the
+  // facility, so this needs no extra API call.
+  const driverBookings = allFacilityBookings.filter((b) => b.driverId === booking.driverId);
+  const completedCount = driverBookings.filter((b) => b.status === 'COMPLETED').length;
+  const noShowCount = driverBookings.filter((b) => b.status === 'NO_SHOW').length;
+  const cancelledCount = driverBookings.filter((b) => b.status === 'CANCELLED').length;
+
   return (
     <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-xl max-h-[85vh] overflow-y-auto">
@@ -445,9 +456,33 @@ function BookingDetailModal({
 
           <div>
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5"><User className="w-3.5 h-3.5" /> Driver & Vehicle</h3>
-            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-xl p-3 text-sm space-y-1">
+            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-xl p-3 text-sm space-y-1.5">
               <p><span className="font-bold text-slate-800 dark:text-white">{booking.driver?.name ?? 'Driver'}</span> {booking.driver?.phone && <span className="text-slate-400">· {booking.driver.phone}</span>}</p>
+              {booking.driver?.email && (
+                <p className="text-slate-500 text-xs flex items-center gap-1"><Mail className="w-3 h-3" /> {booking.driver.email}</p>
+              )}
               <p className="text-slate-500 font-mono text-xs flex items-center gap-1"><Car className="w-3 h-3" /> {booking.vehicle?.plateNumber ?? '—'} ({booking.vehicle?.vehicleType ?? '—'})</p>
+              {booking.driver?.id && (
+                <p className="text-slate-400 font-mono text-[10px]">Driver ID: {booking.driver.id}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5"><History className="w-3.5 h-3.5" /> Driver History at This Facility</h3>
+            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-xl p-3 text-sm grid grid-cols-3 gap-2 text-center">
+              <div>
+                <p className="text-lg font-black text-slate-900 dark:text-white">{driverBookings.length}</p>
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider">Total Visits</p>
+              </div>
+              <div>
+                <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">{completedCount}</p>
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider">Completed</p>
+              </div>
+              <div>
+                <p className={`text-lg font-black ${noShowCount + cancelledCount > 0 ? 'text-rose-500' : 'text-slate-400'}`}>{noShowCount + cancelledCount}</p>
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider">No-Show / Cancelled</p>
+              </div>
             </div>
           </div>
 
