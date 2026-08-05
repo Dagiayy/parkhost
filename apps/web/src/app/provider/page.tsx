@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { LayoutDashboard, MapPin, Users, DollarSign, Calendar, Plus, CalendarOff, LineChart as LineChartIcon, Loader2, X, Car, Clock, Sparkles } from 'lucide-react';
+import { LayoutDashboard, MapPin, Users, DollarSign, Calendar, Plus, CalendarOff, LineChart as LineChartIcon, Loader2, X, Car, Clock, ArrowRight, Eye } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { listMyFacilities, Facility } from '@/lib/facilities';
 import { listFacilityBookings, Booking } from '@/lib/bookings';
 import { getBookingsRevenueReport, BookingsRevenueRow } from '@/lib/reports';
@@ -31,6 +32,7 @@ export default function ProviderDashboard() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const { theme } = useTheme();
+  const router = useRouter();
   const isDark = theme === 'dark';
 
   const [facilities, setFacilities] = useState<Facility[]>([]);
@@ -161,12 +163,48 @@ export default function ProviderDashboard() {
         </div>
       ) : (
         <>
-          {/* KPI Cards */}
+          {/* KPI Cards linked directly to detailed management pages */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <KpiCard isDark={isDark} title="Active Spots" value={String(activeSpots)} sub={`${facilities.length} total facilities`} icon={MapPin} color="bg-emerald-500" onClick={() => setKpiDetail('spots')} />
-            <KpiCard isDark={isDark} title="Currently Occupied" value={String(totalOccupied)} sub={`${occupancyPct}% capacity`} icon={Users} color="bg-indigo-500" onClick={() => setKpiDetail('occupied')} />
-            <KpiCard isDark={isDark} title="Today's Revenue" value={reportsForbidden ? '—' : `${todayRevenueTotal.toFixed(0)} ETB`} sub="So far today" icon={DollarSign} color="bg-teal-500" onClick={reportsForbidden ? undefined : () => setKpiDetail('revenue')} />
-            <KpiCard isDark={isDark} title="Upcoming Bookings" value={String(upcomingBookings)} sub="Next 48 hours" icon={Calendar} color="bg-amber-500" onClick={() => setKpiDetail('upcoming')} />
+            <KpiCard
+              isDark={isDark}
+              title="Active Spots"
+              value={`${activeSpots} Active`}
+              sub={`${facilities.length} Total Facilities`}
+              icon={MapPin}
+              color="bg-emerald-500"
+              href="/provider/spots"
+              onQuickView={() => setKpiDetail('spots')}
+            />
+            <KpiCard
+              isDark={isDark}
+              title="Currently Occupied"
+              value={`${totalOccupied} Occupied`}
+              sub={`${occupancyPct}% Capacity`}
+              icon={Users}
+              color="bg-indigo-500"
+              href="/provider/occupancy"
+              onQuickView={() => setKpiDetail('occupied')}
+            />
+            <KpiCard
+              isDark={isDark}
+              title="Today's Revenue"
+              value={reportsForbidden ? '—' : `${todayRevenueTotal.toFixed(0)} ETB`}
+              sub="Financials & Cash Management"
+              icon={DollarSign}
+              color="bg-teal-500"
+              href="/provider/earnings"
+              onQuickView={reportsForbidden ? undefined : () => setKpiDetail('revenue')}
+            />
+            <KpiCard
+              isDark={isDark}
+              title="Upcoming Bookings"
+              value={`${upcomingBookings} Bookings`}
+              sub="Next 48 Hours"
+              icon={Calendar}
+              color="bg-amber-500"
+              href="/provider/bookings"
+              onQuickView={() => setKpiDetail('upcoming')}
+            />
           </div>
 
           {/* Charts Row */}
@@ -180,6 +218,9 @@ export default function ProviderDashboard() {
                   <LineChartIcon className="w-4 h-4 mr-2 text-emerald-500" />
                   Revenue (Last 7 Days)
                 </h3>
+                <Link href="/provider/earnings" className="text-xs text-emerald-500 font-bold hover:underline flex items-center gap-1">
+                  Financial Reports <ArrowRight className="w-3 h-3" />
+                </Link>
               </div>
               {reportsForbidden ? (
                 <div className="h-72 flex items-center justify-center text-slate-400 text-sm">Revenue data requires CAN_VIEW_FINANCIAL_REPORTS.</div>
@@ -207,7 +248,12 @@ export default function ProviderDashboard() {
             <div className={`rounded-3xl border p-6 shadow-xl ${
               isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl' : 'bg-white border-slate-200'
             }`}>
-              <h3 className={`font-bold text-sm mb-6 ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>Current Occupancy</h3>
+              <div className="flex items-center justify-between mb-6">
+                <h3 className={`font-bold text-sm ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>Current Occupancy</h3>
+                <Link href="/provider/occupancy" className="text-xs text-indigo-500 font-bold hover:underline flex items-center gap-1">
+                  Gate Controls <ArrowRight className="w-3 h-3" />
+                </Link>
+              </div>
               <div className="h-48 w-full relative">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -265,26 +311,43 @@ export default function ProviderDashboard() {
   );
 }
 
-function KpiCard({ title, value, sub, icon: Icon, color, onClick, isDark }: { title: string, value: string, sub: string, icon: React.ElementType, color: string, onClick?: () => void, isDark: boolean }) {
+function KpiCard({ title, value, sub, icon: Icon, color, href, onQuickView, isDark }: { title: string, value: string, sub: string, icon: React.ElementType, color: string, href: string, onQuickView?: () => void, isDark: boolean }) {
+  const router = useRouter();
+
   return (
     <div
-      onClick={onClick}
-      className={`border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all cursor-default group relative overflow-hidden ${
-        isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-500/40'
-      } ${onClick ? 'cursor-pointer' : ''}`}
+      onClick={() => router.push(href)}
+      className={`border rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all cursor-pointer group relative overflow-hidden ${
+        isDark ? 'bg-slate-900/80 border-slate-800/80 backdrop-blur-xl hover:border-emerald-500/50 hover:shadow-emerald-500/10' : 'bg-white border-slate-200 hover:border-emerald-500/50 hover:shadow-emerald-500/10'
+      }`}
     >
       <div className="flex justify-between items-start mb-4">
         <div className={`p-2.5 rounded-xl ${color} text-white shadow-md group-hover:scale-105 transition-transform`}>
           <Icon className="w-5 h-5" />
         </div>
+        {onQuickView && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickView();
+            }}
+            className="text-[11px] font-bold text-slate-400 hover:text-emerald-500 bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-500/20 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1 z-10"
+            title="Quick Modal Preview"
+          >
+            <Eye className="w-3 h-3" /> Quick View
+          </button>
+        )}
       </div>
       <div>
-        <p className={`text-2xl font-black font-mono tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>{value}</p>
+        <p className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>{value}</p>
         <h3 className="text-slate-500 dark:text-slate-400 text-xs font-semibold mt-1">{title}</h3>
       </div>
-      <div className={`mt-4 pt-3 border-t flex items-center text-xs text-slate-400 ${isDark ? 'border-slate-800/80' : 'border-slate-100'}`}>
+      <div className={`mt-4 pt-3 border-t flex items-center justify-between text-xs text-slate-400 ${isDark ? 'border-slate-800/80' : 'border-slate-100'}`}>
         <span>{sub}</span>
-        {onClick && <span className="ml-auto text-emerald-500 font-bold opacity-0 group-hover:opacity-100 transition-opacity">Details →</span>}
+        <span className="text-emerald-500 font-bold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+          Open Details <ArrowRight className="w-3 h-3" />
+        </span>
       </div>
     </div>
   );
@@ -319,7 +382,7 @@ function KpiDetailModal({
   isDark: boolean;
 }) {
   const titles: Record<Exclude<KpiDetail, null>, string> = {
-    spots: 'Your Parking Spots',
+    spots: 'Your Parking Spots Summary',
     occupied: 'Current Occupancy by Facility',
     revenue: "Today's Revenue by Facility",
     upcoming: 'Upcoming Bookings (Next 48 Hours)',
