@@ -14,6 +14,9 @@ import 'package:park_spot/features/reviews/data/reviews_api.dart';
 import 'package:park_spot/features/support/presentation/support_screen.dart';
 import 'package:park_spot/providers/app_providers.dart';
 import 'package:park_spot/shared/widgets/primary_button.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
+import 'package:park_spot/shared/widgets/shimmer_skeleton.dart';
 import 'package:park_spot/providers/saved_spots_provider.dart';
 
 const _vehicleTypeLabels = {
@@ -84,7 +87,7 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
       height: size.height * 0.85,
       decoration: BoxDecoration(color: theme.scaffoldBackgroundColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SpotDetailsSkeleton()
           : _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
               : _buildContent(context, theme, isSaved),
@@ -142,24 +145,47 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(facility.name, style: theme.textTheme.displayLarge?.copyWith(fontSize: 24, height: 1.2)),
+                              Text(
+                                facility.name,
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.2,
+                                  letterSpacing: -0.4,
+                                  color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                                ),
+                              ),
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  Icon(LucideIcons.star, size: 16, color: Colors.amber),
+                                  const Icon(LucideIcons.star, size: 16, color: Colors.amber),
                                   const SizedBox(width: 4),
                                   Text(
                                     reviews.averageRating != null ? '${reviews.averageRating!.toStringAsFixed(1)} (${reviews.total})' : 'No reviews yet',
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                                    ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 6),
                               Row(
                                 children: [
-                                  Icon(LucideIcons.mapPin, size: 16, color: theme.colorScheme.secondary),
+                                  Icon(LucideIcons.mapPin, size: 16, color: theme.brightness == Brightness.dark ? AppTheme.accentDark : const Color(0xFF111111)),
                                   const SizedBox(width: 4),
-                                  Expanded(child: Text(facility.landmarks ?? facility.address, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 14), maxLines: 2)),
+                                  Expanded(
+                                    child: Text(
+                                      facility.landmarks ?? facility.address,
+                                      style: TextStyle(
+                                        color: theme.brightness == Brightness.dark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      maxLines: 2,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],
@@ -168,18 +194,35 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                         const SizedBox(width: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(16)),
+                          decoration: BoxDecoration(
+                            color: theme.brightness == Brightness.dark ? const Color(0xFF26262B) : const Color(0xFF111111),
+                            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                          ),
                           child: Column(
                             children: [
-                              Text('${facility.pricePerHour.toStringAsFixed(0)}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: theme.primaryColor)),
-                              Text('ETB/hour', style: TextStyle(fontSize: 11, color: theme.primaryColor)),
+                              Text(
+                                '${facility.pricePerHour.toStringAsFixed(0)}',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.brightness == Brightness.dark ? AppTheme.accentDark : Colors.white,
+                                ),
+                              ),
+                              Text(
+                                'ETB/hour',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.brightness == Brightness.dark ? AppTheme.accentDark : Colors.white,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 24),
-                    Divider(color: theme.dividerColor.withOpacity(0.1)),
+                    Divider(color: theme.brightness == Brightness.dark ? AppTheme.borderDark : AppTheme.borderLight),
                     const SizedBox(height: 24),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -190,16 +233,28 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       ],
                     ),
                     const SizedBox(height: 24),
-                    Text('Reviews', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Reviews',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     if (reviews.reviews.isEmpty)
-                      Text('No reviews yet.', style: TextStyle(color: Colors.grey))
+                      Text(
+                        'No reviews yet.',
+                        style: TextStyle(
+                          color: theme.brightness == Brightness.dark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
                     else
                       ...reviews.reviews.take(3).map((review) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: theme.dividerColor.withOpacity(0.05))),
+                            padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+                            child: PremiumCard(
+                              outerRadius: AppTheme.radiusLg,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -210,20 +265,41 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                                   ),
                                   if (review.comment != null) ...[
                                     const SizedBox(height: 8),
-                                    Text(review.comment!, style: TextStyle(fontSize: 14)),
+                                    Text(
+                                      review.comment!,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                                      ),
+                                    ),
                                   ],
                                   if (review.reply != null) ...[
                                     const SizedBox(height: 8),
-                                    Text('Reply: ${review.reply}', style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: Colors.grey)),
+                                    Text(
+                                      'Reply: ${review.reply}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontStyle: FontStyle.italic,
+                                        color: theme.brightness == Brightness.dark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+                                      ),
+                                    ),
                                   ],
                                 ],
                               ),
                             ),
                           )),
                     const SizedBox(height: 16),
-                    Divider(color: theme.dividerColor.withOpacity(0.1)),
+                    Divider(color: theme.brightness == Brightness.dark ? AppTheme.borderDark : AppTheme.borderLight),
                     const SizedBox(height: 24),
-                    Text('Amenities', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Amenities',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     Wrap(
                       spacing: 12,
@@ -237,16 +313,46 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       ],
                     ),
                     const SizedBox(height: 32),
-                    Text('Entrance / Landmarks', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Entrance / Landmarks',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                      ),
+                    ),
                     const SizedBox(height: 8),
-                    Text(facility.landmarks ?? 'No landmark directions provided for this facility yet.', style: TextStyle(fontSize: 14, color: Colors.grey, height: 1.5)),
+                    Text(
+                      facility.landmarks ?? 'No landmark directions provided for this facility yet.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: theme.brightness == Brightness.dark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+                        fontWeight: FontWeight.w600,
+                        height: 1.5,
+                      ),
+                    ),
                     const SizedBox(height: 24),
-                    Text('Accepted Vehicles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Accepted Vehicles',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF111111),
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 16,
                       runSpacing: 8,
-                      children: facility.acceptedVehicleTypes.map((v) => Text('• ${_vehicleTypeLabels[v] ?? v}')).toList(),
+                      children: facility.acceptedVehicleTypes
+                          .map((v) => Text(
+                                '• ${_vehicleTypeLabels[v] ?? v}',
+                                style: TextStyle(
+                                  color: theme.brightness == Brightness.dark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ))
+                          .toList(),
                     ),
                     if (facility.cancellationPolicy != null) ...[
                       const SizedBox(height: 24),
@@ -328,6 +434,7 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                       Expanded(
                         child: PrimaryButton(
                           text: facility.reservableAvailable > 0 ? 'Reserve Now' : 'Fully Booked',
+                          trailingIcon: facility.reservableAvailable > 0 ? LucideIcons.arrowRight : null,
                           onPressed: facility.reservableAvailable > 0
                               ? () => Navigator.push(context, MaterialPageRoute(builder: (context) => BookingScreen(facility: facility)))
                               : null,
@@ -345,16 +452,28 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
   }
 
   Widget _amenityChip(BuildContext context, String label, IconData icon) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: theme.dividerColor.withOpacity(0.05))),
+      decoration: BoxDecoration(
+        color: isDark ? AppTheme.cardDark : AppTheme.cardLight,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: isDark ? AppTheme.borderDark : AppTheme.borderLight, width: 0.8),
+        boxShadow: AppTheme.softShadow(dark: isDark),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: theme.colorScheme.secondary),
+          Icon(icon, size: 18, color: isDark ? AppTheme.accentDark : AppTheme.accentLight),
           const SizedBox(width: 8),
-          Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: isDark ? Colors.white : const Color(0xFF111111),
+            ),
+          ),
         ],
       ),
     );
@@ -378,17 +497,35 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
   }
 
   Widget _buildStatColumn(BuildContext context, String label, String value, IconData icon) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       children: [
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Theme.of(context).cardColor, shape: BoxShape.circle),
-          child: Icon(icon, size: 24, color: Theme.of(context).primaryColor),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF26262B) : const Color(0xFFF4F4F6),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 24, color: isDark ? AppTheme.accentDark : const Color(0xFF111111)),
         ),
-        const SizedBox(height: 12),
-        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: isDark ? Colors.white : const Color(0xFF111111),
+          ),
+        ),
         const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodyMedium?.color)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: isDark ? const Color(0xFFD8D8D8) : const Color(0xFF111111),
+          ),
+        ),
       ],
     );
   }

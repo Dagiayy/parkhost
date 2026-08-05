@@ -9,9 +9,12 @@ import 'package:park_spot/features/facilities/data/facilities_api.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
 import 'package:park_spot/providers/app_providers.dart';
 import 'package:park_spot/shared/widgets/price_marker.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 import 'package:park_spot/features/map/presentation/widgets/search_overlay.dart';
 import 'package:park_spot/features/map/presentation/widgets/spot_peek_sheet.dart';
 import 'package:park_spot/features/map/presentation/widgets/filter_bottom_sheet.dart';
+import 'package:park_spot/shared/widgets/shimmer_skeleton.dart';
 
 /// Real GET /facilities/search - was 100% MockData.spots before (San Francisco
 /// coordinates, fake ratings). No geolocation plugin exists, so search runs around
@@ -160,51 +163,87 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
           SafeArea(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Top Header Greeting (Phone 1 Inspo)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(child: SearchOverlay()),
-                      const SizedBox(width: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-                        ),
-                        child: IconButton(
-                          icon: Icon(_isListView ? LucideIcons.map : LucideIcons.list),
-                          onPressed: () => setState(() => _isListView = !_isListView),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-                        ),
-                        child: IconButton(
-                          icon: Icon(LucideIcons.slidersHorizontal),
-                          onPressed: () => showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) => const FilterBottomSheet(),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Hello, Driver',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: Color(0xFF111111),
+                              shadows: [Shadow(color: Colors.white, blurRadius: 10)],
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Welcome to ParkSpot',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF111111),
+                              shadows: [Shadow(color: Colors.white, blurRadius: 8)],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => setState(() => _isListView = !_isListView),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).cardColor,
+                                shape: BoxShape.circle,
+                                boxShadow: AppTheme.softShadow(dark: Theme.of(context).brightness == Brightness.dark),
+                                border: Border.all(
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? AppTheme.borderDark
+                                      : AppTheme.borderLight,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Icon(
+                                _isListView ? LucideIcons.map : LucideIcons.list,
+                                size: 20,
+                                color: Theme.of(context).textTheme.bodyLarge?.color,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 6),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SearchOverlay(),
+                ),
                 if (_loading)
-                  Padding(padding: const EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
                 if (_error != null)
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.error.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.error.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
               ],
@@ -212,13 +251,19 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ),
 
           Positioned(
-            right: 16,
-            bottom: selectedSpot != null ? 220 : 32,
+            right: 20,
+            bottom: selectedSpot != null ? 300 : 92,
             child: FloatingActionButton(
               heroTag: 'location_fab',
               backgroundColor: Theme.of(context).cardColor,
-              elevation: 4,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(
+                  color: Theme.of(context).brightness == Brightness.dark ? AppTheme.borderDark : AppTheme.borderLight,
+                  width: 0.8,
+                ),
+              ),
               onPressed: _locating
                   ? null
                   : () async {
@@ -231,7 +276,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).textTheme.bodyLarge?.color),
                     )
-                  : Icon(LucideIcons.crosshair, color: Theme.of(context).textTheme.bodyLarge?.color),
+                  : Icon(LucideIcons.crosshair, color: Theme.of(context).textTheme.bodyLarge?.color, size: 20),
             ),
           ),
 
@@ -239,51 +284,60 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: 0,
+              bottom: 80,
               child: SpotPeekSheet(spot: selectedSpot, onClose: () => ref.read(selectedSpotProvider.notifier).state = null),
             ),
 
           if (_isListView)
             Positioned.fill(
-              top: 130,
+              top: 190,
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: !_loading && _results.isEmpty
-                    ? Center(child: Text('No parking spots found nearby.', style: Theme.of(context).textTheme.bodyMedium))
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(16),
+                child: (_loading && _results.isEmpty)
+                    ? const ShimmerListSkeleton(itemCount: 4)
+                    : _results.isEmpty
+                        ? Center(child: Text('No parking spots found nearby.', style: Theme.of(context).textTheme.bodyMedium))
+                        : ListView.builder(
+                        padding: const EdgeInsets.all(AppTheme.spaceMd),
                         itemCount: _results.length,
                         itemBuilder: (context, index) {
                           final spot = _results[index];
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 16),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () {
-                                ref.read(selectedSpotProvider.notifier).state = spot;
-                                setState(() => _isListView = false);
-                                _mapController.move(LatLng(spot.latitude, spot.longitude), 15.0);
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+                            child: PremiumCard(
+                              innerPadding: EdgeInsets.zero,
+                              child: Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(AppTheme.radiusXl - 6),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    ref.read(selectedSpotProvider.notifier).state = spot;
+                                    setState(() => _isListView = false);
+                                    _mapController.move(LatLng(spot.latitude, spot.longitude), 15.0);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(AppTheme.spaceMd),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Expanded(child: Text(spot.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-                                        Text('${spot.estimatedPricePerHour.toStringAsFixed(0)} ETB/hr', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold, fontSize: 16)),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(child: Text(spot.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                                            Text('${spot.estimatedPricePerHour.toStringAsFixed(0)} ETB/hr', style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold, fontSize: 16)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: AppTheme.spaceSm),
+                                        Text(spot.landmarks ?? spot.address, style: TextStyle(color: Colors.grey)),
+                                        const SizedBox(height: AppTheme.spaceSm),
+                                        Text(
+                                          spot.availableReservableSpaces > 0 ? '${spot.availableReservableSpaces} spots available' : 'Fully booked',
+                                          style: TextStyle(color: spot.availableReservableSpaces > 0 ? Colors.green : Colors.orange, fontWeight: FontWeight.w600, fontSize: 13),
+                                        ),
                                       ],
                                     ),
-                                    const SizedBox(height: 8),
-                                    Text(spot.landmarks ?? spot.address, style: TextStyle(color: Colors.grey)),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      spot.availableReservableSpaces > 0 ? '${spot.availableReservableSpaces} spots available' : 'Fully booked',
-                                      style: TextStyle(color: spot.availableReservableSpaces > 0 ? Colors.green : Colors.orange, fontWeight: FontWeight.w600, fontSize: 13),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),

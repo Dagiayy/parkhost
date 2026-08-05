@@ -59,6 +59,8 @@ Thumbs.db
 
 # Claude Code local project metadata (not part of the app)
 .claude/
+.agents/
+skills-lock.json
 
 # Docker
 docker-compose.override.yml

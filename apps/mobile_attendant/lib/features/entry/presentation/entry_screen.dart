@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/widgets/attendant_button.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
 import 'package:park_spot_attendant/features/facilities/data/facilities_api.dart';
 import 'package:park_spot_attendant/features/facilities/data/facility_models.dart';
@@ -174,7 +175,7 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
             ),
             SizedBox(height: 32),
 
-            if (_loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+            if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: AttendantCardSkeleton()),
 
             if (_error != null)
               Padding(
@@ -204,7 +205,6 @@ class _EntryScreenState extends ConsumerState<EntryScreen> {
                         width: double.infinity,
                         child: AttendantButton(
                           label: AppLocalizations.of(context)!.registerAsWalkIn,
-                          backgroundColor: AttendantTheme.warning,
                           icon: LucideIcons.footprints,
                           onPressed: _registerAsWalkIn,
                         ),

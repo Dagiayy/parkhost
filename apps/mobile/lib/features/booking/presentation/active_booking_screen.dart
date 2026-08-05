@@ -6,6 +6,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:park_spot/features/bookings/data/booking_models.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real qrCode/numericCode from the confirmed Booking - the actual value
 /// bookings.service.ts generates and the Onsite Attendant App's Verify screen (this
@@ -85,17 +87,38 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
           children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 40),
+              padding: const EdgeInsets.symmetric(vertical: 36),
               decoration: BoxDecoration(
-                color: theme.primaryColor,
+                color: theme.brightness == Brightness.dark
+                    ? const Color(0xFFFFFFFF)
+                    : const Color(0xFF111111),
                 borderRadius: BorderRadius.circular(24),
-                boxShadow: [BoxShadow(color: theme.primaryColor.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10))],
+                boxShadow: AppTheme.softShadow(dark: theme.brightness == Brightness.dark),
               ),
               child: Column(
                 children: [
-                  Text('Time Remaining', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                  Text(
+                    'Time Remaining',
+                    style: TextStyle(
+                      color: theme.brightness == Brightness.dark
+                          ? const Color(0xFF4B5563)
+                          : Colors.white70,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Text(_formatDuration(_timeLeft), style: TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.bold, letterSpacing: 2)),
+                  Text(
+                    _formatDuration(_timeLeft),
+                    style: TextStyle(
+                      color: theme.brightness == Brightness.dark
+                          ? const Color(0xFF111111)
+                          : Colors.white,
+                      fontSize: 44,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 2,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -104,9 +127,9 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
             const SizedBox(height: 8),
             Text(booking.facility?.address ?? '', style: TextStyle(color: theme.textTheme.bodyMedium?.color)),
             const SizedBox(height: 32),
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: theme.dividerColor.withOpacity(0.1))),
+            PremiumCard(
+              outerRadius: AppTheme.radiusLg,
+              innerPadding: const EdgeInsets.all(24),
               child: Column(
                 children: [
                   Text('Show this to the gate attendant', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
@@ -114,13 +137,13 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
                   if (booking.qrCode != null)
                     Container(
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppTheme.radiusMd)),
                       child: QrImageView(data: booking.qrCode!, size: 180, backgroundColor: Colors.white),
                     ),
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    decoration: BoxDecoration(color: Colors.grey.withOpacity(0.1), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.withOpacity(0.3))),
+                    decoration: BoxDecoration(color: Colors.grey.withOpacity(0.1), borderRadius: BorderRadius.circular(AppTheme.radiusSm), border: Border.all(color: Colors.grey.withOpacity(0.3))),
                     child: Text(booking.numericCode ?? '------', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 4)),
                   ),
                   const SizedBox(height: 12),
@@ -149,7 +172,7 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
                       backgroundColor: theme.colorScheme.secondary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl)),
                     ),
                   ),
                 ),

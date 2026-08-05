@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/widgets/attendant_button.dart';
 import 'package:park_spot_attendant/core/widgets/status_badge.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
 import 'package:park_spot_attendant/features/sessions/data/session_models.dart';
 import 'package:park_spot_attendant/features/sessions/data/sessions_api.dart';
@@ -37,22 +38,34 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
 
   Future<void> _load() async {
     final facilityId = ref.read(shiftControllerProvider).selectedFacilityId;
-    if (facilityId == null) return;
+    if (facilityId == null) {
+      if (mounted) {
+        setState(() {
+          _sessions = [];
+          _loading = false;
+        });
+      }
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final sessions = await ref.read(sessionsApiProvider).listFacilitySessions(facilityId);
-      setState(() {
-        _sessions = sessions.where((s) => s.status == 'ACTIVE').toList();
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _sessions = sessions.where((s) => s.status == 'ACTIVE').toList();
+          _loading = false;
+        });
+      }
     } catch (err) {
-      setState(() {
-        _loading = false;
-        _error = err is ApiException ? err.message : AppLocalizations.of(context)!.somethingWentWrong;
-      });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = err is ApiException ? err.message : AppLocalizations.of(context)!.somethingWentWrong;
+        });
+      }
     }
   }
 
@@ -162,11 +175,11 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
               SizedBox(height: 16),
 
               if (_loading)
-                const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+                const AttendantListSkeleton(count: 3)
               else if (_error != null)
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))
               else if (sessions.isEmpty)
-                Padding(padding: EdgeInsets.all(32), child: Center(child: Text(AppLocalizations.of(context)!.noActiveSessionsMatch, style: Theme.of(context).textTheme.bodyMedium)))
+                _buildEmptyState(context)
               else
                 ListView.separated(
                   shrinkWrap: true,
@@ -257,10 +270,64 @@ class _ExitScreenState extends ConsumerState<ExitScreen> {
                   ),
                 ),
               ],
-              SizedBox(height: 32),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1F1F1F) : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDark ? const Color(0xFF343434) : const Color(0xFFE2E8F0),
+          width: 0.8,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF2B2B2B) : const Color(0xFFF4F4F6),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              LucideIcons.checkCircle2,
+              size: 40,
+              color: isDark ? AttendantTheme.accentDark : const Color(0xFF111111),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No Active Sessions to Check Out',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
+              color: isDark ? Colors.white : const Color(0xFF111111),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'There are currently no active parked vehicles waiting for exit checkout in this facility.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: isDark ? const Color(0xFFD8D8D8) : const Color(0xFF64748B),
+              height: 1.4,
+            ),
+          ),
+        ],
       ),
     );
   }

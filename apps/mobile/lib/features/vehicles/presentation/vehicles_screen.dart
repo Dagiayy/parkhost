@@ -5,6 +5,10 @@ import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
 import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
 import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
+import 'package:park_spot/l10n/app_localizations.dart';
+import 'package:park_spot/shared/widgets/list_skeleton.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real GET/PATCH/DELETE /vehicles + set-default - was 2 hardcoded entries with a
 /// disconnected local Vehicle model and a dead "..." menu button.
@@ -61,6 +65,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
         title: Text('Remove Vehicle'),
         content: Text('Remove ${v.plateNumber} from your account?'),
         actions: [
@@ -82,19 +87,19 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('My Vehicles'), actions: [IconButton(icon: Icon(LucideIcons.refreshCw), onPressed: _load)]),
+      appBar: AppBar(title: Text(AppLocalizations.of(context)!.myVehicles), actions: [IconButton(icon: Icon(LucideIcons.refreshCw), onPressed: _load)]),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ListSkeleton()
           : _error != null
               ? Center(child: Text(_error!))
               : _vehicles.isEmpty
-                  ? const Center(child: Text('No vehicles added yet.'))
+                  ? _buildEmptyState(context)
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(AppTheme.spaceLg),
                         itemCount: _vehicles.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, __) => const SizedBox(height: AppTheme.spaceMd),
                         itemBuilder: (context, index) => _buildVehicleCard(_vehicles[index]),
                       ),
                     ),
@@ -109,23 +114,47 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
     );
   }
 
+  Widget _buildEmptyState(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spaceXl),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spaceLg),
+              decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), shape: BoxShape.circle),
+              child: Icon(LucideIcons.car, size: 64, color: theme.primaryColor),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            Text(l10n.noVehiclesYet, style: theme.textTheme.displayLarge?.copyWith(fontSize: 24)),
+            const SizedBox(height: AppTheme.spaceSm),
+            Text(
+              l10n.addVehicleToGetStarted,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.textTheme.bodyMedium?.color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildVehicleCard(Vehicle vehicle) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: vehicle.isDefault ? theme.primaryColor : theme.dividerColor),
-      ),
+    return PremiumCard(
+      outerRadius: AppTheme.radiusLg,
+      innerColor: vehicle.isDefault ? theme.primaryColor.withOpacity(0.04) : null,
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(AppTheme.radiusSm)),
             child: Icon(vehicle.vehicleType == VehicleType.motorcycle ? LucideIcons.bike : LucideIcons.car, color: theme.primaryColor),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppTheme.spaceMd),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

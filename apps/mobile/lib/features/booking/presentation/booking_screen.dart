@@ -11,6 +11,8 @@ import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
 import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
 import 'package:park_spot/providers/app_providers.dart';
 import 'package:park_spot/shared/widgets/primary_button.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 import 'package:park_spot/features/booking/presentation/active_booking_screen.dart';
 
 const _paymentMethodLabels = {'MOBILE_MONEY': 'Mobile Money', 'BANK': 'Bank Transfer'};
@@ -42,14 +44,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   @override
   void initState() {
     super.initState();
-    // selectedDateProvider isn't autoDispose, so without this it keeps whatever moment
-    // it was first ever read across the app's lifetime - stale by more than the
-    // backend's 5-minute grace period (createBookingSchema) if the driver browses for a
-    // while before landing here, which the backend correctly rejects but this screen
-    // never re-primes on its own.
-    ref.read(selectedDateProvider.notifier).state = DateTime.now();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(selectedDateProvider.notifier).state = DateTime.now();
+        _loadQuote();
+      }
+    });
     _loadVehicles();
-    _loadQuote();
   }
 
   Future<void> _loadVehicles() async {
@@ -114,6 +115,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     try {
       final created = await ref.read(bookingsApiProvider).create(facilityId: widget.facility.id, vehicleId: _selectedVehicle!.id, startTime: start, endTime: end, bookingType: bookingTypeWire);
       final confirmed = await ref.read(bookingsApiProvider).confirmPayment(created.id, _paymentMethod);
+      ref.invalidate(userBookingsProvider);
       if (!mounted) return;
       setState(() => _isLoading = false);
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => ActiveBookingScreen(booking: confirmed)), (route) => route.isFirst);
@@ -175,9 +177,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             const SizedBox(height: 32),
             Text('Select Time', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+            PremiumCard(
+              outerRadius: AppTheme.radiusLg,
               child: Column(
                 children: [
                   Row(
@@ -228,15 +229,14 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
             const SizedBox(height: 8),
             if (_vehicles.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+              PremiumCard(
+                outerRadius: AppTheme.radiusLg,
                 child: Text('No vehicles on your account yet. Add one to reserve.', style: TextStyle(color: Colors.grey)),
               )
             else
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+              PremiumCard(
+                outerRadius: AppTheme.radiusLg,
+                innerPadding: const EdgeInsets.symmetric(horizontal: 8),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<Vehicle>(
                     value: _selectedVehicle,
@@ -249,9 +249,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             const SizedBox(height: 32),
             Text('Payment Method', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16)),
+            PremiumCard(
+              outerRadius: AppTheme.radiusLg,
+              innerPadding: const EdgeInsets.symmetric(horizontal: 8),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: _paymentMethod,
@@ -262,9 +262,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               ),
             ),
             const SizedBox(height: 32),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: theme.dividerColor.withOpacity(0.1))),
+            PremiumCard(
+              outerRadius: AppTheme.radiusLg,
               child: _loadingQuote
                   ? const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
                   : _quote == null
@@ -293,7 +292,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: PrimaryButton(text: 'Reserve & Pay', isLoading: _isLoading, onPressed: _vehicles.isEmpty ? null : _pay),
+          child: PrimaryButton(text: 'Reserve & Pay', trailingIcon: LucideIcons.arrowRight, isLoading: _isLoading, onPressed: _vehicles.isEmpty ? null : _pay),
         ),
       ),
     );
@@ -313,12 +312,13 @@ class _BookingTypeCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        duration: AppTheme.motionDuration,
+        curve: AppTheme.motionCurve,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
         decoration: BoxDecoration(
           color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.1) : Theme.of(context).cardColor,
           border: Border.all(color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).dividerColor.withOpacity(0.1)),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         ),
         child: Column(
           children: [

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:park_spot/l10n/app_localizations.dart';
 import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +12,7 @@ import 'package:park_spot/features/saved/presentation/saved_spots_screen.dart';
 import 'package:park_spot/features/booking/presentation/booking_history_screen.dart';
 import 'package:park_spot/features/profile/presentation/profile_screen.dart';
 import 'package:park_spot/core/theme/theme_provider.dart';
+import 'package:park_spot/shared/widgets/ios_pill_nav_bar.dart';
 
 void main() {
   runApp(
@@ -91,30 +91,23 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
-      body: _screens[_currentIndex],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: (index) => setState(() => _currentIndex = index),
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          elevation: 0,
-          destinations: [
-            NavigationDestination(icon: Icon(LucideIcons.search), label: AppLocalizations.of(context)!.explore),
-            NavigationDestination(icon: Icon(LucideIcons.heart), label: AppLocalizations.of(context)!.saved),
-            NavigationDestination(icon: Icon(LucideIcons.calendar), label: AppLocalizations.of(context)!.bookings),
-            NavigationDestination(icon: Icon(LucideIcons.user), label: AppLocalizations.of(context)!.profile),
-          ],
-        ),
+      extendBody: true,
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
+      bottomNavigationBar: IosPillNavBar(
+        selectedIndex: _currentIndex,
+        onItemSelected: (index) => setState(() => _currentIndex = index),
+        items: [
+          IosNavItem(icon: LucideIcons.search, activeIcon: LucideIcons.search, label: l10n.explore),
+          IosNavItem(icon: LucideIcons.heart, activeIcon: LucideIcons.heart, label: l10n.saved),
+          IosNavItem(icon: LucideIcons.calendar, activeIcon: LucideIcons.calendar, label: l10n.bookings),
+          IosNavItem(icon: LucideIcons.user, activeIcon: LucideIcons.user, label: l10n.profile),
+        ],
       ),
     );
   }

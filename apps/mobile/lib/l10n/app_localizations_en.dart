@@ -125,6 +125,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap the heart icon on any spot to save it here for later.';
 
   @override
+  String get noBookingsYet => 'No bookings here yet';
+
+  @override
+  String get bookingsWillAppearHere =>
+      'Your reservations will show up here once you book a spot.';
+
+  @override
+  String get noNotificationsYet => 'No notifications yet';
+
+  @override
+  String get notificationsWillAppearHere =>
+      'We\'ll let you know about booking updates, payments, and more.';
+
+  @override
+  String get noVehiclesYet => 'No vehicles added yet';
+
+  @override
+  String get addVehicleToGetStarted =>
+      'Add a vehicle to start booking parking spots.';
+
+  @override
   String get upcomingActive => 'Upcoming & Active';
 
   @override

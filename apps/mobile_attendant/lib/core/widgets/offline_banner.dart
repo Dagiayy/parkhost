@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/features/offline/application/sync_controller.dart';
 

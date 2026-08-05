@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/widgets/attendant_button.dart';
 import 'package:park_spot_attendant/core/widgets/status_badge.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
 import 'package:park_spot_attendant/features/incidents/data/incident_models.dart';
 import 'package:park_spot_attendant/features/incidents/data/incidents_api.dart';
@@ -145,7 +146,6 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
               height: 60,
               child: AttendantButton(
                 label: AppLocalizations.of(context)!.submitIncidentReport,
-                backgroundColor: Theme.of(context).colorScheme.error,
                 icon: LucideIcons.alertTriangle,
                 onPressed: _submitting ? null : _submitIncident,
               ),
@@ -156,7 +156,7 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
             SizedBox(height: 16),
 
             if (_loadingList)
-              const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+              const AttendantListSkeleton(count: 3)
             else if (_incidents.isEmpty)
               Padding(padding: EdgeInsets.all(24), child: Center(child: Text(AppLocalizations.of(context)!.noIncidentsYet, style: Theme.of(context).textTheme.bodyMedium)))
             else

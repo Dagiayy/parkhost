@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/device/device_id_storage.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/security/data/session_models.dart';
 import 'package:park_spot_attendant/features/security/data/sessions_api.dart';
 
@@ -65,7 +66,7 @@ class _ActiveSessionsScreenState extends ConsumerState<ActiveSessionsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.activeSessions)),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(padding: EdgeInsets.all(16), child: AttendantListSkeleton(count: 3))
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(

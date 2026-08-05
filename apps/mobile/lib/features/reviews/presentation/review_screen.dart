@@ -4,6 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/bookings/data/booking_models.dart';
 import 'package:park_spot/features/reviews/data/reviews_api.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/shared/widgets/primary_button.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real POST /driver/bookings/:id/review (rating 1-5 + optional comment, one review
 /// per completed booking) - was a snackbar-only form that never called the backend.
@@ -56,52 +59,56 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Rate Your Experience')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             const Icon(LucideIcons.mapPin, size: 48, color: Colors.grey),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppTheme.spaceMd),
             Text(widget.booking.facility?.name ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppTheme.spaceSm),
             const Text('How was your parking experience?', style: TextStyle(fontSize: 16, color: Colors.grey)),
-            const SizedBox(height: 32),
+            const SizedBox(height: AppTheme.spaceXl),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(5, (index) {
-                return IconButton(
-                  iconSize: 48,
-                  icon: Icon(
-                    LucideIcons.star,
-                    color: index < _rating ? Colors.amber : Colors.grey.withOpacity(0.3),
+                final filled = index < _rating;
+                return AnimatedScale(
+                  scale: filled ? 1.1 : 1.0,
+                  duration: AppTheme.motionDuration,
+                  curve: AppTheme.motionCurve,
+                  child: IconButton(
+                    iconSize: 48,
+                    icon: Icon(
+                      LucideIcons.star,
+                      color: filled ? Colors.amber : Colors.grey.withOpacity(0.3),
+                    ),
+                    onPressed: () => setState(() => _rating = index + 1),
                   ),
-                  onPressed: () => setState(() => _rating = index + 1),
                 );
               }),
             ),
-            const SizedBox(height: 32),
-            TextField(
-              controller: _reviewController,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                hintText: 'Leave a written review (optional)...',
-                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+            const SizedBox(height: AppTheme.spaceXl),
+            PremiumCard(
+              child: TextField(
+                controller: _reviewController,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  hintText: 'Leave a written review (optional)...',
+                  border: InputBorder.none,
+                ),
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppTheme.spaceMd),
               Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
-            const SizedBox(height: 48),
-            FilledButton(
+            const SizedBox(height: AppTheme.spaceXxl),
+            PrimaryButton(
+              text: 'Submit Review',
+              isLoading: _submitting,
+              trailingIcon: LucideIcons.check,
               onPressed: (_rating == 0 || _submitting) ? null : _submit,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: _submitting
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Submit Review', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             ),
           ],
         ),

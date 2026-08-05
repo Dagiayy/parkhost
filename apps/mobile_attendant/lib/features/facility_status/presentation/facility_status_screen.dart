@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/auth/application/shift_controller.dart';
 import 'package:park_spot_attendant/features/facilities/data/facilities_api.dart';
 import 'package:park_spot_attendant/features/facilities/data/facility_models.dart';
@@ -76,7 +77,7 @@ class _FacilityStatusScreenState extends ConsumerState<FacilityStatusScreen> {
         actions: [IconButton(icon: Icon(LucideIcons.refreshCw, size: 20), onPressed: _load)],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(padding: EdgeInsets.all(20), child: Column(children: [AttendantCardSkeleton(height: 180), SizedBox(height: 14), AttendantCardSkeleton(height: 120)]))
           : _error != null
               ? Center(child: Padding(padding: EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
               : _capacity == null

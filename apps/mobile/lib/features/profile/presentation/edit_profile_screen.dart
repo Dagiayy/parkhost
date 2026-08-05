@@ -4,6 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/auth/data/account_api.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/shared/widgets/primary_button.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real PATCH /auth/me + POST /auth/phone/otp/request + /verify - was a dead pencil
 /// icon on the Profile screen with no destination at all.
@@ -118,19 +121,26 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Edit Profile')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: _nameController,
-              decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone Number', hintText: '+2519XXXXXXXX', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+            PremiumCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm)))),
+                  ),
+                  const SizedBox(height: AppTheme.spaceMd),
+                  TextField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Phone Number', hintText: '+2519XXXXXXXX', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm)))),
+                  ),
+                ],
+              ),
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
@@ -140,18 +150,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               const SizedBox(height: 12),
               Text(_successMessage!, style: const TextStyle(color: Colors.green)),
             ],
-            const SizedBox(height: 20),
-            FilledButton(
+            const SizedBox(height: AppTheme.spaceLg),
+            PrimaryButton(
+              text: 'Save Changes',
+              isLoading: _saving,
               onPressed: _saving ? null : _save,
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              child: _saving
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             ),
             if (user?.phone != null) ...[
-              const SizedBox(height: 32),
+              const SizedBox(height: AppTheme.spaceXl),
               const Divider(),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppTheme.spaceMd),
               Row(
                 children: [
                   Icon(user!.phoneVerified ? LucideIcons.shieldCheck : LucideIcons.shieldAlert, color: user.phoneVerified ? Colors.green : Colors.orange, size: 20),
@@ -167,7 +175,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 if (!_otpSent)
                   OutlinedButton(
                     onPressed: _sendOtp,
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl))),
                     child: const Text('Send Verification Code'),
                   )
                 else ...[
@@ -175,14 +183,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     controller: _otpController,
                     keyboardType: TextInputType.number,
                     maxLength: 6,
-                    decoration: const InputDecoration(labelText: '6-digit code', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+                    decoration: const InputDecoration(labelText: '6-digit code', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm)))),
                   ),
-                  FilledButton(
+                  PrimaryButton(
+                    text: 'Verify',
+                    isLoading: _verifyingOtp,
                     onPressed: _verifyingOtp ? null : _verifyOtp,
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    child: _verifyingOtp
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Verify'),
                   ),
                   TextButton(onPressed: _sendOtp, child: const Text('Resend Code')),
                 ],

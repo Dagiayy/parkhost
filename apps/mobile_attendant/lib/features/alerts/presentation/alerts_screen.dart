@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot_attendant/core/network/api_client.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
+import 'package:park_spot_attendant/core/widgets/shimmer_skeleton.dart';
 import 'package:park_spot_attendant/features/alerts/data/notification_models.dart';
 import 'package:park_spot_attendant/features/alerts/data/notifications_api.dart';
 
@@ -80,7 +81,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
-            ? ListView(children: const [Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))])
+            ? const Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 24), child: AttendantListSkeleton(count: 4))
             : _error != null
                 ? ListView(children: [Padding(padding: EdgeInsets.all(24), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)))])
                 : _notifications.isEmpty

@@ -6,6 +6,9 @@ import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/bookings/data/booking_models.dart';
 import 'package:park_spot/features/payment/data/receipt_api.dart';
 import 'package:park_spot/features/payment/data/receipt_models.dart';
+import 'package:park_spot/shared/widgets/list_skeleton.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 String _methodLabel(String wire) => switch (wire) {
       'MOBILE_MONEY' => 'Mobile Money',
@@ -66,25 +69,19 @@ class _ReceiptScreenState extends ConsumerState<ReceiptScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       appBar: AppBar(title: const Text('Digital Receipt')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ListSkeleton(itemCount: 1)
           : _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppTheme.spaceLg),
                   child: Column(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: theme.cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: theme.dividerColor.withOpacity(0.1)),
-                        ),
+                      PremiumCard(
+                        outerRadius: AppTheme.radiusLg,
+                        innerPadding: const EdgeInsets.all(AppTheme.spaceLg),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

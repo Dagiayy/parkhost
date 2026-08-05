@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 
 class AttendantButton extends StatelessWidget {
   final String label;
@@ -24,9 +25,12 @@ class AttendantButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeStyle = Theme.of(context).elevatedButtonTheme.style;
-    final effBgColor = backgroundColor ?? themeStyle?.backgroundColor?.resolve({}) ?? Theme.of(context).colorScheme.primary;
-    final effFgColor = textColor ?? themeStyle?.foregroundColor?.resolve({}) ?? Colors.white;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final defaultBg = isDark ? AttendantTheme.accentDark : const Color(0xFF111111);
+    final defaultFg = isDark ? Colors.black : Colors.white;
+
+    final effBgColor = backgroundColor ?? defaultBg;
+    final effFgColor = textColor ?? defaultFg;
 
     final child = SizedBox(
       height: height,
@@ -34,12 +38,12 @@ class AttendantButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: effBgColor,
           foregroundColor: effFgColor,
-          disabledBackgroundColor: Theme.of(context).cardColor,
+          disabledBackgroundColor: isDark ? const Color(0xFF26262B) : const Color(0xFFE5E7EB),
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(40),
           ),
-          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         ),
         onPressed: isLoading ? null : onPressed,
         child: isLoading
@@ -54,14 +58,14 @@ class AttendantButton extends StatelessWidget {
                 children: [
                   if (icon != null) ...[
                     Icon(icon, size: 20, color: effFgColor),
-                    SizedBox(width: 10),
+                    const SizedBox(width: 10),
                   ],
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.3,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                       color: effFgColor,
                     ),
                   ),

@@ -15,38 +15,36 @@ class PriceMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     
     Color backgroundColor;
+    Color textColor;
+
     if (isSelected) {
-      backgroundColor = Theme.of(context).primaryColor;
+      backgroundColor = isDark ? AppTheme.accentDark : const Color(0xFF111111);
+      textColor = isDark ? Colors.black : Colors.white;
     } else if (isAvailable) {
-      backgroundColor = theme.cardColor;
+      backgroundColor = isDark ? const Color(0xFF1F1F24) : Colors.white;
+      textColor = isDark ? Colors.white : const Color(0xFF111111);
     } else {
-      backgroundColor = theme.disabledColor.withOpacity(0.5);
+      backgroundColor = isDark ? const Color(0xFF2C2C32) : const Color(0xFFE5E7EB);
+      textColor = const Color(0xFF8A8A93);
     }
 
-    final textColor = isSelected 
-        ? Colors.white 
-        : (theme.brightness == Brightness.dark ? Colors.white : Colors.black87);
-
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      duration: AppTheme.motionDuration,
+      curve: AppTheme.motionCurve,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.15),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        border: isSelected 
-            ? null 
-            : Border.all(color: theme.dividerColor.withOpacity(0.1)),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: AppTheme.softShadow(dark: isDark),
+        border: Border.all(
+          color: isSelected
+              ? Colors.transparent
+              : (isDark ? const Color(0xFF34343A) : const Color(0xFFD1D5DB)),
+          width: isSelected ? 0 : 1,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -59,16 +57,16 @@ class PriceMarker extends StatelessWidget {
             style: TextStyle(
               color: textColor,
               fontWeight: FontWeight.w700,
-              fontSize: isSelected ? 15 : 13,
+              fontSize: isSelected ? 14 : 12,
             ),
           ),
           if (!isAvailable && !isSelected)
-             Container(
+            Container(
               margin: const EdgeInsets.only(top: 2),
               width: 12,
               height: 2,
               color: Colors.redAccent,
-             )
+            )
         ],
       ),
     );
@@ -80,20 +78,15 @@ class AvailableMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.secondary,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.secondary.withOpacity(0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+        boxShadow: AppTheme.softShadow(dark: isDark),
       ),
-      child: Text(
+      child: const Text(
         'Available',
         style: TextStyle(
           color: Colors.white,

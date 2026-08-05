@@ -5,6 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/notifications/data/notification_models.dart';
 import 'package:park_spot/features/notifications/data/notifications_api.dart';
+import 'package:park_spot/l10n/app_localizations.dart';
+import 'package:park_spot/shared/widgets/list_skeleton.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real GET /notifications + mark read/read-all - was 4 hardcoded tiles with a
 /// dead "mark all as read" button and fake dollar amounts.
@@ -131,7 +134,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(AppLocalizations.of(context)!.notifications),
         actions: [
           IconButton(
             icon: const Icon(LucideIcons.checkCheck),
@@ -141,20 +144,50 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ListSkeleton()
           : _error != null
               ? Center(child: Text(_error!))
               : _notifications.isEmpty
-                  ? const Center(child: Text('No notifications yet.'))
+                  ? _buildEmptyState(context)
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(AppTheme.spaceLg),
                         itemCount: _notifications.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, __) => const SizedBox(height: AppTheme.spaceSm),
                         itemBuilder: (context, index) => _buildNotificationTile(context, _notifications[index]),
                       ),
                     ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spaceXl),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spaceLg),
+              decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), shape: BoxShape.circle),
+              child: Icon(LucideIcons.bellOff, size: 64, color: theme.primaryColor),
+            ),
+            const SizedBox(height: AppTheme.spaceLg),
+            Text(
+              AppLocalizations.of(context)!.noNotificationsYet,
+              style: theme.textTheme.displayLarge?.copyWith(fontSize: 24),
+            ),
+            const SizedBox(height: AppTheme.spaceSm),
+            Text(
+              AppLocalizations.of(context)!.notificationsWillAppearHere,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.textTheme.bodyMedium?.color),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -166,11 +199,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return GestureDetector(
       onTap: () => _tapNotification(n),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppTheme.spaceMd),
         decoration: BoxDecoration(
           color: isUnread ? color.withOpacity(0.05) : theme.cardColor,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
           border: Border.all(color: isUnread ? color.withOpacity(0.3) : theme.dividerColor.withOpacity(0.1)),
+          boxShadow: isUnread ? null : AppTheme.softShadow(dark: theme.brightness == Brightness.dark),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

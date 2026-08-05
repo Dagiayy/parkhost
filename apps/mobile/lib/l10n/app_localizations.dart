@@ -326,6 +326,42 @@ abstract class AppLocalizations {
   /// **'Tap the heart icon on any spot to save it here for later.'**
   String get tapHeartToSave;
 
+  /// No description provided for @noBookingsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookings here yet'**
+  String get noBookingsYet;
+
+  /// No description provided for @bookingsWillAppearHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reservations will show up here once you book a spot.'**
+  String get bookingsWillAppearHere;
+
+  /// No description provided for @noNotificationsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No notifications yet'**
+  String get noNotificationsYet;
+
+  /// No description provided for @notificationsWillAppearHere.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll let you know about booking updates, payments, and more.'**
+  String get notificationsWillAppearHere;
+
+  /// No description provided for @noVehiclesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No vehicles added yet'**
+  String get noVehiclesYet;
+
+  /// No description provided for @addVehicleToGetStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a vehicle to start booking parking spots.'**
+  String get addVehicleToGetStarted;
+
   /// No description provided for @upcomingActive.
   ///
   /// In en, this message translates to:

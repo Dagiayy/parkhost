@@ -7,6 +7,9 @@ import 'package:park_spot/core/device/device_id_storage.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/security/data/session_models.dart';
 import 'package:park_spot/features/security/data/sessions_api.dart';
+import 'package:park_spot/shared/widgets/list_skeleton.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 class ActiveSessionsScreen extends ConsumerStatefulWidget {
   const ActiveSessionsScreen({super.key});
@@ -65,31 +68,34 @@ class _ActiveSessionsScreenState extends ConsumerState<ActiveSessionsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.activeSessions)),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ListSkeleton()
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppTheme.spaceLg),
                 children: [
                   if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
                       child: Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
                     ),
                   if (_sessions.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceXl),
                       child: Center(
                         child: Text(l10n.noActiveSessions, style: TextStyle(color: Colors.grey.shade500)),
                       ),
                     )
                   else
                     ..._sessions.map(
-                      (s) => _SessionTile(
-                        session: s,
-                        isThisDevice: s.deviceId == _thisDeviceId,
-                        revoking: _revokingId == s.id,
-                        onRevoke: () => _revoke(s.id),
+                      (s) => Padding(
+                        padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+                        child: _SessionTile(
+                          session: s,
+                          isThisDevice: s.deviceId == _thisDeviceId,
+                          revoking: _revokingId == s.id,
+                          onRevoke: () => _revoke(s.id),
+                        ),
                       ),
                     ),
                 ],
@@ -116,9 +122,11 @@ class _SessionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+    return PremiumCard(
+      outerRadius: AppTheme.radiusLg,
+      innerPadding: EdgeInsets.zero,
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd, vertical: AppTheme.spaceSm),
         leading: Icon(
           session.deviceType == 'WEB' ? LucideIcons.laptop : LucideIcons.smartphone,
           color: theme.textTheme.bodyMedium?.color,

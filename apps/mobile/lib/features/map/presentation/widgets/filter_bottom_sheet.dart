@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/providers/app_providers.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 const _amenityLabels = {
   'isCovered': 'Covered Parking',
@@ -39,14 +40,14 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTheme.radiusLg))),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppTheme.spaceMd),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -68,13 +69,14 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                       children: _sortLabels.entries.map((entry) {
                         final isSelected = _sortBy == entry.key;
                         return Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.only(right: AppTheme.spaceSm),
                           child: FilterChip(
                             label: Text(entry.value),
                             selected: isSelected,
                             onSelected: (_) => setState(() => _sortBy = entry.key),
                             selectedColor: Theme.of(context).primaryColor.withOpacity(0.2),
                             checkmarkColor: Theme.of(context).primaryColor,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999), side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(0.15))),
                           ),
                         );
                       }).toList(),
@@ -109,6 +111,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         }),
                         selectedColor: Theme.of(context).primaryColor.withOpacity(0.2),
                         checkmarkColor: Theme.of(context).primaryColor,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999), side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(0.15))),
                       );
                     }).toList(),
                   ),
@@ -117,7 +120,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(AppTheme.spaceLg),
               child: Row(
                 children: [
                   Expanded(
@@ -128,11 +131,14 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         ref.read(activeAmenityFiltersProvider.notifier).state = {};
                         Navigator.pop(context);
                       },
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl)),
+                      ),
                       child: Text('Clear All'),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: AppTheme.spaceMd),
                   Expanded(
                     flex: 2,
                     child: FilledButton(
@@ -142,7 +148,10 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         ref.read(activeAmenityFiltersProvider.notifier).state = _selectedAmenities;
                         Navigator.pop(context);
                       },
-                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl)),
+                      ),
                       child: Text('Apply Filters'),
                     ),
                   ),

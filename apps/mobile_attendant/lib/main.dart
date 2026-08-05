@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/theme/theme_provider.dart';
 import 'package:park_spot_attendant/core/providers/locale_provider.dart';
 import 'package:park_spot_attendant/core/widgets/offline_banner.dart';
+import 'package:park_spot_attendant/core/widgets/ios_pill_nav_bar.dart';
 import 'package:park_spot_attendant/features/alerts/presentation/alerts_screen.dart';
 import 'package:park_spot_attendant/features/auth/application/auth_controller.dart';
 import 'package:park_spot_attendant/features/auth/application/auth_state.dart';
@@ -117,61 +118,27 @@ class _AttendantMainNavigationScreenState extends State<AttendantMainNavigationS
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final labels = [
+      l10n.verifyQr,
+      l10n.entry,
+      l10n.exit,
+      l10n.walkIn,
+      l10n.tools,
+    ];
+
     return Scaffold(
+      extendBody: true,
       body: Column(
         children: [
           const SafeArea(bottom: false, child: OfflineBanner()),
           Expanded(child: _screens[_currentIndex]),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          boxShadow: [
-            BoxShadow(
-              color: Theme.of(context).brightness == Brightness.light
-                  ? Colors.black.withOpacity(0.04)
-                  : Colors.black.withOpacity(0.3),
-              blurRadius: 24,
-              offset: const Offset(0, -8),
-            ),
-          ],
-          border: Border(top: BorderSide(color: Theme.of(context).dividerColor, width: 0.8)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: (index) => setState(() => _currentIndex = index),
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          indicatorColor: Theme.of(context).primaryColor.withOpacity(0.15),
-          elevation: 0,
-          destinations: [
-            NavigationDestination(
-              icon: Icon(LucideIcons.qrCode, color: Theme.of(context).textTheme.bodyMedium!.color!),
-              selectedIcon: Icon(LucideIcons.qrCode, color: Theme.of(context).primaryColor),
-              label: AppLocalizations.of(context)!.verifyQr,
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.arrowDownCircle, color: Theme.of(context).textTheme.bodyMedium!.color!),
-              selectedIcon: Icon(LucideIcons.arrowDownCircle, color: Theme.of(context).primaryColor),
-              label: AppLocalizations.of(context)!.entry,
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.arrowUpCircle, color: Theme.of(context).textTheme.bodyMedium!.color!),
-              selectedIcon: Icon(LucideIcons.arrowUpCircle, color: Theme.of(context).primaryColor),
-              label: AppLocalizations.of(context)!.exit,
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.footprints, color: Theme.of(context).textTheme.bodyMedium!.color!),
-              selectedIcon: Icon(LucideIcons.footprints, color: Theme.of(context).primaryColor),
-              label: AppLocalizations.of(context)!.walkIn,
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.menu, color: Theme.of(context).textTheme.bodyMedium!.color!),
-              selectedIcon: Icon(LucideIcons.menu, color: Theme.of(context).primaryColor),
-              label: AppLocalizations.of(context)!.tools,
-            ),
-          ],
-        ),
+      bottomNavigationBar: AttendantIosPillNavBar(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+        labels: labels,
       ),
     );
   }

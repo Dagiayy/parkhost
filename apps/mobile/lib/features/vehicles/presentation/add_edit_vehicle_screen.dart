@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
 import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/shared/widgets/primary_button.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 /// Real POST/PATCH /vehicles - real VehicleType enum (MOTORCYCLE/SMALL_CAR/SEDAN/SUV/
 /// MINIBUS/DELIVERY) replacing the fake 'Car'/'Motorcycle'/'SUV-Truck'/'EV' list, and
@@ -70,48 +73,53 @@ class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.vehicle != null ? 'Edit Vehicle' : 'Add Vehicle')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppTheme.spaceLg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _plateController,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'License Plate Number',
-                  hintText: 'e.g. AA-12345',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+              PremiumCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _plateController,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'License Plate Number',
+                        hintText: 'e.g. AA-12345',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm))),
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    DropdownButtonFormField<VehicleType>(
+                      value: _selectedType,
+                      decoration: const InputDecoration(labelText: 'Vehicle Type', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm)))),
+                      items: VehicleType.values.map((type) => DropdownMenuItem(value: type, child: Text(type.label))).toList(),
+                      onChanged: (value) {
+                        if (value != null) setState(() => _selectedType = value);
+                      },
+                    ),
+                    const SizedBox(height: AppTheme.spaceSm),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Set as Default Vehicle', style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: const Text('Use this vehicle for fast bookings.'),
+                      value: _isDefault,
+                      onChanged: (val) => setState(() => _isDefault = val),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
-              DropdownButtonFormField<VehicleType>(
-                value: _selectedType,
-                decoration: const InputDecoration(labelText: 'Vehicle Type', border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
-                items: VehicleType.values.map((type) => DropdownMenuItem(value: type, child: Text(type.label))).toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => _selectedType = value);
-                },
-              ),
-              const SizedBox(height: 24),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Set as Default Vehicle', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Use this vehicle for fast bookings.'),
-                value: _isDefault,
-                onChanged: (val) => setState(() => _isDefault = val),
-              ),
               if (_error != null) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppTheme.spaceMd),
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
-              const Spacer(),
-              FilledButton(
+              const SizedBox(height: AppTheme.spaceXl),
+              PrimaryButton(
+                text: 'Save Vehicle',
+                isLoading: _saving,
                 onPressed: _saving ? null : _save,
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                child: _saving
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('Save Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ],
           ),

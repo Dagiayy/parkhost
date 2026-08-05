@@ -123,6 +123,25 @@ class AppLocalizationsAm extends AppLocalizations {
   String get tapHeartToSave => 'ለበኋላ ለማስቀመጥ በየትኛውም ቦታ ላይ የልብ ምልክቱን ይጫኑ።';
 
   @override
+  String get noBookingsYet => 'እስካሁን ምንም ምዝገባ የለም';
+
+  @override
+  String get bookingsWillAppearHere => 'ቦታ ካስያዙ በኋላ ምዝገባዎችዎ እዚህ ይታያሉ።';
+
+  @override
+  String get noNotificationsYet => 'እስካሁን ምንም ማሳወቂያ የለም';
+
+  @override
+  String get notificationsWillAppearHere =>
+      'ስለ ምዝገባ ዝማኔዎች፣ ክፍያዎች እና ሌሎችም እናሳውቅዎታለን።';
+
+  @override
+  String get noVehiclesYet => 'እስካሁን ምንም ተሽከርካሪ አልተጨመረም';
+
+  @override
+  String get addVehicleToGetStarted => 'የመኪና ማቆሚያ ቦታ ማስያዝ ለመጀመር ተሽከርካሪ ይጨምሩ።';
+
+  @override
   String get upcomingActive => 'መጪ እና ንቁ';
 
   @override

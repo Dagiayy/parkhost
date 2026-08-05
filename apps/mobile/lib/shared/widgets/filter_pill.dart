@@ -22,17 +22,16 @@ class FilterPill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        duration: AppTheme.motionDuration,
+        curve: AppTheme.motionCurve,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected ? Theme.of(context).primaryColor : theme.cardColor,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: isSelected ? Theme.of(context).primaryColor : theme.dividerColor.withOpacity(0.1),
           ),
-          boxShadow: isSelected 
-              ? [BoxShadow(color: Theme.of(context).primaryColor.withOpacity(0.3), blurRadius: 4, offset: const Offset(0, 2))]
-              : null,
+          boxShadow: isSelected ? AppTheme.softShadow(dark: theme.brightness == Brightness.dark) : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

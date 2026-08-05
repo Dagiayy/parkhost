@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:park_spot_attendant/l10n/app_localizations.dart';
 import 'package:park_spot_attendant/core/providers/locale_provider.dart';
 import 'package:park_spot_attendant/core/theme/attendant_theme.dart';
 import 'package:park_spot_attendant/core/theme/theme_provider.dart';
@@ -162,7 +162,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             SizedBox(
               width: double.infinity,
               height: 60,
-              child: AttendantButton(label: AppLocalizations.of(context)!.logout, backgroundColor: Theme.of(context).colorScheme.error, icon: LucideIcons.logOut, onPressed: _logout),
+              child: AttendantButton(label: AppLocalizations.of(context)!.logout, icon: LucideIcons.logOut, onPressed: _logout),
             ),
             SizedBox(height: 32),
             Center(child: Text(AppLocalizations.of(context)!.appVersion, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AttendantTheme.textDim))),

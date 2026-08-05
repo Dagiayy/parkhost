@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/location/location_service.dart';
 import 'package:park_spot/features/navigation/data/navigation_service.dart';
+import 'package:park_spot/core/theme/app_theme.dart';
 
 class InAppNavigationScreen extends StatefulWidget {
   final String spotName;
@@ -228,8 +229,8 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
                         color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10))],
+                        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                        boxShadow: AppTheme.softShadow(dark: true),
                         border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
                       ),
                       child: Row(
@@ -288,8 +289,8 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 24, offset: const Offset(0, 12))],
+                borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+                boxShadow: AppTheme.softShadow(dark: true),
                 border: Border.all(color: Colors.white.withOpacity(0.1)),
               ),
               child: Row(
@@ -334,7 +335,7 @@ class _InAppNavigationScreenState extends State<InAppNavigationScreen> {
                       backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                   ),
                 ],

@@ -6,6 +6,8 @@ import 'package:park_spot/core/theme/app_theme.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/auth/application/auth_state.dart';
 import 'package:park_spot/features/auth/presentation/signup_screen.dart';
+import 'package:park_spot/shared/widgets/premium_card.dart';
+import 'package:park_spot/shared/widgets/primary_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -43,91 +45,125 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final isLoading = authState.status == AuthStatus.loading;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).primaryColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(16),
+                Center(
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: isDark ? AppTheme.accentDark : const Color(0xFF111111),
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: AppTheme.softShadow(dark: isDark),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      LucideIcons.parkingCircle,
+                      color: isDark ? Colors.black : Colors.white,
+                      size: 38,
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(LucideIcons.mapPin, color: Theme.of(context).primaryColor, size: 32),
                 ),
                 const SizedBox(height: 24),
-                Text(AppLocalizations.of(context)!.welcomeToParkSpot,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text(AppLocalizations.of(context)!.signInSubtitle,
-                    style: Theme.of(context).textTheme.bodyMedium),
+                Text(
+                  AppLocalizations.of(context)!.welcomeToParkSpot,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  AppLocalizations.of(context)!.signInSubtitle,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFF8A8A93), fontSize: 14),
+                ),
                 const SizedBox(height: 32),
 
-                if (authState.error != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.red.withOpacity(0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(authState.error!, style: TextStyle(color: Colors.red, fontSize: 13)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: AppLocalizations.of(context)!.email,
-                    prefixIcon: Icon(LucideIcons.mail, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-                  ),
+                AnimatedSize(
+                  duration: AppTheme.motionDuration,
+                  curve: AppTheme.motionCurve,
+                  alignment: Alignment.topCenter,
+                  child: authState.error != null
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: Colors.red.withOpacity(0.3)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(LucideIcons.alertCircle, color: Colors.red, size: 18),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(authState.error!, style: const TextStyle(color: Colors.red, fontSize: 13, fontWeight: FontWeight.w500)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                        )
+                      : const SizedBox.shrink(),
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: AppLocalizations.of(context)!.password,
-                    prefixIcon: Icon(LucideIcons.lock, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, size: 20),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppTheme.cardDark : AppTheme.cardLight,
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: AppTheme.softShadow(dark: isDark),
+                    border: Border.all(
+                      color: isDark ? AppTheme.borderDark : AppTheme.borderLight,
+                      width: 0.8,
                     ),
-                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
                   ),
-                  onSubmitted: (_) => _submit(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        decoration: InputDecoration(
+                          hintText: AppLocalizations.of(context)!.email,
+                          prefixIcon: const Icon(LucideIcons.mail, size: 18, color: Color(0xFF8A8A93)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
+                          hintText: AppLocalizations.of(context)!.password,
+                          prefixIcon: const Icon(LucideIcons.lock, size: 18, color: Color(0xFF8A8A93)),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, size: 18, color: const Color(0xFF8A8A93)),
+                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          ),
+                        ),
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 24),
-                FilledButton(
+                PrimaryButton(
+                  text: AppLocalizations.of(context)!.signIn,
+                  isLoading: isLoading,
                   onPressed: isLoading ? null : _submit,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: isLoading
-                      ? const SizedBox(
-                          height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text(AppLocalizations.of(context)!.signIn, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  trailingIcon: LucideIcons.arrowRight,
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -139,11 +175,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           );
                         },
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    side: BorderSide(color: isDark ? AppTheme.borderDark : AppTheme.borderLight, width: 1),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
                   ),
-                  icon: const Icon(LucideIcons.globe, size: 20, color: Colors.blue),
-                  label: const Text('Sign in with Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  icon: const Icon(LucideIcons.globe, size: 18, color: Colors.blue),
+                  label: const Text('Sign in with Google', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 ),
                 const SizedBox(height: 16),
                 TextButton(
@@ -152,13 +189,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       : () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const SignupScreen()),
                           ),
-                  child: Text(AppLocalizations.of(context)!.noAccountSignUp),
+                  child: Text(
+                    AppLocalizations.of(context)!.noAccountSignUp,
+                    style: TextStyle(
+                      color: isDark ? AppTheme.accentDark : const Color(0xFF111111),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   AppLocalizations.of(context)!.termsPrivacy,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                  style: const TextStyle(color: Color(0xFF8A8A93), fontSize: 12),
                 ),
               ],
             ),
