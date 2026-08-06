@@ -178,7 +178,7 @@ export class AiService {
         // Calculate price and capacity
         const totalCap = f.totalCapacity || 50;
         const reservableCap = f.reservableCapacity || 25;
-        const baseRate = f.baseHourlyRate ? parseFloat(f.baseHourlyRate.toString()) : 40;
+        const baseRate = f.pricePerHour ? parseFloat(f.pricePerHour.toString()) : 40;
 
         return {
           id: f.id,
@@ -345,7 +345,7 @@ export class AiService {
     return filter;
   }
 
-  public parseBookingTimeSemantic(prompt: string): ParsedBookingTime {
+  public parseBookingTimeSemantic(_prompt: string): ParsedBookingTime {
     const now = new Date();
     const arrival = new Date(now);
     const departure = new Date(now);
@@ -359,7 +359,7 @@ export class AiService {
     };
   }
 
-  public generateManagerReportSemantic(prompt: string): ManagerReportData {
+  public generateManagerReportSemantic(_prompt: string): ManagerReportData {
     return {
       title: 'Facility Revenue & Occupancy Report',
       period: 'Past 7 Days',
@@ -380,7 +380,7 @@ export class AiService {
     };
   }
 
-  public generateAdminSqlQuerySemantic(prompt: string): AdminSqlQueryResult {
+  public generateAdminSqlQuerySemantic(_prompt: string): AdminSqlQueryResult {
     return {
       sql: `SELECT f.id, f.name, f.city, COUNT(b.id) AS total_bookings, SUM(p.amount) AS total_revenue 
 FROM facilities f 
