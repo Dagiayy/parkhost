@@ -2,18 +2,17 @@
 
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
-import { Car, MapPin, Calendar, Clock, ShieldCheck, ArrowRight, Smartphone, LogOut, LayoutDashboard, Building2 } from 'lucide-react';
+import { Car, MapPin, Calendar, Clock, ShieldCheck, ArrowRight, Smartphone, LogOut, LayoutDashboard, Building2, Sparkles, Zap } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { AgenticDriverAssistant } from '@/components/AgenticDriverAssistant';
 
 export default function DriverPortalPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
 
-  const isOperatorOrAdmin = user && user.role !== 'DRIVER';
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans relative overflow-hidden">
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans relative overflow-hidden pb-16">
       {/* Glow Background Effects */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-gradient-to-tr from-emerald-600/20 via-teal-500/10 to-transparent blur-[140px] pointer-events-none rounded-full" />
 
@@ -25,7 +24,7 @@ export default function DriverPortalPage() {
           </div>
           <div>
             <h1 className="font-bold text-white text-base leading-tight">ParkSpot Driver Web Portal</h1>
-            <p className="text-xs text-slate-400">Driver Account & Spot Reservations</p>
+            <p className="text-xs text-slate-400">Driver Account & Agentic Parking Assistant</p>
           </div>
         </div>
 
@@ -47,7 +46,7 @@ export default function DriverPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-12 space-y-8 relative z-10">
+      <main className="max-w-6xl mx-auto px-6 py-8 space-y-8 relative z-10">
         {/* Welcome Banner */}
         <div className="bg-gradient-to-r from-slate-900/90 to-slate-900/40 border border-white/10 rounded-3xl p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
@@ -58,7 +57,7 @@ export default function DriverPortalPage() {
               Welcome back, <span className="text-emerald-400">{user?.name || 'Driver'}</span>!
             </h2>
             <p className="text-sm text-slate-300">
-              Search live parking facilities, manage your vehicles, or switch to your organization workspace.
+              Use our Agentic AI Assistant below to query live database spots, view real rates, and book in seconds.
             </p>
           </div>
 
@@ -78,6 +77,9 @@ export default function DriverPortalPage() {
             </button>
           </div>
         </div>
+
+        {/* AGENTIC AI PARKING ASSISTANT SECTION */}
+        <AgenticDriverAssistant />
 
         {/* Dashboard Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

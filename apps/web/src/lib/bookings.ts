@@ -97,6 +97,13 @@ export function getBooking(id: string) {
   return apiFetch<{ booking: Booking }>(`/driver/bookings/${id}`);
 }
 
+export function createBooking(data: any) {
+  return apiFetch<{ booking: Booking }>('/driver/bookings', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 export function createDriverBooking(data: {
   facilityId: string;
   vehicleId: string;
