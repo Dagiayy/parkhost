@@ -1,88 +1,288 @@
-# Driver App (apps/mobile) — High-End UI Redesign Spec
+Smart Parking Mobile App Design Inspiration Prompt
+Design a modern, premium, Apple-inspired mobile application for a Smart Parking Platform.
+The UI should feel as polished as Apple's first-party apps, combining minimalism, elegance, and usability. Every screen should look clean, spacious, interactive, and effortless.
+Overall Style
+Apple Human Interface Guidelines inspired
+iOS 18 design language
+Minimal and elegant
+Rounded corners everywhere (18–28px)
+Soft shadows
+Large whitespace
+Smooth gradients
+Frosted glass (Glassmorphism) where appropriate
+High quality illustrations
+Beautiful parking lot maps
+SF Pro Display typography
+Subtle micro animations
+Clean iconography
+Premium feeling
+The design should feel like:
+Apple Maps
+Apple Wallet
+Apple Find My
+Tesla App
+Airbnb
+Notion Mobile
+Linear
+Uber
 
-## Goal
-Redesign every screen of the Driver App (`apps/mobile`) to feel premium/high-end,
-without changing the booking flow order or breaking offline behavior. This doc is
-the source of truth for the redesign — update it if scope changes mid-work.
+Color Palette
+Primary
+Deep Blue (#2563EB)
+Accent
+Emerald Green (#22C55E)
+Background
+Very light gray (#F8F9FB)
+Cards
+Pure White
+Success
+Green
+Warning
+Orange
+Error
+Soft Red
+Icons
+Dark Gray
+Avoid using too many colors.
+Everything should feel calm and premium.
 
-## Style direction: High-end / premium
-Translated from the `high-end-visual-design` skill (written for web/Tailwind) into
-Flutter terms. Keep what already works in `app_theme.dart` — it's already close:
-Plus Jakarta Sans (light) / Space Grotesk (dark) / Noto Sans Ethiopic (am), 0
-elevation, hairline borders, no harsh shadows. This is a refinement pass, not a
-rip-and-replace.
+Typography
+Large Bold Titles
+Medium Weight Section Headers
+Light Body Text
+Very clean hierarchy
+Lots of spacing
+No clutter
 
-**Keep:**
-- Existing font choices and the light/dark "Logistics Aesthetic" vs "Aviation
-  Cockpit" split — both already read as premium, not generic.
-- `lucide_icons_flutter` (already a dependency app-wide; swapping icon packs is
-  out of scope unless it becomes a blocker).
+Buttons
+Large rounded buttons
+Floating CTA buttons
+Soft shadows
+Filled primary buttons
+Outlined secondary buttons
+Interactive hover and press animations
 
-**Upgrade:**
-- **Card architecture → "double-bezel"**: outer shell (subtle tinted background,
-  hairline ring, large radius e.g. 24–28) wrapping an inner core (its own
-  background, smaller radius, inset highlight). Apply to spot cards, booking
-  cards, the spot-details sheet, receipt cards.
-- **Spacing**: increase vertical rhythm between sections (current UI is fairly
-  tight). Generous padding around card content, more breathing room between
-  list items.
-- **Buttons**: fully rounded pill primary buttons (already close in
-  `primary_button.dart` — verify radius/padding match this and extend the
-  pattern to icon-trailing CTAs, e.g. "Reserve" → nested circular arrow chip).
-- **Motion**: replace default/instant transitions with spring-like curves
-  (`Curves.easeOutCubic` / custom `Cubic(0.32, 0.72, 0, 1)` equivalents) on
-  sheet open/close, card taps, and screen transitions. Use `AnimatedContainer`
-  /`AnimatedSwitcher`/implicit animations — avoid new heavy animation
-  dependencies unless justified.
-- **Shadows**: soft, diffused, low-opacity ambient shadows only — no default
-  Material elevation shadows.
-- **Empty/loading states**: every screen should get a designed empty state and
-  loading skeleton instead of a bare spinner or blank screen.
+Cards
+Rounded
+Shadow
+Large parking photo
+Occupancy status
+Distance
+Price
+Availability
+Favorite button
+Example
+━━━━━━━━━━━━━━━━━━━━━━
+📍 Bole Parking Plaza
+Available
+24 spots
+★★★★★ 4.9
+300m away
+$1.20/hour
+Reserve Spot →
+━━━━━━━━━━━━━━━━━━━━━━
 
-## Non-negotiable constraints (from project CLAUDE.md)
-- Booking flow order stays: Search → Compare → Reserve → Pay → Navigate →
-  Check in → Park → Check out. Redesign can restyle each step, not reorder or
-  skip steps.
-- Offline-first behavior must survive the redesign: cached booking codes,
-  offline check-in/out UI states, sync/conflict indicators. If a screen has
-  offline logic today, the redesign must keep an explicit offline state, even
-  if simplified visually.
-- Amharic/English parity: no new hardcoded English strings — every new/changed
-  string goes through `l10n/app_localizations_*.dart` (am + en).
-- Don't add Phase 2 features (dynamic pricing UI, loyalty/wallet, corporate
-  accounts, recurring bookings) while restyling these screens.
+Navigation
+Bottom Navigation
+🏠 Home
+🗺 Map
+➕
+Bookings
+🔔 Notifications
+👤 Profile
+Use floating navigation similar to iOS.
 
-## Execution order
-1. **Design system pass** (foundation others build on):
-   - `core/theme/app_theme.dart` — spacing scale, shadow tokens, radii tokens
-   - `shared/widgets/primary_button.dart`, `filter_pill.dart`, `price_marker.dart`
-2. **Core booking flow** (highest-traffic path):
-   - `features/map/presentation/map_screen.dart` + `widgets/` (search_overlay,
-     filter_bottom_sheet, spot_peek_sheet)
-   - `features/spot_details/presentation/spot_details_sheet.dart`
-   - `features/booking/presentation/booking_screen.dart`
-   - `features/booking/presentation/active_booking_screen.dart`
-   - `features/navigation/presentation/in_app_navigation_screen.dart`
-3. **Secondary flow screens:**
-   - `features/booking/presentation/booking_history_screen.dart`
-   - `features/saved/presentation/saved_spots_screen.dart`
-   - `features/profile/presentation/profile_screen.dart`,
-     `edit_profile_screen.dart`
-   - `features/notifications/presentation/notifications_screen.dart`
-4. **Auth:**
-   - `features/auth/presentation/login_screen.dart`, `signup_screen.dart`
-5. **Remaining screens:**
-   - `features/vehicles/presentation/vehicles_screen.dart`,
-     `add_edit_vehicle_screen.dart`
-   - `features/payment/presentation/receipt_screen.dart`
-   - `features/reviews/presentation/review_screen.dart`
-   - `features/support/presentation/support_screen.dart`
-   - `features/security/presentation/active_sessions_screen.dart`
+Home Screen
+Large greeting
+Good Morning, Dagmawi
+Search Bar
+"What parking are you looking for?"
+Quick Filters
+Nearby
+EV Charging
+Covered
+Cheap
+Available
+24 Hours
+Large Nearby Parking Cards
+Recent Bookings
+Recommended Parking
+Live Parking Availability
+Small Map Preview
 
-## Working method
-- Go screen by screen in the order above; keep the app building after each
-  screen (`flutter analyze` clean, app launches).
-- Verify visually in the running app (per the `run` skill) before moving to
-  the next screen — screenshot golden path + one edge case (empty/loading
-  state) per screen.
-- Track progress as tasks, one per screen/group above.
+Interactive Map Screen
+Apple Maps inspired
+Beautiful parking markers
+Clustered pins
+Smooth zoom
+Live occupancy colors
+Green = Available
+Yellow = Limited
+Red = Full
+Bottom draggable sheet
+Parking details
+Reserve button
+Navigation button
+Estimated walking time
+Real-time updates
+
+Parking Detail Screen
+Large Hero Image
+Parking Name
+Rating
+Distance
+Operating Hours
+Pricing
+Amenities
+EV Charging
+CCTV
+Security
+Covered Parking
+Disabled Access
+Motorcycle
+Live Spot Counter
+Available Spots
+Occupied Spots
+Reserve Button
+Directions Button
+Animated occupancy chart
+Customer Reviews
+
+Reservation Flow
+Simple 3-step booking
+Choose Vehicle
+Choose Duration
+Payment
+Animated confirmation
+Beautiful success screen
+QR Code
+Booking Details
+Navigate Button
+
+
+Spot Management Screen
+Grid layout
+Each spot represented as a rounded tile
+Color indicators
+🟢 Available
+🔴 Occupied
+🟡 Reserved
+⚪ Maintenance
+Tap animation
+Long press actions
+Bulk management
+
+Vehicle Screen
+Saved Vehicles
+Large vehicle cards
+Car image
+License plate
+Vehicle type
+Add vehicle button
+
+Notifications
+Beautiful timeline
+Parking reminder
+Reservation approved
+Payment successful
+Spot almost expired
+Clean icons
+Rounded cards
+Swipe actions
+
+
+
+Analytics (attendant)
+Modern charts
+Occupancy Heatmap
+Revenue Line Chart
+Weekly Parking Trend
+Popular Hours
+Reservation Sources
+Everything clean and minimal
+
+Empty States
+Beautiful illustrations
+Simple messages
+Friendly tone
+Example
+🚗
+No reservations yet
+Reserve your first parking space.
+
+Loading States
+Skeleton loading
+Smooth shimmer
+Progress animations
+No spinners unless necessary
+
+Micro Interactions
+Cards slightly lift on tap
+Buttons bounce softly
+Map markers animate
+Reservation success confetti
+Smooth page transitions
+Swipe gestures
+Interactive bottom sheets
+Pull-to-refresh
+Haptic feedback
+Animated progress indicators
+
+Icons
+SF Symbols style
+Rounded
+Minimal
+Consistent stroke width
+
+Animations
+Fluid
+Natural
+Fast but smooth
+Apple-quality motion
+Spring animations
+Fade transitions
+Hero animations
+Interactive cards
+
+Accessibility
+Large touch targets
+High contrast
+Dynamic text support
+VoiceOver friendly
+Easy one-handed usage
+
+Dark Mode
+Beautiful OLED dark theme
+Dark charcoal background
+Soft shadows
+Blue accents
+Green availability indicators
+Glassmorphism cards
+No pure black
+
+Design Keywords
+Apple Human Interface Guidelines
+iOS 18
+Minimalism
+Premium
+Luxury
+Elegant
+Spacious
+Rounded corners
+Glassmorphism
+Soft shadows
+Floating cards
+Interactive maps
+Modern dashboard
+Smooth animations
+Apple Maps inspired
+Tesla App inspired
+Airbnb inspired
+Native iPhone application
+Professional UI/UX
+High-end startup quality
+Dribbble-worthy
+Behance showcase quality
+Pixel-perfect
+Responsive
+Delightful micro-interactions
