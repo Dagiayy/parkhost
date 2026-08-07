@@ -52,8 +52,6 @@ class ParkSpotApp extends ConsumerWidget {
   }
 }
 
-/// Everything below here (map, bookings, saved spots, profile) still runs on
-/// mock data - only the sign-in gate itself talks to the real backend.
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
 

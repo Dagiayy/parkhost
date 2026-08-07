@@ -1,15 +1,42 @@
 "use client";
 
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { Car, MapPin, Calendar, Clock, ShieldCheck, ArrowRight, Smartphone, LogOut, LayoutDashboard, Building2, Sparkles, Zap } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { AgenticDriverAssistant } from '@/components/AgenticDriverAssistant';
+import { listDriverBookings, Booking } from '@/lib/bookings';
+
+const ACTIVE_STATUSES = new Set(['PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN']);
 
 export default function DriverPortalPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
+
+  // Real GET /driver/bookings - this card used to be static copy ("No active
+  // reservations right now") no matter what was actually booked. Refetches whenever the
+  // chat assistant below confirms a booking's payment, via onBookingConfirmed.
+  const [activeBookings, setActiveBookings] = useState<Booking[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState(true);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+
+  const loadBookings = useCallback(async () => {
+    try {
+      const { bookings } = await listDriverBookings();
+      setActiveBookings(bookings.filter((b) => ACTIVE_STATUSES.has(b.status)));
+      setBookingsError(null);
+    } catch {
+      setBookingsError('Could not load your bookings.');
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) loadBookings();
+  }, [user, loadBookings]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans relative overflow-hidden pb-16">
@@ -79,7 +106,7 @@ export default function DriverPortalPage() {
         </div>
 
         {/* AGENTIC AI PARKING ASSISTANT SECTION */}
-        <AgenticDriverAssistant />
+        <AgenticDriverAssistant onBookingConfirmed={loadBookings} />
 
         {/* Dashboard Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -92,8 +119,23 @@ export default function DriverPortalPage() {
               <h3 className="font-bold text-white text-base">Active Bookings</h3>
               <p className="text-xs text-slate-400 mt-1">View active parking holds & QR entry passes.</p>
             </div>
-            <div className="pt-2 text-xs font-semibold text-slate-500 border-t border-white/5">
-              No active reservations right now
+            <div className="pt-2 border-t border-white/5 space-y-2">
+              {bookingsLoading ? (
+                <p className="text-xs font-semibold text-slate-500">Loading...</p>
+              ) : bookingsError ? (
+                <p className="text-xs font-semibold text-rose-400">{bookingsError}</p>
+              ) : activeBookings.length === 0 ? (
+                <p className="text-xs font-semibold text-slate-500">No active reservations right now</p>
+              ) : (
+                activeBookings.slice(0, 3).map((b) => (
+                  <div key={b.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-300 font-medium truncate">{b.facility?.name ?? b.bookingNumber}</span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 font-bold text-[10px]">
+                      {b.status === 'PENDING_PAYMENT' ? 'Awaiting payment' : b.status === 'CHECKED_IN' ? 'Checked in' : 'Confirmed'}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

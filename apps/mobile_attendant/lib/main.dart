@@ -22,7 +22,6 @@ import 'package:park_spot_attendant/features/offline/presentation/offline_sync_s
 import 'package:park_spot_attendant/features/payments/presentation/payments_screen.dart';
 import 'package:park_spot_attendant/features/profile/presentation/profile_screen.dart';
 import 'package:park_spot_attendant/features/reports/presentation/reports_screen.dart';
-import 'package:park_spot_attendant/features/verification/presentation/verification_screen.dart';
 import 'package:park_spot_attendant/features/walk_in/presentation/walk_in_screen.dart';
 
 void main() {
@@ -90,7 +89,16 @@ class ShiftGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shiftState = ref.watch(shiftControllerProvider);
 
-    if (!shiftState.isPinVerified) {
+    // A facility must be selected before landing on the Verify/Entry/Exit/Walk-in tabs -
+    // every session endpoint requires a facilityId (see ShiftState's doc comment), and
+    // those screens silently no-op without one. LoginShiftScreen already renders the
+    // facility picker once the PIN is verified (its own selectedFacilityId == null
+    // branch) - this previously never ran because ShiftGate swapped to the main nav the
+    // instant isPinVerified flipped true, regardless of whether a facility had been
+    // chosen yet. A company with more than one facility (the seed data has three) hit
+    // this every time: "Verify" and "Confirm Entry" appeared to do nothing because
+    // facilityId was null the whole time.
+    if (!shiftState.isPinVerified || shiftState.selectedFacilityId == null) {
       return const LoginShiftScreen();
     }
 
@@ -108,19 +116,20 @@ class AttendantMainNavigationScreen extends StatefulWidget {
 class _AttendantMainNavigationScreenState extends State<AttendantMainNavigationScreen> {
   int _currentIndex = 0;
 
+  // Verification (Module B) and Entry (Module C) merged into one screen - both were
+  // "open a session for an arriving vehicle," just via different identifiers (code/QR/phone
+  // vs. plate), split across two tabs for no functional reason.
   final List<Widget> _screens = [
-    VerificationScreen(), // Module B
-    EntryScreen(),        // Module C
-    ExitScreen(),         // Module D
-    WalkInScreen(),       // Module E & H
-    AttendantToolsMenu(), // Modules A, F, G, I, K
+    EntryScreen(),         // Modules B & C
+    ExitScreen(),          // Module D
+    WalkInScreen(),        // Module E & H
+    AttendantToolsMenu(),  // Modules A, F, G, I, K
   ];
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final labels = [
-      l10n.verifyQr,
       l10n.entry,
       l10n.exit,
       l10n.walkIn,

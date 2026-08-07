@@ -20,11 +20,10 @@ class AttendantIosPillNavBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final items = [
-      {'icon': LucideIcons.qrCode, 'label': labels.isNotEmpty ? labels[0] : 'Verify'},
-      {'icon': LucideIcons.arrowDownCircle, 'label': labels.length > 1 ? labels[1] : 'Entry'},
-      {'icon': LucideIcons.arrowUpCircle, 'label': labels.length > 2 ? labels[2] : 'Exit'},
-      {'icon': LucideIcons.footprints, 'label': labels.length > 3 ? labels[3] : 'Walk-In'},
-      {'icon': LucideIcons.menu, 'label': labels.length > 4 ? labels[4] : 'Tools'},
+      {'icon': LucideIcons.arrowDownCircle, 'label': labels.isNotEmpty ? labels[0] : 'Entry'},
+      {'icon': LucideIcons.arrowUpCircle, 'label': labels.length > 1 ? labels[1] : 'Exit'},
+      {'icon': LucideIcons.footprints, 'label': labels.length > 2 ? labels[2] : 'Walk-In'},
+      {'icon': LucideIcons.menu, 'label': labels.length > 3 ? labels[3] : 'Tools'},
     ];
 
     return Container(

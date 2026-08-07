@@ -97,6 +97,15 @@ export function getBooking(id: string) {
   return apiFetch<{ booking: Booking }>(`/driver/bookings/${id}`);
 }
 
+// The driver web portal's own bookings, real GET /driver/bookings - same endpoint the
+// mobile app's BookingsApi.list() already uses. Nothing on the web side called this
+// before now; the "Active Bookings" dashboard card was static copy ("No active
+// reservations right now") regardless of what was actually in the database.
+export function listDriverBookings(status?: BookingStatus) {
+  const qs = status ? `?status=${status}` : '';
+  return apiFetch<{ bookings: Booking[] }>(`/driver/bookings${qs}`);
+}
+
 export function createBooking(data: any) {
   return apiFetch<{ booking: Booking }>('/driver/bookings', {
     method: 'POST',
@@ -130,6 +139,16 @@ export function createBookingOnBehalf(data: {
   return apiFetch<{ booking: Booking }>('/admin/bookings', {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+}
+
+// Mock payment gateway (Phase 8 stub) - moves a PENDING_PAYMENT booking to CONFIRMED.
+// CASH is intentionally not offered here: bookings.schemas.ts rejects it for a
+// driver-initiated confirm, since cash can only be recorded by staff at the gate.
+export function confirmBooking(id: string, paymentMethod: 'MOBILE_MONEY' | 'BANK') {
+  return apiFetch<{ booking: Booking }>(`/bookings/${id}/confirm-mock`, {
+    method: 'POST',
+    body: JSON.stringify({ paymentMethod }),
   });
 }
 

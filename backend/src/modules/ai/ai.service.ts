@@ -1,4 +1,13 @@
+import { Permission, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { hasPermission } from '../../middleware/permission';
+import { getBookingsRevenueReport, getOccupancyReport } from '../reports/reports.service';
+
+export interface AiActor {
+  id: string;
+  role: Role;
+  companyId?: string | null;
+}
 
 export interface ParsedSearchFilter {
   location?: string;
@@ -66,7 +75,7 @@ export class AiService {
    * Process a natural language prompt from any role.
    * Leverages real database queries & Gemini LLM when available.
    */
-  public async processPrompt(prompt: string, role: 'driver' | 'provider' | 'admin' = 'driver'): Promise<AiResponse> {
+  public async processPrompt(prompt: string, role: 'driver' | 'provider' | 'admin' = 'driver', actor: AiActor | null = null): Promise<AiResponse> {
     const cleanPrompt = prompt.trim();
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 
@@ -83,6 +92,17 @@ export class AiService {
               geminiRes.textResponse = `I searched our database and found ${dbFacilities.length} available parking options matching your request. Select any spot below to review rates and book immediately:`;
             }
           }
+          // Gemini has no access to real revenue/complaint data - it can only guess at
+          // MANAGER_REPORT/ADMIN_SQL numbers, which is exactly the "Live"-badged
+          // fabrication this endpoint must not produce. Replace whatever it invented with
+          // the real, permission-checked figures (or an honest "can't show this" message)
+          // before this ever reaches the client.
+          if (geminiRes.intent === 'MANAGER_REPORT') {
+            return { ...(await this.buildManagerReportResponse(actor)), provider: 'gemini' };
+          }
+          if (geminiRes.intent === 'ADMIN_SQL') {
+            return { ...this.buildAdminQueryUnavailableResponse(), provider: 'gemini' };
+          }
           return { ...geminiRes, provider: 'gemini' };
         }
       } catch (err) {
@@ -91,14 +111,14 @@ export class AiService {
     }
 
     // 2. Real Database NLP Engine with live database query execution
-    const localRes = await this.processSemanticLocalPrompt(cleanPrompt, role);
+    const localRes = await this.processSemanticLocalPrompt(cleanPrompt, role, actor);
     return {
       ...localRes,
       provider: 'local_semantic_nlp',
     };
   }
 
-  private async processSemanticLocalPrompt(cleanPrompt: string, role: 'driver' | 'provider' | 'admin'): Promise<AiResponse> {
+  private async processSemanticLocalPrompt(cleanPrompt: string, role: 'driver' | 'provider' | 'admin', actor: AiActor | null): Promise<AiResponse> {
     const lower = cleanPrompt.toLowerCase();
 
     // Driver / Parking Search -> Query Real Database
@@ -130,22 +150,15 @@ export class AiService {
 
     // Context & Intent 3: Manager Financial & Revenue Report
     if (role === 'provider' || this.detectFinancialContext(lower)) {
-      const report = this.generateManagerReportSemantic(cleanPrompt);
-      return {
-        intent: 'MANAGER_REPORT',
-        textResponse: `Here is your requested financial & performance report (${report.period}): Generated ${report.totalRevenue.toLocaleString()} ${report.currency} from ${report.totalBookings} bookings with an average occupancy of ${report.occupancyRate}%.`,
-        managerReport: report,
-      };
+      return this.buildManagerReportResponse(actor);
     }
 
-    // Context & Intent 4: Admin NL-to-SQL Governance Query
+    // Context & Intent 4: Admin NL-to-SQL Governance Query - there is no complaint/dispute
+    // data model and no safe query-execution path backing this yet (see CLAUDE.md - this
+    // is Phase 2/Advanced scope, not MVP), so it must never fabricate a plausible-looking
+    // SQL result instead of admitting that.
     if (role === 'admin' || this.detectAdminQueryContext(lower)) {
-      const queryResult = this.generateAdminSqlQuerySemantic(cleanPrompt);
-      return {
-        intent: 'ADMIN_SQL',
-        textResponse: `Translated your request into SQL query: "${queryResult.explanation}".`,
-        adminSqlQuery: queryResult,
-      };
+      return this.buildAdminQueryUnavailableResponse();
     }
 
     // Default driver search fallback
@@ -359,46 +372,110 @@ export class AiService {
     };
   }
 
-  public generateManagerReportSemantic(_prompt: string): ManagerReportData {
-    return {
+  /**
+   * Real replacement for the old hardcoded manager report: reads DailyFacilityStats via
+   * the same reports.service.ts used by the Admin Dashboard/Parking Manager App, scoped to
+   * the actor's own company (or platform-wide for Admin Dashboard roles) exactly like
+   * those routes. Returns an honest "can't show this" response instead of numbers when
+   * there's no authenticated actor or they lack CAN_VIEW_FINANCIAL_REPORTS - the fabricated
+   * 48,950 ETB / 612 booking / 88.4% figures that used to appear here regardless of who
+   * asked are the exact bug this replaces.
+   */
+  private async buildManagerReportResponse(actor: AiActor | null): Promise<AiResponse> {
+    if (!actor) {
+      return {
+        intent: 'GENERAL_CHAT',
+        textResponse: 'Sign in to your operator account to see real revenue and occupancy figures - I can\'t show financial data without knowing who\'s asking.',
+      };
+    }
+    if (!(await hasPermission(actor.id, Permission.CAN_VIEW_FINANCIAL_REPORTS))) {
+      return {
+        intent: 'GENERAL_CHAT',
+        textResponse: 'Your account doesn\'t have permission to view financial reports. Ask a Super Administrator to grant "View financial reports" access.',
+      };
+    }
+
+    const endDate = new Date(Date.now() - 24 * 60 * 60 * 1000); // yesterday - today isn't aggregated until tonight's job
+    const startDate = new Date(endDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const query = { startDate, endDate, format: 'json' as const };
+    const reportActor = { id: actor.id, role: actor.role, companyId: actor.companyId ?? null };
+
+    const [revenueRows, occupancyRows] = await Promise.all([
+      getBookingsRevenueReport(query, reportActor),
+      getOccupancyReport(query, reportActor),
+    ]);
+
+    const totalRevenue = revenueRows.reduce((sum, r) => sum + r.revenueGross, 0);
+    const totalBookings = revenueRows.reduce((sum, r) => sum + r.bookingsCompleted, 0);
+    const occupancyMinutesSum = occupancyRows.reduce((sum, r) => sum + r.occupancyMinutes, 0);
+    const capacityMinutesSum = occupancyRows.reduce((sum, r) => sum + r.capacityMinutes, 0);
+    const occupancyRate = capacityMinutesSum > 0 ? (occupancyMinutesSum / capacityMinutesSum) * 100 : 0;
+
+    const revenueByFacility = new Map<string, number>();
+    for (const r of revenueRows) {
+      revenueByFacility.set(r.facilityName, (revenueByFacility.get(r.facilityName) ?? 0) + r.revenueGross);
+    }
+    let topFacility = 'N/A';
+    let topRevenue = -1;
+    for (const [name, rev] of revenueByFacility) {
+      if (rev > topRevenue) {
+        topRevenue = rev;
+        topFacility = name;
+      }
+    }
+
+    const byDate = new Map<string, { revenue: number; bookings: number }>();
+    for (const r of revenueRows) {
+      const entry = byDate.get(r.date) ?? { revenue: 0, bookings: 0 };
+      entry.revenue += r.revenueGross;
+      entry.bookings += r.bookingsCompleted;
+      byDate.set(r.date, entry);
+    }
+    const trend = [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, v]) => ({
+        day: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+        revenue: Math.round(v.revenue),
+        bookings: v.bookings,
+      }));
+
+    const report: ManagerReportData = {
       title: 'Facility Revenue & Occupancy Report',
-      period: 'Past 7 Days',
-      totalRevenue: 48950,
+      period: `Past 7 Days (${startDate.toISOString().slice(0, 10)} - ${endDate.toISOString().slice(0, 10)})`,
+      totalRevenue: Math.round(totalRevenue),
       currency: 'ETB',
-      totalBookings: 612,
-      occupancyRate: 88.4,
-      topFacility: 'Bole Commercial Hub Lot A',
-      trend: [
-        { day: 'Mon', revenue: 6200, bookings: 78 },
-        { day: 'Tue', revenue: 7100, bookings: 89 },
-        { day: 'Wed', revenue: 6800, bookings: 85 },
-        { day: 'Thu', revenue: 7400, bookings: 92 },
-        { day: 'Fri', revenue: 8900, bookings: 110 },
-        { day: 'Sat', revenue: 7350, bookings: 94 },
-        { day: 'Sun', revenue: 5200, bookings: 64 },
-      ],
+      totalBookings,
+      occupancyRate: Math.round(occupancyRate * 10) / 10,
+      topFacility,
+      trend,
     };
+
+    const textResponse =
+      totalBookings === 0
+        ? `No completed bookings were recorded for your facilities in the past 7 days (${report.period}). Occupancy and revenue will populate here as bookings complete.`
+        : `Here is your real financial & occupancy report (${report.period}): ${report.totalRevenue.toLocaleString()} ${report.currency} in gross revenue from ${report.totalBookings} completed bookings, ${report.occupancyRate}% average occupancy. Top facility: ${report.topFacility}.`;
+
+    return { intent: 'MANAGER_REPORT', textResponse, managerReport: report };
   }
 
-  public generateAdminSqlQuerySemantic(_prompt: string): AdminSqlQueryResult {
+  /**
+   * The old ADMIN_SQL intent fabricated a plausible-looking generated SQL string and fake
+   * operator/complaint rows with realistic Ethiopian names - there is no Complaint/Dispute
+   * data model yet and no safe way to execute LLM-generated SQL against the production
+   * database, so this is an honest refusal rather than a real feature. Building real
+   * natural-language-to-SQL is Phase 2/Advanced scope per CLAUDE.md, not a fix to bolt on
+   * here.
+   */
+  private buildAdminQueryUnavailableResponse(): AiResponse {
     return {
-      sql: `SELECT f.id, f.name, f.city, COUNT(b.id) AS total_bookings, SUM(p.amount) AS total_revenue 
-FROM facilities f 
-LEFT JOIN bookings b ON b.facility_id = f.id 
-LEFT JOIN payments p ON p.booking_id = b.id 
-GROUP BY f.id, f.name, f.city 
-ORDER BY total_revenue DESC LIMIT 10;`,
-      explanation: 'Dynamically generated SQL query retrieving top revenue-generating facilities.',
-      columns: ['Facility ID', 'Facility Name', 'City', 'Total Bookings', 'Total Revenue'],
-      results: [
-        { 'Facility ID': 'FAC-101', 'Facility Name': 'Bole Airport Main Lot', City: 'Addis Ababa', 'Total Bookings': 1420, 'Total Revenue': '42,500 ETB' },
-        { 'Facility ID': 'FAC-204', 'Facility Name': 'Meskel Square Plaza', City: 'Addis Ababa', 'Total Bookings': 980, 'Total Revenue': '29,400 ETB' },
-      ],
+      intent: 'GENERAL_CHAT',
+      textResponse:
+        "I can't generate or run database queries yet - that feature isn't built. For operator/complaint investigation, use the Admin Dashboard's Reports and Operator Management screens, which read real data.",
     };
   }
 
   private async callGeminiApi(prompt: string, role: string, apiKey: string): Promise<AiResponse | null> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`;
     const systemInstruction = `You are the Agentic Smart Parking AI Assistant. User role: ${role}.
 Always parse search filters if the user wants parking.
 Output JSON:

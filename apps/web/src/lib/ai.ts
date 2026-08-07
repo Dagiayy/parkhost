@@ -1,3 +1,5 @@
+import { apiFetch } from './api';
+
 export interface AiSearchFilter {
   location?: string;
   maxPrice?: number;
@@ -40,34 +42,36 @@ export interface AiQueryResult {
   bookingTime?: AiBookingTime;
   managerReport?: AiManagerReport;
   adminSqlQuery?: AiAdminSqlQuery;
+  provider?: 'gemini' | 'local_semantic_nlp';
 }
 
 export async function queryAiAssistant(
   prompt: string,
   role: 'driver' | 'provider' | 'admin' = 'driver'
 ): Promise<AiQueryResult> {
-  try {
-    const res = await fetch('/api/v1/ai/query', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, role }),
-    });
+  // Goes through apiFetch (api.ts) so it hits the backend (NEXT_PUBLIC_API_URL,
+  // defaults to localhost:4000/api) instead of resolving against this Next.js
+  // origin, which has no /api/v1/ai/query route of its own. No login is required -
+  // the route uses optionalAuth - so this always reaches the real backend; only a
+  // genuine network failure (offline, backend down) falls through to the client parser.
+  const data = await apiFetch<{ success: boolean; data: AiQueryResult }>('/v1/ai/query', {
+    method: 'POST',
+    body: JSON.stringify({ prompt, role }),
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && data.data) {
-        return data.data;
-      }
-    }
-  } catch (err) {
-    console.warn('Backend AI API offline, falling back to local NLP parser');
-  }
-
-  // Client-side fallback engine for instant offline execution
-  return parseClientSideFallback(prompt, role);
+  return data.data;
 }
 
-function parseClientSideFallback(prompt: string, role: string): AiQueryResult {
+/**
+ * Used only when the backend is genuinely unreachable (offline, network error) - apiFetch
+ * throws before this module gets a chance to call it, so callers must catch and decide
+ * whether to show this "offline" result or a plain error. It deliberately does NOT cover
+ * MANAGER_REPORT or ADMIN_SQL: those need real database figures, and fabricating revenue
+ * numbers or SQL results while offline is exactly the "Live"-badged fake data bug this was
+ * rewritten to stop. Search-filter parsing is a reasonable thing to guess locally since
+ * it's just pre-filling a form the driver can still edit themselves.
+ */
+export function offlineFallback(prompt: string, role: string): AiQueryResult {
   const clean = prompt.trim();
   const lower = clean.toLowerCase();
 
@@ -122,57 +126,25 @@ function parseClientSideFallback(prompt: string, role: string): AiQueryResult {
     };
   }
 
-  // 3. Manager Report
-  if (role === 'provider' || lower.includes('revenue') || lower.includes('earnings') || lower.includes('report')) {
+  // 3. Manager report / admin queries need the real database and can't be answered
+  // offline - no fabricated revenue figures or fake operator names here anymore.
+  if (
+    role === 'provider' ||
+    role === 'admin' ||
+    lower.includes('revenue') ||
+    lower.includes('earnings') ||
+    lower.includes('report') ||
+    lower.includes('complaint') ||
+    lower.includes('operator')
+  ) {
     return {
-      intent: 'MANAGER_REPORT',
-      textResponse: `Here is your revenue and occupancy summary for the past 7 days: Total revenue 48,950 ETB across 612 completed sessions.`,
-      managerReport: {
-        title: 'Weekly Financial & Occupancy Overview',
-        period: 'Past 7 Days (Jul 24 - Jul 30, 2026)',
-        totalRevenue: 48950,
-        currency: 'ETB',
-        totalBookings: 612,
-        occupancyRate: 88.4,
-        topFacility: 'Bole Commercial Hub Lot A',
-        trend: [
-          { day: 'Mon', revenue: 6200, bookings: 78 },
-          { day: 'Tue', revenue: 7100, bookings: 89 },
-          { day: 'Wed', revenue: 6800, bookings: 85 },
-          { day: 'Thu', revenue: 7400, bookings: 92 },
-          { day: 'Fri', revenue: 8900, bookings: 110 },
-          { day: 'Sat', revenue: 7350, bookings: 94 },
-          { day: 'Sun', revenue: 5200, bookings: 64 },
-        ],
-      },
-    };
-  }
-
-  // 4. Admin SQL Query
-  if (role === 'admin' || lower.includes('complaint') || lower.includes('operator')) {
-    return {
-      intent: 'ADMIN_SQL',
-      textResponse: `Generated SQL query based on your request: "Retrieving all facility operators who have received more than 20 total registered customer complaints."`,
-      adminSqlQuery: {
-        sql: `SELECT o.id, o.name, o.company_name, COUNT(c.id) AS total_complaints, o.status 
-FROM operators o 
-JOIN complaints c ON c.operator_id = o.id 
-GROUP BY o.id, o.name, o.company_name, o.status 
-HAVING COUNT(c.id) > 20 
-ORDER BY total_complaints DESC;`,
-        explanation: 'Retrieving all facility operators who have received more than 20 total registered customer complaints.',
-        columns: ['Operator ID', 'Operator Name', 'Company', 'Total Complaints', 'Account Status'],
-        results: [
-          { 'Operator ID': 'OP-904', 'Operator Name': 'Abebe Tadesse', Company: 'Bole Central Parking Ltd', 'Total Complaints': 28, 'Account Status': 'Under Audit' },
-          { 'Operator ID': 'OP-712', 'Operator Name': 'Mulugeta Alemu', Company: 'Kazanchis Valet Corp', 'Total Complaints': 24, 'Account Status': 'Suspended' },
-          { 'Operator ID': 'OP-305', 'Operator Name': 'Tigist Haile', Company: 'Piassa Park Systems', 'Total Complaints': 21, 'Account Status': 'Active Warning' },
-        ],
-      },
+      intent: 'GENERAL_CHAT',
+      textResponse: "I'm offline right now, so I can't pull real financial or operator data - reconnect and try again.",
     };
   }
 
   return {
     intent: 'GENERAL_CHAT',
-    textResponse: `I can help you search for parking ("Find parking near Bole under 100 birr"), set booking times ("Tomorrow 8 AM to 5 PM"), view financial reports ("How much revenue did we make this week?"), or query system records!`,
+    textResponse: `I'm offline right now. Once reconnected I can help you search for parking ("Find parking near Bole under 100 birr"), set booking times ("Tomorrow 8 AM to 5 PM"), view financial reports, or query system records!`,
   };
 }

@@ -28,6 +28,11 @@ class ActiveBookingScreen extends ConsumerStatefulWidget {
 class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
   late Timer _timer;
   Duration _timeLeft = Duration.zero;
+  // True once the reservation's parking clock has actually started (checked in, or the
+  // scheduled start time has arrived) - before that we count down TO the start time
+  // instead, so a booking made for tomorrow doesn't show its whole duration ticking away
+  // starting the moment it's paid for.
+  bool _hasStarted = false;
   double? _facilityLat;
   double? _facilityLng;
 
@@ -52,8 +57,16 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
   }
 
   void _updateTimeLeft() {
+    final booking = widget.booking;
+    final now = DateTime.now();
+    // Walk-ins never reach this screen at all - they have no Booking record (see
+    // ParkingSession on the attendant side), so every booking here is a scheduled
+    // reservation. Its parking clock starts at check-in, or - if the attendant hasn't
+    // scanned them in yet - once the scheduled start time itself arrives.
+    final hasStarted = booking.status == BookingStatus.checkedIn || !now.isBefore(booking.startTime);
     setState(() {
-      _timeLeft = widget.booking.endTime.difference(DateTime.now());
+      _hasStarted = hasStarted;
+      _timeLeft = hasStarted ? booking.endTime.difference(now) : booking.startTime.difference(now);
       if (_timeLeft.isNegative) _timeLeft = Duration.zero;
     });
   }
@@ -98,7 +111,7 @@ class _ActiveBookingScreenState extends ConsumerState<ActiveBookingScreen> {
               child: Column(
                 children: [
                   Text(
-                    'Time Remaining',
+                    _hasStarted ? 'Time Remaining' : 'Starts In',
                     style: TextStyle(
                       color: theme.brightness == Brightness.dark
                           ? const Color(0xFF4B5563)

@@ -15,6 +15,7 @@ import 'package:park_spot/features/map/presentation/widgets/search_overlay.dart'
 import 'package:park_spot/features/map/presentation/widgets/spot_peek_sheet.dart';
 import 'package:park_spot/features/map/presentation/widgets/filter_bottom_sheet.dart';
 import 'package:park_spot/shared/widgets/shimmer_skeleton.dart';
+import 'package:park_spot/features/support/presentation/ai_parking_assistant_screen.dart';
 
 /// Real GET /facilities/search - was 100% MockData.spots before (San Francisco
 /// coordinates, fake ratings). No geolocation plugin exists, so search runs around
@@ -247,6 +248,24 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
               ],
+            ),
+          ),
+
+          Positioned(
+            right: 20,
+            bottom: (selectedSpot != null ? 300 : 92) + 60,
+            child: FloatingActionButton(
+              heroTag: 'ai_assistant_fab',
+              backgroundColor: Theme.of(context).colorScheme.secondary,
+              elevation: 0,
+              shape: const CircleBorder(),
+              onPressed: () => showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => const AiParkingAssistantScreen(),
+              ),
+              child: const Icon(LucideIcons.sparkles, color: Colors.white, size: 20),
             ),
           ),
 

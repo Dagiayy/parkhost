@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Sparkles, MessageSquare, Send, X, Bot, Check, ArrowRight, Table, BarChart2, Calendar, MapPin } from 'lucide-react';
-import { queryAiAssistant, AiQueryResult } from '@/lib/ai';
+import { queryAiAssistant, offlineFallback, AiQueryResult } from '@/lib/ai';
+import { ApiError } from '@/lib/api';
 import { useLanguage } from '@/context/LanguageContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
 
@@ -18,6 +19,11 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<{ sender: 'user' | 'ai'; content: string; result?: AiQueryResult }[]>([]);
+  // Reflects whether the LAST response actually came from the backend (real DB-backed
+  // data) or the client-side offline parser (used only when the backend is genuinely
+  // unreachable). Drives the header badge - previously that badge said "Live" unconditionally,
+  // even while showing fabricated data from a network failure.
+  const [isLive, setIsLive] = useState(true);
 
   useEffect(() => {
     const welcome = language === 'am'
@@ -56,6 +62,7 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
 
     try {
       const res = await queryAiAssistant(userMsg, role);
+      setIsLive(true);
       setMessages((prev) => [
         ...prev,
         {
@@ -72,13 +79,24 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
         onApplyTime(res.bookingTime);
       }
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'ai',
-          content: language === 'am' ? 'ይቅርታ፣ ጥያቄዎን ማስተናገድ አልተቻለም። እባክዎ ደግመው ይሞክሩ።' : 'Sorry, I encountered an issue parsing your request. Please try again.',
-        },
-      ]);
+      if (err instanceof ApiError) {
+        // Backend was reached and rejected the request (auth, validation, 500) - show its
+        // real message rather than papering over it with fabricated data.
+        setIsLive(true);
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'ai',
+            content: err.message || (language === 'am' ? 'ይቅርታ፣ ጥያቄዎን ማስተናገድ አልተቻለም። እባክዎ ደግመው ይሞክሩ።' : 'Sorry, I encountered an issue parsing your request. Please try again.'),
+          },
+        ]);
+      } else {
+        // Genuine network failure - the only case where the offline parser is used, and
+        // the badge below now says so instead of claiming "Live".
+        setIsLive(false);
+        const res = offlineFallback(userMsg, role);
+        setMessages((prev) => [...prev, { sender: 'ai', content: res.textResponse, result: res }]);
+      }
     } finally {
       setLoading(false);
     }
@@ -113,9 +131,18 @@ export function AiAssistantWidget({ role = 'driver', onApplyFilters, onApplyTime
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     {t.aiWidget.title}
-                    <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-500/10 rounded-full border border-emerald-500/20">
-                      Live
-                    </span>
+                    {isLive ? (
+                      <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-500/10 rounded-full border border-emerald-500/20">
+                        Live
+                      </span>
+                    ) : (
+                      <span
+                        className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider text-amber-400 bg-amber-500/10 rounded-full border border-amber-500/20"
+                        title="Couldn't reach the server - showing limited offline help only"
+                      >
+                        Offline
+                      </span>
+                    )}
                   </h3>
                   <p className="text-xs text-slate-400">{t.aiWidget.subtitle}</p>
                 </div>

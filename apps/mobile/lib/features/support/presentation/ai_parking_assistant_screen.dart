@@ -1,9 +1,22 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:park_spot/features/facilities/data/facilities_api.dart';
-import 'package:park_spot/features/facilities/domain/facility.dart';
-import 'package:park_spot/features/spot_details/presentation/spot_details_screen.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:park_spot/core/network/api_client.dart';
+import 'package:park_spot/features/auth/application/auth_controller.dart';
+import 'package:park_spot/providers/app_providers.dart';
 
+/// Conversational driver assistant - real backend tool-calling agent
+/// (POST /v1/ai/driver/chat) that searches live facilities and can create a real
+/// Pending-Payment booking once the driver confirms in conversation. No client-side
+/// keyword matching or fabricated data here; every fact shown comes from the backend.
+///
+/// Shown as a compact draggable bottom sheet (see MapScreen's FAB) rather than a full
+/// page, and persists its transcript per driverId in secure storage so it survives
+/// navigating away/reopening or an app reload instead of resetting to just the welcome
+/// message - the underlying bookings are always safe in the database either way, but the
+/// conversation that led to them was previously lost as soon as this screen unmounted.
 class AiParkingAssistantScreen extends ConsumerStatefulWidget {
   const AiParkingAssistantScreen({super.key});
 
@@ -11,21 +24,162 @@ class AiParkingAssistantScreen extends ConsumerStatefulWidget {
   ConsumerState<AiParkingAssistantScreen> createState() => _AiParkingAssistantScreenState();
 }
 
+class _ChatFacility {
+  final String id;
+  final String name;
+  final String address;
+  final String? landmarks;
+  final double pricePerHour;
+  final int availableSpaces;
+  final double? distanceKm;
+
+  _ChatFacility.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        name = j['name'] as String,
+        address = j['address'] as String,
+        landmarks = j['landmarks'] as String?,
+        pricePerHour = (j['pricePerHour'] as num).toDouble(),
+        availableSpaces = j['availableSpaces'] as int,
+        distanceKm = (j['distanceKm'] as num?)?.toDouble();
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'address': address,
+        'landmarks': landmarks,
+        'pricePerHour': pricePerHour,
+        'availableSpaces': availableSpaces,
+        'distanceKm': distanceKm,
+      };
+}
+
+class _ChatBooking {
+  final String id;
+  final String bookingNumber;
+  final String status;
+  final String facilityName;
+  final String vehiclePlate;
+  final DateTime startTime;
+  final DateTime endTime;
+  final String total;
+
+  _ChatBooking.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        bookingNumber = j['bookingNumber'] as String,
+        status = j['status'] as String,
+        facilityName = j['facilityName'] as String,
+        vehiclePlate = j['vehiclePlate'] as String,
+        startTime = DateTime.parse(j['startTime'] as String),
+        endTime = DateTime.parse(j['endTime'] as String),
+        total = j['total'] as String;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'bookingNumber': bookingNumber,
+        'status': status,
+        'facilityName': facilityName,
+        'vehiclePlate': vehiclePlate,
+        'startTime': startTime.toIso8601String(),
+        'endTime': endTime.toIso8601String(),
+        'total': total,
+      };
+}
+
+class _ChatMessage {
+  final String sender;
+  final String text;
+  final String timestamp;
+  final List<_ChatFacility>? matchedFacilities;
+  final _ChatBooking? booking;
+
+  _ChatMessage({
+    required this.sender,
+    required this.text,
+    required this.timestamp,
+    this.matchedFacilities,
+    this.booking,
+  });
+
+  factory _ChatMessage.fromJson(Map<String, dynamic> j) => _ChatMessage(
+        sender: j['sender'] as String,
+        text: j['text'] as String,
+        timestamp: j['timestamp'] as String,
+        matchedFacilities:
+            (j['matchedFacilities'] as List<dynamic>?)?.map((f) => _ChatFacility.fromJson(f as Map<String, dynamic>)).toList(),
+        booking: j['booking'] != null ? _ChatBooking.fromJson(j['booking'] as Map<String, dynamic>) : null,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'sender': sender,
+        'text': text,
+        'timestamp': timestamp,
+        if (matchedFacilities != null) 'matchedFacilities': matchedFacilities!.map((f) => f.toJson()).toList(),
+        if (booking != null) 'booking': booking!.toJson(),
+      };
+}
+
+_ChatMessage _welcomeMessage(String timestamp) => _ChatMessage(
+      sender: 'assistant',
+      text: "Hello! I'm your ParkSpot Driver Assistant. Tell me where you need parking, when, "
+          "and for how long - e.g. \"parking near Bole for 2 hours starting now\" - and I'll search "
+          "live availability and can book it for you.",
+      timestamp: timestamp,
+    );
+
 class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScreen> {
   final _inputController = TextEditingController();
-  final List<_ChatMessage> _messages = [];
+  final _messages = <_ChatMessage>[];
   bool _loading = false;
+  bool _historyLoaded = false;
+  final Set<String> _payingBookingIds = {};
+  final Set<String> _confirmedBookingIds = {};
+
+  static const _storage = FlutterSecureStorage();
+  // Capped so secure storage doesn't grow unbounded and so the history resent to the
+  // backend on every turn (it has no server-side session) stays a reasonable token cost.
+  static const _maxStoredMessages = 40;
+
+  String? get _driverId => ref.read(authControllerProvider).user?.id;
+  String _storageKey(String driverId) => 'ps_ai_chat_$driverId';
 
   @override
   void initState() {
     super.initState();
-    _messages.add(
-      _ChatMessage(
-        sender: 'assistant',
-        text: "Hello! I'm your Agentic Smart Parking AI Assistant. Type any query (e.g., 'Find cheap parking near Bole Atlas under 50 ETB'), and I'll search our live database for available spots and let you book immediately!",
-        timestamp: _timeNow(),
-      ),
-    );
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final driverId = _driverId;
+    if (driverId == null) {
+      setState(() {
+        _messages.add(_welcomeMessage(_timeNow()));
+        _historyLoaded = true;
+      });
+      return;
+    }
+    final raw = await _storage.read(key: _storageKey(driverId));
+    if (!mounted) return;
+    setState(() {
+      if (raw != null && raw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw) as List<dynamic>;
+          _messages.addAll(decoded.map((m) => _ChatMessage.fromJson(m as Map<String, dynamic>)));
+        } catch (_) {
+          // Corrupt/old-format entry - start fresh rather than crash the screen.
+        }
+      }
+      if (_messages.isEmpty) _messages.add(_welcomeMessage(_timeNow()));
+      _historyLoaded = true;
+    });
+  }
+
+  Future<void> _persistHistory() async {
+    final driverId = _driverId;
+    if (driverId == null) return;
+    final toStore = _messages.length > _maxStoredMessages
+        ? _messages.sublist(_messages.length - _maxStoredMessages)
+        : _messages;
+    await _storage.write(key: _storageKey(driverId), value: jsonEncode(toStore.map((m) => m.toJson()).toList()));
   }
 
   String _timeNow() {
@@ -50,34 +204,37 @@ class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScr
       _loading = true;
     });
     _inputController.clear();
+    unawaited(_persistHistory());
+
+    final history = _messages
+        .map((m) => {'role': m.sender == 'assistant' ? 'assistant' : 'user', 'content': m.text})
+        .toList();
 
     try {
-      final facilities = await ref.read(facilitiesApiProvider).listFacilities();
-      final lower = clean.toLowerCase();
+      final client = ref.read(apiClientProvider);
+      final res = await client.post<Map<String, dynamic>>('/v1/ai/driver/chat', body: {'messages': history});
+      final data = res['data'] as Map<String, dynamic>;
 
-      var matched = facilities;
-
-      if (lower.contains('bole')) {
-        matched = matched.where((f) => f.name.toLowerCase().contains('bole') || f.address.toLowerCase().contains('bole')).toList();
-      } else if (lower.contains('kazanchis')) {
-        matched = matched.where((f) => f.name.toLowerCase().contains('kazanchis') || f.address.toLowerCase().contains('kazanchis')).toList();
-      } else if (lower.contains('piassa') || lower.contains('piazza')) {
-        matched = matched.where((f) => f.name.toLowerCase().contains('piassa') || f.address.toLowerCase().contains('piassa')).toList();
-      }
-
-      if (matched.isEmpty) matched = facilities;
+      final facilitiesJson = data['matchedFacilities'] as List<dynamic>?;
+      final bookingJson = data['booking'] as Map<String, dynamic>?;
 
       if (!mounted) return;
-
       setState(() {
         _messages.add(
           _ChatMessage(
             sender: 'assistant',
-            text: 'I queried our live database and found ${matched.length} parking options matching your request. Tap "Book This Spot" on any recommendation to complete payment immediately:',
+            text: data['textResponse'] as String? ?? "Sorry, I couldn't process that.",
             timestamp: _timeNow(),
-            matchedFacilities: matched,
+            matchedFacilities: facilitiesJson?.map((f) => _ChatFacility.fromJson(f as Map<String, dynamic>)).toList(),
+            booking: bookingJson != null ? _ChatBooking.fromJson(bookingJson) : null,
           ),
         );
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_ChatMessage(sender: 'assistant', text: e.message, timestamp: _timeNow()));
         _loading = false;
       });
     } catch (_) {
@@ -86,143 +243,194 @@ class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScr
         _messages.add(
           _ChatMessage(
             sender: 'assistant',
-            text: 'Here are top recommended parking facilities near your area. Tap "Book This Spot" to book and pay immediately:',
+            text: 'The assistant is temporarily unavailable - please try again in a moment.',
             timestamp: _timeNow(),
-            matchedFacilities: [],
           ),
         );
         _loading = false;
       });
     }
+    unawaited(_persistHistory());
+  }
+
+  Future<void> _payBooking(_ChatBooking booking, String paymentMethod) async {
+    setState(() => _payingBookingIds.add(booking.id));
+    try {
+      final client = ref.read(apiClientProvider);
+      await client.post<Map<String, dynamic>>(
+        '/bookings/${booking.id}/confirm-mock',
+        body: {'paymentMethod': paymentMethod},
+      );
+      if (!mounted) return;
+      setState(() => _confirmedBookingIds.add(booking.id));
+      // The Bookings tab (BookingHistoryScreen) reads from userBookingsProvider, which is
+      // only ever populated once at app start and otherwise cached - without this, a
+      // booking made through this chat is genuinely saved (see bookings.service.ts) but
+      // never shows up there, looking exactly like it "didn't persist."
+      ref.invalidate(userBookingsProvider);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_ChatMessage(sender: 'assistant', text: e.message, timestamp: _timeNow()));
+      });
+      unawaited(_persistHistory());
+    } finally {
+      if (mounted) setState(() => _payingBookingIds.remove(booking.id));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.auto_awesome, color: Colors.emerald, size: 20),
-            SizedBox(width: 8),
-            Text('Agentic AI Assistant', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          ],
-        ),
-      ),
-      body: Column(
-        children: [
-          // Prompt suggestions
-          Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _chip('📍 Spots near Bole Atlas'),
-                _chip('⚡ Kazanchis under 50 ETB'),
-                _chip('🏛️ Piassa Central Garage'),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
+    final accent = Theme.of(context).colorScheme.secondary;
 
-          // Messages list
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                final msg = _messages[index];
-                final isUser = msg.sender == 'user';
-                return Align(
-                  alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isUser ? Colors.emerald.shade700 : Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: isUser ? Colors.transparent : Colors.grey.withValues(alpha: 0.2)),
+    // Compact by default (65% of screen height), draggable up to 92% or down to dismiss -
+    // deliberately not a full-screen page, so the map stays visible/reachable behind it.
+    return DraggableScrollableSheet(
+      initialChildSize: 0.65,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (context, scrollController) {
+        return Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(2)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome, color: accent, size: 18),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Driver Assistant', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(isUser ? Icons.person : Icons.smart_toy, size: 14, color: isUser ? Colors.white70 : Colors.emerald),
-                            const SizedBox(width: 4),
-                            Text(
-                              isUser ? 'You · ${msg.timestamp}' : 'ParkSpot Agent · ${msg.timestamp}',
-                              style: TextStyle(fontSize: 10, color: isUser ? Colors.white70 : Colors.grey),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close, size: 20),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _chip('Parking near Bole for 2 hours'),
+                    _chip('Cheapest spot near Kazanchis'),
+                    _chip('Guarded parking near Piassa'),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: !_historyLoaded
+                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                    : ListView.builder(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _messages.length,
+                        itemBuilder: (context, index) {
+                          final msg = _messages[index];
+                          final isUser = msg.sender == 'user';
+                          return Align(
+                            alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isUser ? accent : Theme.of(context).cardColor,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: isUser ? Colors.transparent : Colors.grey.withValues(alpha: 0.2)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(isUser ? Icons.person : Icons.smart_toy, size: 14, color: isUser ? Colors.white70 : accent),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        isUser ? 'You · ${msg.timestamp}' : 'ParkSpot Agent · ${msg.timestamp}',
+                                        style: TextStyle(fontSize: 10, color: isUser ? Colors.white70 : Colors.grey),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    msg.text,
+                                    style: TextStyle(fontSize: 13, color: isUser ? Colors.white : null),
+                                  ),
+                                  if (msg.matchedFacilities != null && msg.matchedFacilities!.isNotEmpty && msg.booking == null) ...[
+                                    const SizedBox(height: 12),
+                                    ...msg.matchedFacilities!.map((f) => _buildFacilityCard(context, f, accent)),
+                                  ],
+                                  if (msg.booking != null) ...[
+                                    const SizedBox(height: 12),
+                                    _buildBookingCard(context, msg.booking!, accent),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          msg.text,
-                          style: TextStyle(fontSize: 13, color: isUser ? Colors.white : null),
-                        ),
-                        if (msg.matchedFacilities != null && msg.matchedFacilities!.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          ...msg.matchedFacilities!.map((f) => _buildFacilityCard(context, f)),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(8.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 8),
-                  Text('Querying database for nearest spots...', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
-              ),
-            ),
-
-          // Input Bar
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.2))),
-            ),
-            child: SafeArea(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _inputController,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: "Ask AI: 'Find parking near Bole Atlas'...",
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                          );
+                        },
                       ),
-                      onSubmitted: _executeQuery,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _loading ? null : () => _executeQuery(_inputController.text),
-                    icon: const Icon(Icons.send, size: 18),
-                    style: IconButton.styleFrom(backgroundColor: Colors.emerald),
-                  ),
-                ],
               ),
-            ),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 8),
+                      Text('Thinking...', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 12, MediaQuery.of(context).viewInsets.bottom + 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _inputController,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: "Ask the assistant to find and book parking...",
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                        ),
+                        onSubmitted: _executeQuery,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: _loading ? null : () => _executeQuery(_inputController.text),
+                      icon: const Icon(Icons.send, size: 18),
+                      style: IconButton.styleFrom(backgroundColor: accent),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -231,12 +439,12 @@ class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScr
       padding: const EdgeInsets.only(right: 6),
       child: ActionChip(
         label: Text(text, style: const TextStyle(fontSize: 11)),
-        onPressed: () => _executeQuery(text.replaceAll(RegExp(r'^[^\w\s]+'), '').trim()),
+        onPressed: () => _executeQuery(text),
       ),
     );
   }
 
-  Widget _buildFacilityCard(BuildContext context, Facility f) {
+  Widget _buildFacilityCard(BuildContext context, _ChatFacility f, Color accent) {
     return Card(
       margin: const EdgeInsets.only(top: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -246,40 +454,40 @@ class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScr
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.between,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(f.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.emerald.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-                  child: Text('${f.reservableCapacity} spots left', style: const TextStyle(fontSize: 10, color: Colors.emerald, fontWeight: FontWeight.bold)),
+                  decoration: BoxDecoration(color: accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
+                  child: Text('${f.availableSpaces} left', style: TextStyle(fontSize: 10, color: accent, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(f.address, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            if (f.landmarks != null) Text(f.landmarks!, style: const TextStyle(fontSize: 10, color: Colors.grey)),
             const SizedBox(height: 6),
             Row(
               children: [
-                Text('${f.baseHourlyRate.toStringAsFixed(0)} ETB/hr', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.emerald, fontSize: 12)),
+                Text('${f.pricePerHour.toStringAsFixed(0)} ETB/hr', style: TextStyle(fontWeight: FontWeight.bold, color: accent, fontSize: 12)),
+                if (f.distanceKm != null) ...[
+                  const SizedBox(width: 8),
+                  Text('${f.distanceKm!.toStringAsFixed(1)} km away', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                ],
               ],
             ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => SpotDetailsScreen(facility: f)),
-                  );
-                },
+                onPressed: () => _executeQuery('Book ${f.name} for me'),
                 icon: const Icon(Icons.bolt, size: 16),
-                label: const Text('Book This Spot & Pay', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: const Text('Book this spot', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.emerald,
+                  backgroundColor: accent,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
@@ -290,18 +498,68 @@ class _AiParkingAssistantScreenState extends ConsumerState<AiParkingAssistantScr
       ),
     );
   }
-}
 
-class _ChatMessage {
-  final String sender;
-  final String text;
-  final String timestamp;
-  final List<Facility>? matchedFacilities;
+  Widget _buildBookingCard(BuildContext context, _ChatBooking booking, Color accent) {
+    final paying = _payingBookingIds.contains(booking.id);
+    final confirmed = _confirmedBookingIds.contains(booking.id);
 
-  _ChatMessage({
-    required this.sender,
-    required this.text,
-    required this.timestamp,
-    this.matchedFacilities,
-  });
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.orange.withValues(alpha: 0.4))),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.access_time, size: 14, color: Colors.orange),
+                const SizedBox(width: 4),
+                Text('#${booking.bookingNumber} · Pending Payment', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.orange)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(booking.facilityName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            Text('Vehicle: ${booking.vehiclePlate}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            Text(
+              '${booking.startTime.toLocal()} → ${booking.endTime.toLocal()}',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            const SizedBox(height: 4),
+            Text('${booking.total} ETB total', style: TextStyle(fontWeight: FontWeight.bold, color: accent, fontSize: 13)),
+            const SizedBox(height: 8),
+            if (confirmed)
+              const Row(
+                children: [
+                  Icon(Icons.check_circle, size: 16, color: Colors.green),
+                  SizedBox(width: 6),
+                  Text('Payment confirmed - reservation is Confirmed!', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: paying ? null : () => _payBooking(booking, 'MOBILE_MONEY'),
+                      icon: const Icon(Icons.smartphone, size: 14),
+                      label: const Text('Mobile Money', style: TextStyle(fontSize: 11)),
+                      style: ElevatedButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: paying ? null : () => _payBooking(booking, 'BANK'),
+                      icon: const Icon(Icons.account_balance, size: 14),
+                      label: const Text('Bank', style: TextStyle(fontSize: 11)),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
