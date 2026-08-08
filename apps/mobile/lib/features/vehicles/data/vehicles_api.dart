@@ -11,19 +11,29 @@ class VehiclesApi {
     return (res['vehicles'] as List<dynamic>).map((v) => Vehicle.fromJson(v as Map<String, dynamic>)).toList();
   }
 
-  Future<Vehicle> create({required String plateNumber, required VehicleType vehicleType, bool isDefault = false}) async {
+  Future<Vehicle> create({
+    required String plateNumber,
+    required VehicleType vehicleType,
+    String? model,
+    String? color,
+    bool isDefault = false,
+  }) async {
     final res = await _client.post<Map<String, dynamic>>('/vehicles', body: {
       'plateNumber': plateNumber,
       'vehicleType': vehicleType.wireValue,
+      if (model != null && model.isNotEmpty) 'model': model,
+      if (color != null && color.isNotEmpty) 'color': color,
       'isDefault': isDefault,
     });
     return Vehicle.fromJson(res['vehicle'] as Map<String, dynamic>);
   }
 
-  Future<Vehicle> update(String id, {String? plateNumber, VehicleType? vehicleType}) async {
+  Future<Vehicle> update(String id, {String? plateNumber, VehicleType? vehicleType, String? model, String? color}) async {
     final res = await _client.patch<Map<String, dynamic>>('/vehicles/$id', body: {
       if (plateNumber != null) 'plateNumber': plateNumber,
       if (vehicleType != null) 'vehicleType': vehicleType.wireValue,
+      if (model != null) 'model': model,
+      if (color != null) 'color': color,
     });
     return Vehicle.fromJson(res['vehicle'] as Map<String, dynamic>);
   }

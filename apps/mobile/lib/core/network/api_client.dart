@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:park_spot/core/config/api_config.dart';
 import 'package:park_spot/core/device/device_id_storage.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
@@ -92,6 +93,50 @@ class ApiClient {
   Future<T> post<T>(String path, {Object? body}) => request<T>('POST', path, body: body);
   Future<T> patch<T>(String path, {Object? body}) => request<T>('PATCH', path, body: body);
   Future<T> delete<T>(String path) => request<T>('DELETE', path);
+
+  /// Multipart file upload (avatar/document upload etc.) - same auth-header + one-retry-
+  /// on-401 contract as [request], but built on [http.MultipartRequest] since the JSON
+  /// body path above can't carry raw file bytes.
+  Future<T> uploadFile<T>(
+    String path, {
+    required List<int> bytes,
+    required String filename,
+    required String fieldName,
+    required String contentType,
+    bool isRetry = false,
+  }) async {
+    final token = _ref.read(authControllerProvider).accessToken;
+    final headers = await _baseHeaders();
+    headers.remove('Content-Type'); // MultipartRequest sets its own multipart/form-data boundary header
+    if (token != null) headers['Authorization'] = 'Bearer $token';
+
+    final uri = Uri.parse('${ApiConfig.baseUrl}$path');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(headers)
+      ..files.add(http.MultipartFile.fromBytes(
+        fieldName,
+        bytes,
+        filename: filename,
+        contentType: MediaType.parse(contentType),
+      ));
+
+    final streamed = await request.send();
+    final res = await http.Response.fromStream(streamed);
+
+    if (res.statusCode == 401 && !isRetry) {
+      final refreshed = await _ref.read(authControllerProvider.notifier).refreshAccessToken();
+      if (refreshed) {
+        return uploadFile<T>(path, bytes: bytes, filename: filename, fieldName: fieldName, contentType: contentType, isRetry: true);
+      }
+    }
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final decoded = _tryDecodeMap(res.body);
+      throw ApiException(res.statusCode, decoded?['message'] as String? ?? 'Something went wrong. Please try again.');
+    }
+    if (res.body.isEmpty) return null as T;
+    return jsonDecode(res.body) as T;
+  }
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(ref));

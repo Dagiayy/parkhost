@@ -6,6 +6,7 @@ import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/bookings/data/bookings_api.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
+import 'package:park_spot/features/facilities/presentation/facility_photo_banner.dart';
 import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
 import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
 import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
@@ -143,11 +144,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           children: [
             Row(
               children: [
-                Container(
+                SizedBox(
                   width: 64,
                   height: 64,
-                  decoration: BoxDecoration(color: theme.primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-                  child: Icon(LucideIcons.parkingCircle, color: theme.primaryColor),
+                  child: Hero(
+                    tag: 'facility-photo-${widget.facility.id}',
+                    child: FacilityPhotoBanner(
+                      facility: widget.facility,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(

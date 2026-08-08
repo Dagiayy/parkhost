@@ -10,7 +10,8 @@ export type UploadPrefix =
   | 'incident-photos'
   | 'receipts'
   | 'license-docs'
-  | 'company-logos';
+  | 'company-logos'
+  | 'avatars';
 
 // None of the six have a product reason to be publicly readable today, so all default
 // to signed-URL-only - license-docs is the one CLAUDE.md calls out explicitly as
@@ -24,6 +25,7 @@ export const SIGNED_URL_ONLY_PREFIXES: ReadonlySet<UploadPrefix> = new Set<Uploa
   'incident-photos',
   'receipts',
   'license-docs',
+  'avatars',
 ]);
 
 function safeIdSegment(value: string): string {
@@ -69,3 +71,7 @@ export const licenseDocKey = (companyId: string, filename: string) =>
 
 export const companyLogoKey = (companyId: string, filename: string) =>
   buildObjectKey('company-logos', companyId, filename);
+
+// Driver/staff self-service profile photo - same "no product reason to be public" default
+// as everything except company-logos, keyed by the account's own userId.
+export const avatarKey = (userId: string, filename: string) => buildObjectKey('avatars', userId, filename);

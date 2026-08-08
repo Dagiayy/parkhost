@@ -7,10 +7,13 @@ import 'package:park_spot/core/theme/app_theme.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/auth/application/auth_state.dart';
 import 'package:park_spot/features/auth/presentation/login_screen.dart';
+import 'package:park_spot/features/onboarding/data/onboarding_storage.dart';
+import 'package:park_spot/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:park_spot/features/map/presentation/map_screen.dart';
 import 'package:park_spot/features/saved/presentation/saved_spots_screen.dart';
 import 'package:park_spot/features/booking/presentation/booking_history_screen.dart';
 import 'package:park_spot/features/profile/presentation/profile_screen.dart';
+import 'package:park_spot/features/splash/presentation/splash_screen.dart';
 import 'package:park_spot/core/theme/theme_provider.dart';
 import 'package:park_spot/shared/widgets/ios_pill_nav_bar.dart';
 
@@ -61,12 +64,41 @@ class AuthGate extends ConsumerWidget {
 
     switch (authState.status) {
       case AuthStatus.loading:
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const SplashScreen();
       case AuthStatus.unauthenticated:
-        return const LoginScreen();
+        return const _OnboardingOrLoginGate();
       case AuthStatus.authenticated:
         return const MainNavigationScreen();
     }
+  }
+}
+
+/// Onboarding is shown once, ever, on the very first cold start before the driver has
+/// logged in at all - every subsequent "unauthenticated" state (e.g. after logging out)
+/// goes straight to LoginScreen, same as before this existed.
+class _OnboardingOrLoginGate extends StatefulWidget {
+  const _OnboardingOrLoginGate();
+
+  @override
+  State<_OnboardingOrLoginGate> createState() => _OnboardingOrLoginGateState();
+}
+
+class _OnboardingOrLoginGateState extends State<_OnboardingOrLoginGate> {
+  bool? _hasSeenOnboarding;
+
+  @override
+  void initState() {
+    super.initState();
+    OnboardingStorage().hasSeenOnboarding().then((seen) {
+      if (mounted) setState(() => _hasSeenOnboarding = seen);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasSeenOnboarding == null) return const SplashScreen();
+    if (_hasSeenOnboarding!) return const LoginScreen();
+    return OnboardingScreen(onDone: () => setState(() => _hasSeenOnboarding = true));
   }
 }
 

@@ -18,6 +18,8 @@ export type NotificationType =
   | 'INCIDENT_ESCALATED'
   | 'SECURITY_NEW_DEVICE_LOGIN'
   | 'SECURITY_ACCOUNT_LOCKED'
+  | 'SYSTEM_ANNOUNCEMENT'
+  | 'PROMOTION'
   | (string & {});
 
 export interface AppNotification {
@@ -57,4 +59,18 @@ export function markNotificationRead(id: string) {
 
 export function markAllNotificationsRead() {
   return apiFetch<{ count: number }>('/notifications/read-all', { method: 'POST' });
+}
+
+// Admin "New Announcement" composer - SUPER_ADMIN/OPS_ADMIN/SUPPORT_AGENT only (see
+// notifications.routes.ts). Omit targetUserId to send to every DRIVER.
+export function broadcastNotification(input: {
+  type: 'SYSTEM_ANNOUNCEMENT' | 'PROMOTION';
+  title: string;
+  body: string;
+  targetUserId?: string;
+}) {
+  return apiFetch<{ recipientCount: number }>('/admin/notifications/broadcast', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

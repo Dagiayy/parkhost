@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:park_spot/core/haptics/app_haptics.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
 
 class IosNavItem {
@@ -67,7 +68,10 @@ class IosPillNavBar extends StatelessWidget {
               final isSelected = selectedIndex == index;
 
               return GestureDetector(
-                onTap: () => onItemSelected(index),
+                onTap: () {
+                  if (!isSelected) AppHaptics.selection();
+                  onItemSelected(index);
+                },
                 behavior: HitTestBehavior.opaque,
                 child: AnimatedContainer(
                   duration: AppTheme.motionDuration,

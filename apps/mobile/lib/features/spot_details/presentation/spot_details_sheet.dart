@@ -8,6 +8,7 @@ import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/booking/presentation/booking_screen.dart';
 import 'package:park_spot/features/facilities/data/facilities_api.dart';
 import 'package:park_spot/features/facilities/data/facility_models.dart';
+import 'package:park_spot/features/facilities/presentation/facility_photo_banner.dart';
 import 'package:park_spot/features/navigation/presentation/in_app_navigation_screen.dart';
 import 'package:park_spot/features/reviews/data/review_models.dart';
 import 'package:park_spot/features/reviews/data/reviews_api.dart';
@@ -109,10 +110,11 @@ class _SpotDetailsSheetState extends ConsumerState<SpotDetailsSheet> {
                 height: 220,
                 child: Stack(
                   children: [
-                    Container(
-                      width: double.infinity,
-                      color: theme.primaryColor.withOpacity(0.1),
-                      child: Icon(LucideIcons.parkingCircle, size: 64, color: theme.primaryColor),
+                    Positioned.fill(
+                      child: Hero(
+                        tag: 'facility-photo-${facility.id}',
+                        child: FacilityPhotoBanner(facility: facility),
+                      ),
                     ),
                     Positioned(
                       top: 16,

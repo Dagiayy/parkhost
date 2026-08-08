@@ -17,6 +17,9 @@ export interface CachedSession {
   companyId: string | null;
   createdAt: string;
   permissions: string[];
+  avatarUrl?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
 }
 
 function hashToken(token: string): string {

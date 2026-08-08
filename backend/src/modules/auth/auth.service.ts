@@ -8,6 +8,7 @@ import { setDefaultPermissions } from '../../lib/permissions';
 import { getUserPermissions } from '../../middleware/permission';
 import { env } from '../../config/env';
 import { NotificationService } from '../notifications/notifications.service';
+import { getStorageProvider, avatarKey } from '../../lib/storage';
 import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
 import {
   continueDeviceSession,
@@ -26,6 +27,16 @@ export class AuthError extends Error {
 
 const GENERIC_LOGIN_FAILURE = 'Invalid email or password';
 const PASSWORD_HASH_ROUNDS = 12;
+
+// User.avatarUrl stores a storage KEY (same convention as Company.logoUrl), never a
+// permanent link - resolved to a fresh signed URL on every read, same pattern as
+// facilities.service.ts's resolvePhotoUrls. getSignedUrl is pure local computation (HMAC
+// signing) for every StorageProvider backend, not a network call, so this is safe to run
+// on every auth response without adding another round trip to the remote DB.
+export async function resolveAvatarUrl(key: string | null): Promise<string | null> {
+  if (!key) return null;
+  return getStorageProvider().getSignedUrl(key);
+}
 
 // Phase 13 failed-login monitoring - independent of authRateLimiter's IP-keyed
 // throttling (middleware/rateLimit.ts), which a distributed attack against one account
@@ -156,27 +167,29 @@ export async function loginWithGoogle(data: { accessToken?: string }, req: Reque
   const expiresAt = refreshTokenExpiry();
   const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
 
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash: hash,
-      expiresAt,
-      userAgent: req.get('user-agent') ?? undefined,
-      ip: req.ip,
-      deviceSessionId,
-    },
-  });
-
-  await AuditLogger.record({
-    actor: { id: user.id, role: user.role },
-    action: 'auth.login',
-    entityType: 'User',
-    entityId: user.id,
-    companyId: user.companyId,
-    req,
-  });
-
-  const permissions = Array.from(await getUserPermissions(user.id));
+  const [, , permissionsSet, avatarUrl] = await Promise.all([
+    prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hash,
+        expiresAt,
+        userAgent: req.get('user-agent') ?? undefined,
+        ip: req.ip,
+        deviceSessionId,
+      },
+    }),
+    AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.login',
+      entityType: 'User',
+      entityId: user.id,
+      companyId: user.companyId,
+      req,
+    }),
+    getUserPermissions(user.id),
+    resolveAvatarUrl(user.avatarUrl),
+  ]);
+  const permissions = Array.from(permissionsSet);
 
   return {
     accessToken,
@@ -187,6 +200,11 @@ export async function loginWithGoogle(data: { accessToken?: string }, req: Reque
       email: user.email,
       role: user.role,
       companyId: user.companyId,
+      phone: user.phone,
+      phoneVerifiedAt: user.phoneVerifiedAt,
+      avatarUrl,
+      emergencyContactName: user.emergencyContactName,
+      emergencyContactPhone: user.emergencyContactPhone,
       permissions,
     },
   };
@@ -238,27 +256,33 @@ export async function login(email: string, password: string, req: Request) {
   const expiresAt = refreshTokenExpiry();
   const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
 
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash: hash,
-      expiresAt,
-      userAgent: req.get('user-agent') ?? undefined,
-      ip: req.ip,
-      deviceSessionId,
-    },
-  });
-
-  await AuditLogger.record({
-    actor: { id: user.id, role: user.role },
-    action: 'auth.login',
-    entityType: 'User',
-    entityId: user.id,
-    companyId: user.companyId,
-    req,
-  });
-
-  const permissions = Array.from(await getUserPermissions(user.id));
+  // The refresh-token insert, audit-log write, and permissions read don't depend on each
+  // other's results (only on deviceSessionId/user, both already known) - against a remote
+  // DB where each round trip costs several hundred ms, running these 3 sequentially was
+  // most of login's latency. Same reasoning applied throughout this file.
+  const [, , permissionsSet, avatarUrl] = await Promise.all([
+    prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hash,
+        expiresAt,
+        userAgent: req.get('user-agent') ?? undefined,
+        ip: req.ip,
+        deviceSessionId,
+      },
+    }),
+    AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.login',
+      entityType: 'User',
+      entityId: user.id,
+      companyId: user.companyId,
+      req,
+    }),
+    getUserPermissions(user.id),
+    resolveAvatarUrl(user.avatarUrl),
+  ]);
+  const permissions = Array.from(permissionsSet);
 
   return {
     accessToken,
@@ -271,6 +295,9 @@ export async function login(email: string, password: string, req: Request) {
       companyId: user.companyId,
       phone: user.phone,
       phoneVerifiedAt: user.phoneVerifiedAt,
+      avatarUrl,
+      emergencyContactName: user.emergencyContactName,
+      emergencyContactPhone: user.emergencyContactPhone,
       permissions,
     },
   };
@@ -352,18 +379,24 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
   }
 
   const accessToken = signAccessToken(existing.user);
-  await AuditLogger.record({
-    actor: { id: existing.userId, role: existing.user.role },
-    action: 'auth.refresh',
-    entityType: 'User',
-    entityId: existing.userId,
-    companyId: existing.user.companyId,
-    req,
-  });
 
   // Refetched on every refresh (not just login) - a permission grant made mid-session
   // reaches the client within one refresh cycle (~15 min), not just at next full login.
-  const permissions = Array.from(await getUserPermissions(existing.userId));
+  // Independent of the audit write, so run them concurrently rather than paying two
+  // sequential round trips to the remote DB.
+  const [, permissionsSet, avatarUrl] = await Promise.all([
+    AuditLogger.record({
+      actor: { id: existing.userId, role: existing.user.role },
+      action: 'auth.refresh',
+      entityType: 'User',
+      entityId: existing.userId,
+      companyId: existing.user.companyId,
+      req,
+    }),
+    getUserPermissions(existing.userId),
+    resolveAvatarUrl(existing.user.avatarUrl),
+  ]);
+  const permissions = Array.from(permissionsSet);
 
   return {
     accessToken,
@@ -376,6 +409,9 @@ export async function rotateRefreshToken(presentedToken: string, req: Request) {
       companyId: existing.user.companyId,
       phone: existing.user.phone,
       phoneVerifiedAt: existing.user.phoneVerifiedAt,
+      avatarUrl,
+      emergencyContactName: existing.user.emergencyContactName,
+      emergencyContactPhone: existing.user.emergencyContactPhone,
       permissions,
     },
   };
@@ -416,7 +452,18 @@ async function assertEmailAvailable(email: string) {
 }
 
 async function issueSession(
-  user: { id: string; name: string; email: string; role: Role; companyId: string | null; phone: string | null; phoneVerifiedAt: Date | null },
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: Role;
+    companyId: string | null;
+    phone: string | null;
+    phoneVerifiedAt: Date | null;
+    avatarUrl: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+  },
   req: Request,
 ) {
   const accessToken = signAccessToken(user);
@@ -424,18 +471,21 @@ async function issueSession(
   const expiresAt = refreshTokenExpiry();
   const deviceSessionId = await startDeviceSession(prisma, user.id, user.role, getDeviceInfo(req), expiresAt, req);
 
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash: hash,
-      expiresAt,
-      userAgent: req.get('user-agent') ?? undefined,
-      ip: req.ip,
-      deviceSessionId,
-    },
-  });
-
-  const permissions = Array.from(await getUserPermissions(user.id));
+  const [, permissionsSet, avatarUrl] = await Promise.all([
+    prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hash,
+        expiresAt,
+        userAgent: req.get('user-agent') ?? undefined,
+        ip: req.ip,
+        deviceSessionId,
+      },
+    }),
+    getUserPermissions(user.id),
+    resolveAvatarUrl(user.avatarUrl),
+  ]);
+  const permissions = Array.from(permissionsSet);
 
   return {
     accessToken,
@@ -448,6 +498,9 @@ async function issueSession(
       companyId: user.companyId,
       phone: user.phone,
       phoneVerifiedAt: user.phoneVerifiedAt,
+      avatarUrl,
+      emergencyContactName: user.emergencyContactName,
+      emergencyContactPhone: user.emergencyContactPhone,
       permissions,
     },
   };
@@ -468,15 +521,18 @@ export async function signupDriver(data: DriverSignupInput, req: Request) {
   });
   await setDefaultPermissions(prisma, user.id, Role.DRIVER);
 
-  const session = await issueSession(user, req);
-  await AuditLogger.record({
-    actor: { id: user.id, role: user.role },
-    action: 'auth.signup.driver',
-    entityType: 'User',
-    entityId: user.id,
-    afterState: { email: user.email, role: user.role },
-    req,
-  });
+  // issueSession's writes and this audit record are independent of each other's results.
+  const [session] = await Promise.all([
+    issueSession(user, req),
+    AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.signup.driver',
+      entityType: 'User',
+      entityId: user.id,
+      afterState: { email: user.email, role: user.role },
+      req,
+    }),
+  ]);
   return session;
 }
 
@@ -512,22 +568,71 @@ export async function signupProvider(data: ProviderSignupInput, req: Request) {
     return created;
   });
 
-  const session = await issueSession(user, req);
-  await AuditLogger.record({
-    actor: { id: user.id, role: user.role },
-    action: 'auth.signup.provider',
-    entityType: 'User',
-    entityId: user.id,
-    companyId: user.companyId,
-    afterState: { email: user.email, role: user.role, companyId: user.companyId },
-    req,
-  });
+  const [session] = await Promise.all([
+    issueSession(user, req),
+    AuditLogger.record({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.signup.provider',
+      entityType: 'User',
+      entityId: user.id,
+      companyId: user.companyId,
+      afterState: { email: user.email, role: user.role, companyId: user.companyId },
+      req,
+    }),
+  ]);
   return session;
 }
 
 // Self-service profile edit (name/phone only - see auth.schemas.ts for why email/role/
 // company are excluded). Anyone with a valid session can call this on themselves; no
 // permission check needed since it can never touch another user's row.
+// A key present with an empty string clears that field to null (how the client removes a
+// previously-set emergency contact); a key absent (undefined) leaves it untouched - Prisma
+// treats an undefined-valued key in `data` as "don't touch," and an explicit null as "clear."
+function clearableField(value: string | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+interface SelfProfileRow {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  phoneVerifiedAt: Date | null;
+  role: Role;
+  companyId: string | null;
+  avatarUrl: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+}
+
+/**
+ * Shared shape for every "here's your own full profile" response (/auth/me, profile
+ * update, avatar upload/remove) - previously each endpoint hand-rolled its own subset,
+ * and updateProfileHandler's omitted `permissions` entirely. Since the mobile/web clients
+ * replace their whole cached user object with whatever comes back (setUser(updated)),
+ * that meant every profile edit silently wiped the user's real permissions back to an
+ * empty array in the client's local state until their next login/refresh.
+ */
+export async function serializeSelfProfile(user: SelfProfileRow) {
+  const [permissionsSet, avatarUrl] = await Promise.all([getUserPermissions(user.id), resolveAvatarUrl(user.avatarUrl)]);
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    phoneVerifiedAt: user.phoneVerifiedAt,
+    role: user.role,
+    companyId: user.companyId,
+    avatarUrl,
+    emergencyContactName: user.emergencyContactName,
+    emergencyContactPhone: user.emergencyContactPhone,
+    permissions: Array.from(permissionsSet),
+  };
+}
+
 export async function updateOwnProfile(actor: { id: string; role: Role }, data: UpdateProfileInput, req: Request) {
   const before = await prisma.user.findUnique({ where: { id: actor.id } });
   if (!before) {
@@ -536,7 +641,12 @@ export async function updateOwnProfile(actor: { id: string; role: Role }, data: 
 
   const updated = await prisma.user.update({
     where: { id: actor.id },
-    data: { name: data.name ?? undefined, phone: data.phone ?? undefined },
+    data: {
+      name: data.name ?? undefined,
+      phone: data.phone ?? undefined,
+      emergencyContactName: clearableField(data.emergencyContactName),
+      emergencyContactPhone: clearableField(data.emergencyContactPhone),
+    },
   });
 
   await AuditLogger.record({
@@ -545,8 +655,88 @@ export async function updateOwnProfile(actor: { id: string; role: Role }, data: 
     entityType: 'User',
     entityId: actor.id,
     companyId: updated.companyId,
-    beforeState: { name: before.name, phone: before.phone },
-    afterState: { name: updated.name, phone: updated.phone },
+    beforeState: {
+      name: before.name,
+      phone: before.phone,
+      emergencyContactName: before.emergencyContactName,
+      emergencyContactPhone: before.emergencyContactPhone,
+    },
+    afterState: {
+      name: updated.name,
+      phone: updated.phone,
+      emergencyContactName: updated.emergencyContactName,
+      emergencyContactPhone: updated.emergencyContactPhone,
+    },
+    req,
+  });
+
+  return updated;
+}
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/** Overwrites any existing avatar - the old storage object is deleted after the new one is live, not before, so a failed upload never leaves the user with no photo at all. */
+export async function updateOwnAvatar(
+  actor: { id: string; role: Role },
+  file: Express.Multer.File,
+  req: Request,
+) {
+  if (!ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+    throw new AuthError('Only JPEG, PNG, or WEBP images are allowed', 400);
+  }
+
+  const before = await prisma.user.findUnique({ where: { id: actor.id } });
+  if (!before) {
+    throw new AuthError('User not found', 404);
+  }
+
+  const key = avatarKey(actor.id, file.originalname);
+  await getStorageProvider().putObject({ key, body: file.buffer, contentType: file.mimetype });
+
+  const updated = await prisma.user.update({ where: { id: actor.id }, data: { avatarUrl: key } });
+
+  if (before.avatarUrl) {
+    await getStorageProvider()
+      .deleteObject(before.avatarUrl)
+      .catch(() => undefined); // best-effort cleanup - an orphaned old object is harmless, a failed request over it is not
+  }
+
+  await AuditLogger.record({
+    actor,
+    action: 'auth.profile_update',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: updated.companyId,
+    beforeState: { avatarUrl: before.avatarUrl },
+    afterState: { avatarUrl: key },
+    req,
+  });
+
+  return updated;
+}
+
+export async function removeOwnAvatar(actor: { id: string; role: Role }, req: Request) {
+  const before = await prisma.user.findUnique({ where: { id: actor.id } });
+  if (!before) {
+    throw new AuthError('User not found', 404);
+  }
+  if (!before.avatarUrl) {
+    return before;
+  }
+
+  const updated = await prisma.user.update({ where: { id: actor.id }, data: { avatarUrl: null } });
+  await getStorageProvider()
+    .deleteObject(before.avatarUrl)
+    .catch(() => undefined);
+
+  await AuditLogger.record({
+    actor,
+    action: 'auth.profile_update',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: updated.companyId,
+    beforeState: { avatarUrl: before.avatarUrl },
+    afterState: { avatarUrl: null },
     req,
   });
 
@@ -591,6 +781,25 @@ export async function changeOwnPassword(actor: { id: string; role: Role }, data:
     entityType: 'User',
     entityId: actor.id,
     companyId: user.companyId,
+    req,
+  });
+}
+
+/**
+ * Self-service "log out of all devices" from the security settings screen - unlike
+ * revokeOtherSessionsForCaller (deviceSession.service.ts) this also revokes the
+ * caller's own current session, so every device including this one needs a fresh
+ * credentialed login (mirrors changeOwnPassword's use of revokeAllTokensForUser above).
+ */
+export async function revokeAllSessionsForCaller(actor: { id: string; role: Role; companyId?: string | null }, req: Request) {
+  await revokeAllTokensForUser(actor.id);
+
+  await AuditLogger.record({
+    actor,
+    action: 'session.revoke_all',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: actor.companyId,
     req,
   });
 }

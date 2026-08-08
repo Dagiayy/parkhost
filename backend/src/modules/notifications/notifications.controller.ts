@@ -29,3 +29,30 @@ export async function markAllNotificationsReadHandler(req: Request, res: Respons
     next(error);
   }
 }
+
+export async function getNotificationPreferencesHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const preferences = await NotificationService.getPreferences(req.user!.id);
+    res.json({ preferences });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateNotificationPreferencesHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const preferences = await NotificationService.updatePreferences(req.user!.id, req.body);
+    res.json({ preferences });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function broadcastNotificationHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await NotificationService.broadcast(req.user!, req.body, req);
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
+  }
+}

@@ -40,14 +40,6 @@ export async function startDeviceSession(
   req: Request,
 ): Promise<string> {
   const now = new Date();
-  // Checked *before* the upsert specifically to know create-vs-update - a genuinely new
-  // device for this user is exactly the "new device sign-in" security-alert trigger
-  // (Phase 13 suspicious-login detection). The upsert itself can't tell us which branch
-  // it took.
-  const existing = await client.deviceSession.findUnique({
-    where: { userId_deviceId: { userId, deviceId: device.deviceId } },
-    select: { id: true },
-  });
 
   const session = await client.deviceSession.upsert({
     where: { userId_deviceId: { userId, deviceId: device.deviceId } },
@@ -72,7 +64,15 @@ export async function startDeviceSession(
     },
   });
 
-  if (!existing) {
+  // Was this upsert a create or an update? The upsert result alone can't say, and a
+  // separate findUnique-before-upsert to know cost a full extra network round trip on
+  // every single login just to feed a best-effort security alert. createdAt and updatedAt
+  // are both set to the same server-computed "now" only on insert (@default(now()) /
+  // @updatedAt) - on an update, createdAt keeps its original, older value, so a gap under
+  // a couple seconds between them reliably means "just created."
+  const isNewDevice = Math.abs(session.createdAt.getTime() - session.updatedAt.getTime()) < 2000;
+
+  if (isNewDevice) {
     // Best-effort, and never for the very first device (see the two callers - signup
     // always creates the account's first DeviceSession, which is expected, not
     // suspicious). AuditLogger already gets an unconditional 'auth.login' entry
@@ -118,11 +118,85 @@ export async function revokeAllDeviceSessionsForUser(client: Client, userId: str
   await client.deviceSession.updateMany({ where: { userId }, data: { isRevoked: true } });
 }
 
+/**
+ * Self-service "sign out of all other devices" (security settings). The access token
+ * carries no deviceSessionId claim (see tokens.ts's AccessTokenPayload), so "which
+ * session is *this* one" is identified the same way every other endpoint identifies a
+ * device - the X-Device-Id header (see getDeviceInfo) - rather than adding a new JWT
+ * field. If the current device has no DeviceSession row yet (header missing/unrecognized),
+ * this is a safe no-op rather than guessing and possibly revoking the caller's own session.
+ */
+export async function revokeOtherDeviceSessions(client: Client, userId: string, currentDeviceId: string): Promise<number> {
+  const current = await client.deviceSession.findUnique({
+    where: { userId_deviceId: { userId, deviceId: currentDeviceId } },
+    select: { id: true },
+  });
+  if (!current) return 0;
+
+  const others = await client.deviceSession.findMany({
+    where: { userId, id: { not: current.id }, isRevoked: false },
+    select: { id: true },
+  });
+  if (others.length === 0) return 0;
+
+  const otherIds = others.map((s) => s.id);
+  await client.deviceSession.updateMany({ where: { id: { in: otherIds } }, data: { isRevoked: true } });
+  await client.refreshToken.updateMany({
+    where: { deviceSessionId: { in: otherIds }, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return otherIds.length;
+}
+
+/**
+ * Best-effort, honest label derived from the real stored User-Agent - never invented.
+ * Falls back to a generic per-platform label when the UA is missing or doesn't match a
+ * known pattern, rather than guessing at a device model we can't actually confirm.
+ */
+function deriveDeviceName(userAgent: string | null, deviceType: DeviceType): string {
+  if (!userAgent) {
+    return deviceType === 'IOS' ? 'iOS Device' : deviceType === 'ANDROID' ? 'Android Device' : 'Web Browser';
+  }
+
+  if (deviceType === 'IOS') {
+    if (/iPad/i.test(userAgent)) return 'iPad';
+    if (/iPhone/i.test(userAgent)) return 'iPhone';
+    return 'iOS Device';
+  }
+
+  if (deviceType === 'ANDROID') {
+    // Android UAs typically look like "...; Pixel 7 Build/..." or "...; SM-G991B)...".
+    const match = userAgent.match(/;\s*([^;()]+?)\s*(?:Build\/|\))/);
+    return match?.[1]?.trim() || 'Android Device';
+  }
+
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Chrome\//.test(userAgent)
+      ? 'Chrome'
+      : /Firefox\//.test(userAgent)
+        ? 'Firefox'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : null;
+  const os = /Windows/.test(userAgent)
+    ? 'Windows'
+    : /Mac OS X/.test(userAgent)
+      ? 'Mac'
+      : /Linux/.test(userAgent)
+        ? 'Linux'
+        : null;
+
+  if (browser && os) return `${browser} on ${os}`;
+  return browser ?? 'Web Browser';
+}
+
 export async function listMyDeviceSessions(userId: string) {
-  return prisma.deviceSession.findMany({
+  const sessions = await prisma.deviceSession.findMany({
     where: { userId },
     orderBy: { lastLoginAt: 'desc' },
   });
+  return sessions.map((s) => ({ ...s, deviceName: deriveDeviceName(s.userAgent, s.deviceType) }));
 }
 
 /** Self-service "log out this device" - scoped to the caller's own sessions, no special permission needed. */
@@ -153,4 +227,24 @@ export async function revokeMyDeviceSession(
     req,
   });
   return { ...session, isRevoked: true };
+}
+
+/** Self-service "sign out of all other devices" - scoped to the caller's own sessions, no special permission needed. */
+export async function revokeOtherSessionsForCaller(
+  actor: { id: string; role: Role; companyId?: string | null },
+  currentDeviceId: string,
+  req: Request,
+) {
+  const revokedCount = await revokeOtherDeviceSessions(prisma, actor.id, currentDeviceId);
+
+  await AuditLogger.record({
+    actor: { id: actor.id, role: actor.role },
+    action: 'session.revoke_others',
+    entityType: 'User',
+    entityId: actor.id,
+    companyId: actor.companyId,
+    metadata: { revokedCount },
+    req,
+  });
+  return { revokedCount };
 }

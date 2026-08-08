@@ -172,6 +172,9 @@ class AppLocalizationsAm extends AppLocalizations {
   String get activeSessions => 'ንቁ ክፍለ ጊዜዎች';
 
   @override
+  String get changePassword => 'የይለፍ ቃል ይቀይሩ';
+
+  @override
   String get thisDevice => 'ይህ መሣሪያ';
 
   @override
@@ -185,4 +188,96 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get failedToLoadSessions => 'ክፍለ ጊዜዎችን መጫን አልተሳካም';
+
+  @override
+  String get ipAddress => 'የአይፒ አድራሻ';
+
+  @override
+  String get logOutAllDevices => 'ከሁሉም መሣሪያዎች ውጣ';
+
+  @override
+  String get logOutAllDevicesConfirmTitle => 'ከሁሉም መሣሪያዎች ውጣ';
+
+  @override
+  String get logOutAllDevicesConfirmBody =>
+      'ይህ ይህንን መሣሪያ ጨምሮ ከሁሉም መሣሪያዎች ያስወጣዎታል። እንደገና መግባት ያስፈልግዎታል።';
+
+  @override
+  String get signedOutAllDevices => 'ከሁሉም መሣሪያዎች ወጥተዋል።';
+
+  @override
+  String get settings => 'ቅንብሮች';
+
+  @override
+  String get accountAndProfile => 'መለያ እና መገለጫ';
+
+  @override
+  String get passwordAndSecurity => 'የይለፍ ቃል እና ደህንነት';
+
+  @override
+  String get notificationPreferences => 'የማሳወቂያ ምርጫዎች';
+
+  @override
+  String get helpAndSupport => 'እገዛ እና ድጋፍ';
+
+  @override
+  String get termsAndPrivacy => 'ውሎች እና ግላዊነት';
+
+  @override
+  String get termsOfServiceBody =>
+      'ParkSpotን በመጠቀም የመኪና ማቆሚያ ቦታዎችን በቅንነት ማስያዝ፣ በማስያዣዎ ላይ በተፈቀደው ጊዜ ውስጥ መድረስ እና ተፈጻሚ የሚሆኑ ክፍያዎችን እና ተጨማሪ ቆይታ ክፍያዎችን መክፈል ይስማማሉ። የመኪና ማቆሚያ ኦፕሬተሮች የተረጋገጡ ማስያዣዎችን የማክበር ኃላፊነት አለባቸው፤ ParkSpot በመተግበሪያው ውስጥ ባለው የድጋፍ እና የአቤቱታ ሂደት አለመግባባቶችን ያማልዳል።';
+
+  @override
+  String get privacyPolicyBody =>
+      'የስልክ ቁጥርዎን፣ የተሽከርካሪ ዝርዝሮችን እና የአካባቢ መረጃን የምንሰበስበው ፍለጋን፣ ማስያዝን እና ግቢ መግባትን ለማንቀሳቀስ ብቻ ነው። የክፍያ ዝርዝሮች የሚስተናገዱት በክፍያ አጋሮቻችን ነው እና በአገልጋዮቻችን ላይ አይቀመጡም። በማንኛውም ጊዜ በእገዛ እና ድጋፍ በኩል የመረጃዎን ቅጂ ወይም ስረዛ መጠየቅ ይችላሉ።';
+
+  @override
+  String get notifReservationConfirmations => 'የማስያዣ ማረጋገጫዎች';
+
+  @override
+  String get notifReservationReminders => 'የመጪ ማስያዣ ማስታወሻዎች';
+
+  @override
+  String get notifReservationChanges => 'የማስያዣ ለውጦች/ስረዛዎች';
+
+  @override
+  String get notifPaymentConfirmations => 'የክፍያ ማረጋገጫዎች';
+
+  @override
+  String get notifParkingVehicleAlerts => 'የመኪና ማቆሚያ/ተሽከርካሪ ማንቂያዎች';
+
+  @override
+  String get notifPromotionsOffers => 'ማስተዋወቂያዎች እና ቅናሾች';
+
+  @override
+  String get notifSystemAnnouncements => 'የስርዓት ማስታወቂያዎች';
+
+  @override
+  String get onboardingTitle1 => 'የመኪና ማቆሚያ በቀላሉ ያግኙ።';
+
+  @override
+  String get onboardingBody1 =>
+      'በአቅራቢያ ያሉ ማቆሚያዎችን በቅጽበት ይፈልጉ እና ከመንዳትዎ በፊት በትክክል ምን እንደሚገኝ ይመልከቱ።';
+
+  @override
+  String get onboardingTitle2 => 'ቦታዎን ያስይዙ።';
+
+  @override
+  String get onboardingBody2 =>
+      'ቦታ ይምረጡ፣ በመተግበሪያው ውስጥ ይክፈሉ፣ ማስያዣዎን ያረጋግጡ - ብሎኩን መዞር አያስፈልግም።';
+
+  @override
+  String get onboardingTitle3 => 'ይድረሱ። ያቁሙ። ይረጋጉ።';
+
+  @override
+  String get onboardingBody3 => 'በቀጥታ ወደ ያስያዙት ቦታ ይምሩ እና በኮድ ወይም በQR ስካን ይግቡ።';
+
+  @override
+  String get getStarted => 'ጀምር';
+
+  @override
+  String get skip => 'ዝለል';
+
+  @override
+  String get next => 'ቀጣይ';
 }

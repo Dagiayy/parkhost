@@ -45,6 +45,7 @@ export interface TranslationDictionary {
     financials: string;
     pricing: string;
     disputes: string;
+    vehicles: string;
     notifications: string;
     analytics: string;
     roles: string;
@@ -154,6 +155,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       financials: 'Financials',
       pricing: 'Pricing Queue',
       disputes: 'Disputes & Support',
+      vehicles: 'Vehicle Verification',
       notifications: 'Notifications',
       analytics: 'Analytics',
       roles: 'Roles & RBAC',
@@ -261,6 +263,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       financials: 'ፋይናንስ',
       pricing: 'የዋጋ ተመን',
       disputes: 'አቤቱታዎች እና ድጋፍ',
+      vehicles: 'የተሽከርካሪ ማረጋገጫ',
       notifications: 'ማስታወቂያዎች',
       analytics: 'አናሊቲክስ',
       roles: 'ስልጣኖች (RBAC)',

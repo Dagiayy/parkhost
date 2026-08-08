@@ -422,6 +422,12 @@ abstract class AppLocalizations {
   /// **'Active Sessions'**
   String get activeSessions;
 
+  /// No description provided for @changePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change Password'**
+  String get changePassword;
+
   /// No description provided for @thisDevice.
   ///
   /// In en, this message translates to:
@@ -451,6 +457,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to load sessions'**
   String get failedToLoadSessions;
+
+  /// No description provided for @ipAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'IP address'**
+  String get ipAddress;
+
+  /// No description provided for @logOutAllDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Log Out All Devices'**
+  String get logOutAllDevices;
+
+  /// No description provided for @logOutAllDevicesConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Log Out All Devices'**
+  String get logOutAllDevicesConfirmTitle;
+
+  /// No description provided for @logOutAllDevicesConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This signs you out of every device, including this one. You\'ll need to log in again.'**
+  String get logOutAllDevicesConfirmBody;
+
+  /// No description provided for @signedOutAllDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed out of all devices.'**
+  String get signedOutAllDevices;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @accountAndProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & Profile'**
+  String get accountAndProfile;
+
+  /// No description provided for @passwordAndSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Password & Security'**
+  String get passwordAndSecurity;
+
+  /// No description provided for @notificationPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Preferences'**
+  String get notificationPreferences;
+
+  /// No description provided for @helpAndSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & Support'**
+  String get helpAndSupport;
+
+  /// No description provided for @termsAndPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms & Privacy'**
+  String get termsAndPrivacy;
+
+  /// No description provided for @termsOfServiceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'By using ParkSpot you agree to reserve parking spots in good faith, arrive within the grace period on your booking, and pay all applicable fees and overstay charges. Facility operators are responsible for honoring confirmed reservations; ParkSpot mediates disputes through the in-app support and dispute process.'**
+  String get termsOfServiceBody;
+
+  /// No description provided for @privacyPolicyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We collect your phone number, vehicle details, and location data only to power search, booking, and check-in. Payment details are processed by our payment partners and are not stored on our servers. You can request a copy or deletion of your data at any time through Help & Support.'**
+  String get privacyPolicyBody;
+
+  /// No description provided for @notifReservationConfirmations.
+  ///
+  /// In en, this message translates to:
+  /// **'Reservation confirmations'**
+  String get notifReservationConfirmations;
+
+  /// No description provided for @notifReservationReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming reservation reminders'**
+  String get notifReservationReminders;
+
+  /// No description provided for @notifReservationChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Reservation changes/cancellations'**
+  String get notifReservationChanges;
+
+  /// No description provided for @notifPaymentConfirmations.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmations'**
+  String get notifPaymentConfirmations;
+
+  /// No description provided for @notifParkingVehicleAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Parking/vehicle alerts'**
+  String get notifParkingVehicleAlerts;
+
+  /// No description provided for @notifPromotionsOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotions & offers'**
+  String get notifPromotionsOffers;
+
+  /// No description provided for @notifSystemAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'System announcements'**
+  String get notifSystemAnnouncements;
+
+  /// No description provided for @onboardingTitle1.
+  ///
+  /// In en, this message translates to:
+  /// **'Find parking effortlessly.'**
+  String get onboardingTitle1;
+
+  /// No description provided for @onboardingBody1.
+  ///
+  /// In en, this message translates to:
+  /// **'Search nearby facilities in real time and see what\'s actually available before you drive there.'**
+  String get onboardingBody1;
+
+  /// No description provided for @onboardingTitle2.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserve your spot.'**
+  String get onboardingTitle2;
+
+  /// No description provided for @onboardingBody2.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a spot, pay in the app, and lock in your reservation - no circling the block.'**
+  String get onboardingBody2;
+
+  /// No description provided for @onboardingTitle3.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrive. Park. Relax.'**
+  String get onboardingTitle3;
+
+  /// No description provided for @onboardingBody3.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigate straight to your reserved space and check in with a code or QR scan.'**
+  String get onboardingBody3;
+
+  /// No description provided for @getStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Get Started'**
+  String get getStarted;
+
+  /// No description provided for @skip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skip;
+
+  /// No description provided for @next.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get next;
 }
 
 class _AppLocalizationsDelegate

@@ -7,15 +7,17 @@ import { asyncHandler } from '../../lib/asyncHandler';
 import {
   createVehicleHandler,
   deleteVehicleHandler,
+  listVehiclesAdminHandler,
   listVehiclesHandler,
   setDefaultVehicleHandler,
   updateVehicleHandler,
+  updateVehicleVerificationHandler,
 } from './vehicles.controller';
-import { createVehicleSchema, updateVehicleSchema } from './vehicles.schemas';
+import { createVehicleSchema, updateVehicleSchema, updateVehicleVerificationSchema } from './vehicles.schemas';
 
-// Driver self-service only, throughout - every handler scopes to req.user!.id
-// (vehicles.service.ts), never a client-supplied driverId. No admin/support view onto
-// another driver's vehicles exists yet - out of MVP scope for this phase.
+// The /vehicles routes below are driver self-service only - every handler scopes to
+// req.user!.id (vehicles.service.ts), never a client-supplied driverId. The /admin/vehicles
+// routes at the bottom are the admin/support verification queue.
 export const vehiclesRouter = Router();
 
 vehiclesRouter.post(
@@ -52,4 +54,24 @@ vehiclesRouter.patch(
   requireRole(Role.DRIVER),
   idempotent(),
   asyncHandler(setDefaultVehicleHandler),
+);
+
+// Admin/support verification queue (see vehicles.service.ts's listVehiclesForAdmin doc
+// comment for why this is role-gated only, no requirePermission). SUPPORT_AGENT is
+// included since vehicle verification is driver-facing account review, the same kind of
+// work as disputes/incidents - not an operator-approval or financial action.
+vehiclesRouter.get(
+  '/admin/vehicles',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  asyncHandler(listVehiclesAdminHandler),
+);
+
+vehiclesRouter.patch(
+  '/admin/vehicles/:id/verification',
+  requireAuth,
+  requireRole(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.SUPPORT_AGENT),
+  idempotent(),
+  validateBody(updateVehicleVerificationSchema),
+  asyncHandler(updateVehicleVerificationHandler),
 );

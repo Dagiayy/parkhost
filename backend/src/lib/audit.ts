@@ -25,6 +25,13 @@ export const AUDIT_ACTIONS = [
   'auth.password_change',
   'auth.password_change_failed',
   'session.revoke',
+  // Self-service "sign out of all other devices" - distinct from session.revoke (one
+  // specific session, any actor) and user.session_revoke (admin-driven, targets someone
+  // else's sessions).
+  'session.revoke_others',
+  // Self-service "log out of all devices", including the caller's own current session -
+  // distinct from session.revoke_others, which always leaves the current device signed in.
+  'session.revoke_all',
   // Reserved for a future generic admin-creates-user flow (Phase 13) - the one place a
   // user gets created today outside signup (manager-creates-attendant) uses the more
   // specific attendant.create instead.
@@ -63,6 +70,9 @@ export const AUDIT_ACTIONS = [
   'vehicle.update',
   'vehicle.delete',
   'vehicle.set_default',
+  // Admin/support verification queue decision - distinct from vehicle.update, which is
+  // the driver's own self-service edit of plate/type/model/color.
+  'vehicle.verification_update',
   // Phase 3: driver profile extension (preferred language, emergency contact).
   'driver.profile_update',
   // Phase 3: phone OTP verification - distinct from the auth.* login/signup events,
@@ -163,6 +173,9 @@ export const AUDIT_ACTIONS = [
   'maintenance_log.create',
   'maintenance_log.status_change',
   'maintenance_log.resolve',
+  // Admin "New Announcement" composer (System Announcement / Promotion) - fans out to
+  // one target user or every DRIVER (notifications.service.ts::broadcast).
+  'notification.broadcast',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

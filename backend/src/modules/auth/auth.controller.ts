@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as authService from './auth.service';
-import { listMyDeviceSessions, revokeMyDeviceSession } from './deviceSession.service';
+import { resolveAvatarUrl, serializeSelfProfile } from './auth.service';
+import { getDeviceInfo, listMyDeviceSessions, revokeMyDeviceSession, revokeOtherSessionsForCaller } from './deviceSession.service';
 import { verifyShiftPin } from './pin.service';
 import { requestPhoneOtp, verifyPhoneOtp } from './otp.service';
 import { getUserPermissions } from '../../middleware/permission';
@@ -123,6 +124,7 @@ export async function meHandler(req: Request, res: Response) {
       preferredLanguage: true,
       emergencyContactName: true,
       emergencyContactPhone: true,
+      avatarUrl: true,
       createdAt: true,
     },
   });
@@ -130,8 +132,8 @@ export async function meHandler(req: Request, res: Response) {
     return res.status(404).json({ error: 'NotFound' });
   }
 
-  const permissions = Array.from(await getUserPermissions(user.id));
-  const session = { ...user, createdAt: user.createdAt.toISOString(), permissions };
+  const [permissionsSet, avatarUrl] = await Promise.all([getUserPermissions(user.id), resolveAvatarUrl(user.avatarUrl)]);
+  const session = { ...user, avatarUrl, createdAt: user.createdAt.toISOString(), permissions: Array.from(permissionsSet) };
   await setCachedSession(accessToken, session).catch(() => undefined);
   res.json({ user: session });
 }
@@ -146,24 +148,41 @@ export async function revokeSessionHandler(req: Request, res: Response) {
   res.json({ session });
 }
 
+export async function revokeOtherSessionsHandler(req: Request, res: Response) {
+  const { deviceId } = getDeviceInfo(req);
+  const result = await revokeOtherSessionsForCaller(req.user!, deviceId, req);
+  res.json(result);
+}
+
+export async function revokeAllSessionsHandler(req: Request, res: Response) {
+  await authService.revokeAllSessionsForCaller(req.user!, req);
+  res.status(204).send();
+}
+
 export async function updateProfileHandler(req: Request, res: Response) {
   const user = await authService.updateOwnProfile(req.user!, req.body, req);
   await invalidateCachedSession(req.user!.accessToken);
-  res.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      companyId: user.companyId,
-    },
-  });
+  res.json({ user: await serializeSelfProfile(user) });
 }
 
 export async function changePasswordHandler(req: Request, res: Response) {
   await authService.changeOwnPassword(req.user!, req.body, req);
   res.status(204).send();
+}
+
+export async function uploadAvatarHandler(req: Request, res: Response) {
+  if (!req.file) {
+    return res.status(400).json({ error: 'ValidationError', message: 'A photo file is required (field name "photo")' });
+  }
+  const user = await authService.updateOwnAvatar(req.user!, req.file, req);
+  await invalidateCachedSession(req.user!.accessToken);
+  res.status(201).json({ user: await serializeSelfProfile(user) });
+}
+
+export async function removeAvatarHandler(req: Request, res: Response) {
+  const user = await authService.removeOwnAvatar(req.user!, req);
+  await invalidateCachedSession(req.user!.accessToken);
+  res.json({ user: await serializeSelfProfile(user) });
 }
 
 export async function verifyPinHandler(req: Request, res: Response) {

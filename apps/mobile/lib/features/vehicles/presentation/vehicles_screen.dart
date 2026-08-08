@@ -6,6 +6,7 @@ import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
 import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
 import 'package:park_spot/features/vehicles/presentation/add_edit_vehicle_screen.dart';
 import 'package:park_spot/l10n/app_localizations.dart';
+import 'package:park_spot/shared/widgets/app_bottom_sheet.dart';
 import 'package:park_spot/shared/widgets/list_skeleton.dart';
 import 'package:park_spot/shared/widgets/premium_card.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -23,6 +24,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
   List<Vehicle> _vehicles = [];
   bool _loading = true;
   String? _error;
+  String? _busyVehicleId;
 
   @override
   void initState() {
@@ -31,8 +33,11 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
   }
 
   Future<void> _load() async {
+    // Only show the full-screen skeleton on the very first load - reloading after a
+    // set-default/delete action re-shows the same list a moment later, so a second full
+    // skeleton flash would just be jarring, not informative.
     setState(() {
-      _loading = true;
+      if (_vehicles.isEmpty) _loading = true;
       _error = null;
     });
     try {
@@ -52,35 +57,35 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
   }
 
   Future<void> _setDefault(Vehicle v) async {
+    setState(() => _busyVehicleId = v.id);
     try {
       await ref.read(vehiclesApiProvider).setDefault(v.id);
-      _load();
+      await _load();
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err is ApiException ? err.message : 'Failed to set default')));
+    } finally {
+      if (mounted) setState(() => _busyVehicleId = null);
     }
   }
 
   Future<void> _delete(Vehicle v) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
-        title: Text('Remove Vehicle'),
-        content: Text('Remove ${v.plateNumber} from your account?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Remove', style: TextStyle(color: Colors.red))),
-        ],
-      ),
+    final confirm = await showConfirmBottomSheet(
+      context,
+      title: 'Remove Vehicle',
+      body: 'Remove ${v.plateNumber} from your account?',
+      confirmLabel: 'Remove',
     );
-    if (confirm != true) return;
+    if (!confirm) return;
+    setState(() => _busyVehicleId = v.id);
     try {
       await ref.read(vehiclesApiProvider).delete(v.id);
-      _load();
+      await _load();
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err is ApiException ? err.message : 'Failed to remove vehicle')));
+    } finally {
+      if (mounted) setState(() => _busyVehicleId = null);
     }
   }
 
@@ -91,7 +96,21 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
       body: _loading
           ? const ListSkeleton()
           : _error != null
-              ? Center(child: Text(_error!))
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppTheme.spaceLg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.wifiOff, size: 40, color: Theme.of(context).colorScheme.error),
+                        const SizedBox(height: AppTheme.spaceMd),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: AppTheme.spaceMd),
+                        OutlinedButton.icon(onPressed: _load, icon: const Icon(LucideIcons.refreshCw), label: const Text('Retry')),
+                      ],
+                    ),
+                  ),
+                )
               : _vehicles.isEmpty
                   ? _buildEmptyState(context)
                   : RefreshIndicator(
@@ -144,6 +163,7 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
 
   Widget _buildVehicleCard(Vehicle vehicle) {
     final theme = Theme.of(context);
+    final busy = _busyVehicleId == vehicle.id;
     return PremiumCard(
       outerRadius: AppTheme.radiusLg,
       innerColor: vehicle.isDefault ? theme.primaryColor.withOpacity(0.04) : null,
@@ -173,27 +193,67 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(vehicle.vehicleType.label, style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 13)),
+                Text(
+                  [vehicle.vehicleType.label, if (vehicle.model?.isNotEmpty == true) vehicle.model!, if (vehicle.color?.isNotEmpty == true) vehicle.color!].join(' · '),
+                  style: TextStyle(color: theme.textTheme.bodyMedium?.color, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      switch (vehicle.verificationStatus) {
+                        VehicleVerificationStatus.verified => LucideIcons.shieldCheck,
+                        VehicleVerificationStatus.rejected => LucideIcons.shieldAlert,
+                        VehicleVerificationStatus.pending => LucideIcons.shieldQuestion,
+                      },
+                      size: 13,
+                      color: switch (vehicle.verificationStatus) {
+                        VehicleVerificationStatus.verified => Colors.green,
+                        VehicleVerificationStatus.rejected => Colors.red,
+                        VehicleVerificationStatus.pending => Colors.orange,
+                      },
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      vehicle.verificationStatus.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: switch (vehicle.verificationStatus) {
+                          VehicleVerificationStatus.verified => Colors.green,
+                          VehicleVerificationStatus.rejected => Colors.red,
+                          VehicleVerificationStatus.pending => Colors.orange,
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          PopupMenuButton<String>(
-            icon: Icon(LucideIcons.moreVertical, size: 20),
-            onSelected: (action) {
-              if (action == 'default') _setDefault(vehicle);
-              if (action == 'edit') {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => AddEditVehicleScreen(vehicle: vehicle))).then((saved) {
-                  if (saved == true) _load();
-                });
-              }
-              if (action == 'delete') _delete(vehicle);
-            },
-            itemBuilder: (context) => [
-              if (!vehicle.isDefault) const PopupMenuItem(value: 'default', child: Text('Set as Default')),
-              const PopupMenuItem(value: 'edit', child: Text('Edit')),
-              const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.red))),
-            ],
-          ),
+          if (busy)
+            const Padding(
+              padding: EdgeInsets.all(10),
+              child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else
+            PopupMenuButton<String>(
+              icon: Icon(LucideIcons.moreVertical, size: 20),
+              onSelected: (action) {
+                if (action == 'default') _setDefault(vehicle);
+                if (action == 'edit') {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => AddEditVehicleScreen(vehicle: vehicle))).then((saved) {
+                    if (saved == true) _load();
+                  });
+                }
+                if (action == 'delete') _delete(vehicle);
+              },
+              itemBuilder: (context) => [
+                if (!vehicle.isDefault) const PopupMenuItem(value: 'default', child: Text('Set as Default')),
+                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.red))),
+              ],
+            ),
         ],
       ),
     );

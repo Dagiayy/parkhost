@@ -42,9 +42,15 @@ export type VerifyPhoneOtpInput = z.infer<typeof verifyPhoneOtpSchema>;
 // as the login identifier (change-of-email needs its own re-verification flow, not
 // built here); role/company changes go through the existing admin-gated endpoints
 // (users.routes.ts) to keep the privilege-escalation checks in one place.
+//
+// Emergency contact fields allow an empty string through (unlike name/phone's .min(1)) -
+// that's how the client clears a previously-set contact. auth.service.ts treats "key
+// present, value empty" as "clear to null" and "key absent" as "leave unchanged."
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   phone: z.string().trim().min(1).max(30).optional(),
+  emergencyContactName: z.string().trim().max(100).optional(),
+  emergencyContactPhone: z.string().trim().max(30).optional(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

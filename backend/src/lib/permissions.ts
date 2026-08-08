@@ -1,4 +1,5 @@
 import { Permission, Prisma, PrismaClient, Role } from '@prisma/client';
+import { invalidateUserPermissionsCache } from '../middleware/permission';
 
 // Defaults applied only at user-creation time (signup, attendant creation, seeding) -
 // never consulted at authorization time. This is the one place role implies permissions;
@@ -54,4 +55,5 @@ export async function setDefaultPermissions(client: PermissionClient, userId: st
       data: permissions.map((permission) => ({ userId, permission })),
     });
   }
+  await invalidateUserPermissionsCache(userId);
 }

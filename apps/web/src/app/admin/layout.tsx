@@ -23,7 +23,8 @@ import {
   Search,
   Sparkles,
   UserCircle,
-  CheckCheck
+  CheckCheck,
+  Car
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RoleGuard } from '@/components/RoleGuard';
@@ -117,6 +118,9 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const moreNavItems = [
     { name: t.adminNav.pricing, href: '/admin/pricing', icon: Tags },
     { name: t.adminNav.disputes, href: '/admin/disputes', icon: AlertOctagon },
+    ...(user && ['SUPER_ADMIN', 'OPS_ADMIN', 'SUPPORT_AGENT'].includes(user.role)
+      ? [{ name: t.adminNav.vehicles, href: '/admin/vehicles', icon: Car }]
+      : []),
     { name: t.adminNav.notifications, href: '/admin/notifications', icon: Bell },
     { name: t.adminNav.analytics, href: '/admin/analytics', icon: PieChart },
     ...(user?.role === 'SUPER_ADMIN' ? [{ name: t.adminNav.roles, href: '/admin/roles', icon: Shield }] : []),

@@ -7,7 +7,7 @@ import { AppError } from '../../lib/errors';
 import { generateLoginCode, generatePin } from '../../lib/credentials';
 import { isCompanyScopedRole } from '../../lib/roles';
 import { setDefaultPermissions } from '../../lib/permissions';
-import { getUserPermissions } from '../../middleware/permission';
+import { getUserPermissions, invalidateUserPermissionsCache } from '../../middleware/permission';
 import { assertCompanyActive } from '../companies/companies.service';
 import { revokeAllTokensForUser } from '../auth/auth.service';
 import {
@@ -532,6 +532,7 @@ export async function updateUserPermissions(
       });
     }
   });
+  await invalidateUserPermissionsCache(userId);
 
   await AuditLogger.record({
     actor: admin,

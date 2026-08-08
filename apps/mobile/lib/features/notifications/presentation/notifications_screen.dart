@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/notifications/data/notification_models.dart';
 import 'package:park_spot/features/notifications/data/notifications_api.dart';
+import 'package:park_spot/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:park_spot/l10n/app_localizations.dart';
 import 'package:park_spot/shared/widgets/list_skeleton.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -136,6 +137,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.notifications),
         actions: [
+          IconButton(
+            icon: const Icon(LucideIcons.settings),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationPreferencesScreen())),
+            tooltip: AppLocalizations.of(context)!.notificationPreferences,
+          ),
           IconButton(
             icon: const Icon(LucideIcons.checkCheck),
             onPressed: _notifications.any((n) => n.isUnread) ? _markAllRead : null,

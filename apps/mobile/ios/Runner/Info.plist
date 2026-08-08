@@ -47,5 +47,9 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>ParkSpot uses your location to find nearby parking and guide you to your reserved spot.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>ParkSpot uses your camera to take a profile photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ParkSpot uses your photo library to choose a profile photo.</string>
 </dict>
 </plist>

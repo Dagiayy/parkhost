@@ -276,4 +276,12 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    // setDefaultPermissions transitively opens the shared Redis connection (see
+    // lib/redis.ts, now used for permission-cache invalidation) - that connection has no
+    // other owner in a one-off script like this and keeps its socket handle open forever,
+    // so the process never exits on its own. Docker's startup chain is literally
+    // `migrate deploy && prisma:seed && node dist/server.js` - without an explicit exit
+    // here, seeding "completing" (all console.log output printed) never actually lets the
+    // shell move on to starting the server.
+    process.exit(0);
   });

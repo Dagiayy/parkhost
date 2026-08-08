@@ -19,6 +19,19 @@ class SessionsApi {
   Future<void> revokeSession(String id) async {
     await _client.delete<dynamic>('/auth/sessions/$id');
   }
+
+  /// Signs out every other device on this account. The current device is identified
+  /// server-side via the X-Device-Id header (same header ApiClient already sends on
+  /// every request), never touched by this call.
+  Future<int> revokeOtherSessions() async {
+    final res = await _client.post<Map<String, dynamic>>('/auth/sessions/revoke-others');
+    return res['revokedCount'] as int;
+  }
+
+  /// Signs out every device on this account, including the one making the call - the
+  /// caller must locally clear its own auth state right after this succeeds, since the
+  /// backend has no way to invalidate an already-issued access token before it expires.
+  Future<void> revokeAllSessions() => _client.post<dynamic>('/auth/sessions/revoke-all');
 }
 
 final sessionsApiProvider = Provider<SessionsApi>((ref) => SessionsApi(ref.read(apiClientProvider)));

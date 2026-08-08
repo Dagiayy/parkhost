@@ -1,7 +1,42 @@
+import { Request } from 'express';
+import { Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
-import { ListNotificationsQuery } from './notifications.schemas';
+import { AuditLogger } from '../../lib/audit';
+import {
+  BroadcastNotificationInput,
+  ListNotificationsQuery,
+  UpdateNotificationPreferencesInput,
+} from './notifications.schemas';
+
+// The 7 categories a driver can see/toggle under Settings -> Notification Preferences.
+// Field names match NotificationPreference's boolean columns exactly.
+type NotificationPreferenceCategory =
+  | 'reservationConfirmations'
+  | 'reservationReminders'
+  | 'reservationChanges'
+  | 'paymentConfirmations'
+  | 'parkingVehicleAlerts'
+  | 'promotionsOffers'
+  | 'systemAnnouncements';
+
+// Only notification `type`s that map here are gated by preference at all - every other
+// type (security alerts, attendant/manager-facing operational alerts like
+// FACILITY_NEARLY_FULL or CASH_MISMATCH) always sends, same as before this model existed.
+const NOTIFICATION_CATEGORY_BY_TYPE: Partial<Record<string, NotificationPreferenceCategory>> = {
+  BOOKING_CONFIRMED: 'reservationConfirmations',
+  ARRIVAL_REMINDER: 'reservationReminders',
+  EXPIRATION_REMINDER: 'reservationReminders',
+  CANCELLATION: 'reservationChanges',
+  FACILITY_CLOSED: 'reservationChanges',
+  PAYMENT_SUCCESS: 'paymentConfirmations',
+  PAYMENT_FAILED: 'paymentConfirmations',
+  REFUND_PROCESSED: 'paymentConfirmations',
+  OVERSTAY_WARNING: 'parkingVehicleAlerts',
+  PROMOTION: 'promotionsOffers',
+  SYSTEM_ANNOUNCEMENT: 'systemAnnouncements',
+};
 
 export type NotificationChannel = 'PUSH' | 'SMS' | 'IN_APP';
 
@@ -35,6 +70,12 @@ const DEFAULT_CHANNEL_REGISTRY: Record<string, NotificationChannel[]> = {
   SECURITY_ACCOUNT_LOCKED: ['PUSH', 'SMS', 'IN_APP'],
   SECURITY_NEW_DEVICE_LOGIN: ['PUSH', 'SMS', 'IN_APP'],
   SHIFT_NOT_CLOSED: ['PUSH', 'IN_APP'],
+  // Admin-initiated broadcasts (admin/notifications "New Announcement" composer) - IN_APP
+  // always, plus PUSH the same way every other type here gets it (mocked - see send()'s
+  // "FCM PUSH sent" console.log; no real Firebase Cloud Messaging is wired up anywhere
+  // in this codebase yet).
+  SYSTEM_ANNOUNCEMENT: ['PUSH', 'IN_APP'],
+  PROMOTION: ['PUSH', 'IN_APP'],
 };
 
 export class NotificationService {
@@ -43,6 +84,16 @@ export class NotificationService {
    * Dispatches across Push, SMS (with plain-text numeric code fallback), and In-App persistence.
    */
   static async send(input: SendNotificationInput) {
+    const category = NOTIFICATION_CATEGORY_BY_TYPE[input.type];
+    if (category) {
+      const prefs = await prisma.notificationPreference.findUnique({ where: { userId: input.userId } });
+      // No row yet means every category is still at its true default (see the model's
+      // doc comment in schema.prisma) - only an explicit false actually suppresses this.
+      if (prefs && !prefs[category]) {
+        return null;
+      }
+    }
+
     const channels = input.channels ?? DEFAULT_CHANNEL_REGISTRY[input.type] ?? ['IN_APP'];
     const payload = input.payload ?? {};
 
@@ -136,5 +187,69 @@ export class NotificationService {
       where: { userId, readAt: null },
       data: { readAt: new Date() },
     });
+  }
+
+  /** Self-service "Notification Preferences" screen - a missing row reads as all-true. */
+  static async getPreferences(userId: string) {
+    return (
+      (await prisma.notificationPreference.findUnique({ where: { userId } })) ?? {
+        userId,
+        reservationConfirmations: true,
+        reservationReminders: true,
+        reservationChanges: true,
+        paymentConfirmations: true,
+        parkingVehicleAlerts: true,
+        promotionsOffers: true,
+        systemAnnouncements: true,
+      }
+    );
+  }
+
+  static async updatePreferences(userId: string, data: UpdateNotificationPreferencesInput) {
+    return prisma.notificationPreference.upsert({
+      where: { userId },
+      update: data,
+      create: { userId, ...data },
+    });
+  }
+
+  /**
+   * Admin-initiated System Announcement / Promotion broadcast (admin/notifications "New
+   * Announcement" composer). Targets a single user, or every DRIVER when targetUserId is
+   * omitted - fans out through sendSafe so one failed send (e.g. a mid-broadcast DB
+   * hiccup for a single recipient) never aborts the rest of the batch.
+   */
+  static async broadcast(admin: { id: string; role: Role }, data: BroadcastNotificationInput, req: Request) {
+    const targetUserIds = data.targetUserId
+      ? [data.targetUserId]
+      : (await prisma.user.findMany({ where: { role: Role.DRIVER }, select: { id: true } })).map((u) => u.id);
+
+    if (data.targetUserId) {
+      const exists = await prisma.user.findUnique({ where: { id: data.targetUserId }, select: { id: true } });
+      if (!exists) {
+        throw new AppError('Target user not found', 404);
+      }
+    }
+
+    await Promise.all(
+      targetUserIds.map((userId) =>
+        NotificationService.sendSafe({
+          userId,
+          type: data.type,
+          title: data.title,
+          body: data.body,
+        }),
+      ),
+    );
+
+    await AuditLogger.record({
+      actor: admin,
+      action: 'notification.broadcast',
+      entityType: 'Notification',
+      metadata: { type: data.type, title: data.title, targetUserId: data.targetUserId ?? null, recipientCount: targetUserIds.length },
+      req,
+    });
+
+    return { recipientCount: targetUserIds.length };
   }
 }

@@ -176,6 +176,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activeSessions => 'Active Sessions';
 
   @override
+  String get changePassword => 'Change Password';
+
+  @override
   String get thisDevice => 'This device';
 
   @override
@@ -189,4 +192,97 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failedToLoadSessions => 'Failed to load sessions';
+
+  @override
+  String get ipAddress => 'IP address';
+
+  @override
+  String get logOutAllDevices => 'Log Out All Devices';
+
+  @override
+  String get logOutAllDevicesConfirmTitle => 'Log Out All Devices';
+
+  @override
+  String get logOutAllDevicesConfirmBody =>
+      'This signs you out of every device, including this one. You\'ll need to log in again.';
+
+  @override
+  String get signedOutAllDevices => 'Signed out of all devices.';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get accountAndProfile => 'Account & Profile';
+
+  @override
+  String get passwordAndSecurity => 'Password & Security';
+
+  @override
+  String get notificationPreferences => 'Notification Preferences';
+
+  @override
+  String get helpAndSupport => 'Help & Support';
+
+  @override
+  String get termsAndPrivacy => 'Terms & Privacy';
+
+  @override
+  String get termsOfServiceBody =>
+      'By using ParkSpot you agree to reserve parking spots in good faith, arrive within the grace period on your booking, and pay all applicable fees and overstay charges. Facility operators are responsible for honoring confirmed reservations; ParkSpot mediates disputes through the in-app support and dispute process.';
+
+  @override
+  String get privacyPolicyBody =>
+      'We collect your phone number, vehicle details, and location data only to power search, booking, and check-in. Payment details are processed by our payment partners and are not stored on our servers. You can request a copy or deletion of your data at any time through Help & Support.';
+
+  @override
+  String get notifReservationConfirmations => 'Reservation confirmations';
+
+  @override
+  String get notifReservationReminders => 'Upcoming reservation reminders';
+
+  @override
+  String get notifReservationChanges => 'Reservation changes/cancellations';
+
+  @override
+  String get notifPaymentConfirmations => 'Payment confirmations';
+
+  @override
+  String get notifParkingVehicleAlerts => 'Parking/vehicle alerts';
+
+  @override
+  String get notifPromotionsOffers => 'Promotions & offers';
+
+  @override
+  String get notifSystemAnnouncements => 'System announcements';
+
+  @override
+  String get onboardingTitle1 => 'Find parking effortlessly.';
+
+  @override
+  String get onboardingBody1 =>
+      'Search nearby facilities in real time and see what\'s actually available before you drive there.';
+
+  @override
+  String get onboardingTitle2 => 'Reserve your spot.';
+
+  @override
+  String get onboardingBody2 =>
+      'Pick a spot, pay in the app, and lock in your reservation - no circling the block.';
+
+  @override
+  String get onboardingTitle3 => 'Arrive. Park. Relax.';
+
+  @override
+  String get onboardingBody3 =>
+      'Navigate straight to your reserved space and check in with a code or QR scan.';
+
+  @override
+  String get getStarted => 'Get Started';
+
+  @override
+  String get skip => 'Skip';
+
+  @override
+  String get next => 'Next';
 }

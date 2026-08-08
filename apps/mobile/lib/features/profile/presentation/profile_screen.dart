@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:park_spot/l10n/app_localizations.dart';
-import 'package:park_spot/core/providers/locale_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/features/auth/application/auth_controller.dart';
 import 'package:park_spot/features/notifications/presentation/notifications_screen.dart';
 import 'package:park_spot/features/profile/presentation/edit_profile_screen.dart';
+import 'package:park_spot/features/profile/presentation/settings_screen.dart';
 import 'package:park_spot/features/vehicles/presentation/vehicles_screen.dart';
-import 'package:park_spot/features/security/presentation/active_sessions_screen.dart';
 import 'package:park_spot/core/theme/theme_provider.dart';
 import 'package:park_spot/shared/widgets/premium_card.dart';
 import 'package:park_spot/core/theme/app_theme.dart';
@@ -58,17 +56,26 @@ class ProfileScreen extends ConsumerWidget {
                 Container(
                   width: 60,
                   height: 60,
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: isDarkMode ? const Color(0xFF26262B) : const Color(0xFF111111),
                     shape: BoxShape.circle,
                   ),
-                  child: Center(
-                    child: Icon(
-                      LucideIcons.user,
-                      size: 28,
-                      color: isDarkMode ? AppTheme.accentDark : Colors.white,
-                    ),
-                  ),
+                  child: user?.avatarUrl != null
+                      ? Image.network(
+                          user!.avatarUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Icon(LucideIcons.user, size: 28, color: isDarkMode ? AppTheme.accentDark : Colors.white),
+                          ),
+                        )
+                      : Center(
+                          child: Icon(
+                            LucideIcons.user,
+                            size: 28,
+                            color: isDarkMode ? AppTheme.accentDark : Colors.white,
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -123,28 +130,16 @@ class ProfileScreen extends ConsumerWidget {
             _buildSettingsTile(context, LucideIcons.car, AppLocalizations.of(context)!.myVehicles, onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const VehiclesScreen()));
             }),
-            _buildSettingsTile(context, LucideIcons.shieldCheck, AppLocalizations.of(context)!.activeSessions, onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => const ActiveSessionsScreen()));
+            _buildSettingsTile(context, LucideIcons.settings, AppLocalizations.of(context)!.settings, onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const SettingsScreen()));
             }),
           ]),
           const SizedBox(height: 20),
 
-          // Preferences Section
+          // Preferences Section - Language and Change Password/Active Sessions moved
+          // into SettingsScreen; Notifications and Dark Mode stay here as quick-access
+          // toggles a driver reaches for often.
           _buildSettingsSection(context, AppLocalizations.of(context)!.preferences, [
-            _buildSettingsTile(context, LucideIcons.languages, AppLocalizations.of(context)!.language,
-              trailing: DropdownButton<String>(
-                value: ref.watch(localeProvider).languageCode,
-                underline: const SizedBox(),
-                items: [
-                  const DropdownMenuItem(value: 'en', child: Text('English', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                  DropdownMenuItem(value: 'am', child: Text('አማርኛ', style: GoogleFonts.notoSansEthiopic(fontSize: 14, fontWeight: FontWeight.w600))),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    ref.read(localeProvider.notifier).setLocale(Locale(val));
-                  }
-                },
-              )),
             _buildSettingsTile(context, LucideIcons.bell, AppLocalizations.of(context)!.notifications, onTap: () {
               Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationsScreen()));
             }),

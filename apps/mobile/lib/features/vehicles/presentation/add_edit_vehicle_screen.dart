@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:park_spot/core/network/api_client.dart';
 import 'package:park_spot/features/vehicles/data/vehicle_models.dart';
 import 'package:park_spot/features/vehicles/data/vehicles_api.dart';
@@ -21,6 +22,8 @@ class AddEditVehicleScreen extends ConsumerStatefulWidget {
 
 class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
   late final TextEditingController _plateController;
+  late final TextEditingController _modelController;
+  late final TextEditingController _colorController;
   late VehicleType _selectedType;
   bool _isDefault = false;
   bool _saving = false;
@@ -30,6 +33,8 @@ class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
   void initState() {
     super.initState();
     _plateController = TextEditingController(text: widget.vehicle?.plateNumber ?? '');
+    _modelController = TextEditingController(text: widget.vehicle?.model ?? '');
+    _colorController = TextEditingController(text: widget.vehicle?.color ?? '');
     _selectedType = widget.vehicle?.vehicleType ?? VehicleType.sedan;
     _isDefault = widget.vehicle?.isDefault ?? false;
   }
@@ -37,6 +42,8 @@ class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
   @override
   void dispose() {
     _plateController.dispose();
+    _modelController.dispose();
+    _colorController.dispose();
     super.dispose();
   }
 
@@ -51,11 +58,25 @@ class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
     });
     try {
       final api = ref.read(vehiclesApiProvider);
+      final model = _modelController.text.trim();
+      final color = _colorController.text.trim();
       if (widget.vehicle != null) {
-        await api.update(widget.vehicle!.id, plateNumber: _plateController.text.trim(), vehicleType: _selectedType);
+        await api.update(
+          widget.vehicle!.id,
+          plateNumber: _plateController.text.trim(),
+          vehicleType: _selectedType,
+          model: model,
+          color: color,
+        );
         if (_isDefault && !widget.vehicle!.isDefault) await api.setDefault(widget.vehicle!.id);
       } else {
-        final created = await api.create(plateNumber: _plateController.text.trim(), vehicleType: _selectedType, isDefault: _isDefault);
+        final created = await api.create(
+          plateNumber: _plateController.text.trim(),
+          vehicleType: _selectedType,
+          model: model,
+          color: color,
+          isDefault: _isDefault,
+        );
         if (_isDefault && !created.isDefault) await api.setDefault(created.id);
       }
       if (!mounted) return;
@@ -100,13 +121,68 @@ class _AddEditVehicleScreenState extends ConsumerState<AddEditVehicleScreen> {
                         if (value != null) setState(() => _selectedType = value);
                       },
                     ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    TextField(
+                      controller: _modelController,
+                      decoration: const InputDecoration(
+                        labelText: 'Make & Model (optional)',
+                        hintText: 'e.g. Toyota Corolla',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm))),
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    TextField(
+                      controller: _colorController,
+                      decoration: const InputDecoration(
+                        labelText: 'Color (optional)',
+                        hintText: 'e.g. White',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusSm))),
+                      ),
+                    ),
                     const SizedBox(height: AppTheme.spaceSm),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Set as Default Vehicle', style: TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: const Text('Use this vehicle for fast bookings.'),
+                      // Already-default can't be unset from here - there's always exactly
+                      // one default once you own a vehicle (see vehicles.service.ts), so
+                      // "turning it off" would need another vehicle picked to take its
+                      // place, which isn't this screen's job.
+                      subtitle: Text(
+                        widget.vehicle?.isDefault == true
+                            ? 'Set as default from another vehicle to change this.'
+                            : 'Use this vehicle for fast bookings.',
+                      ),
                       value: _isDefault,
-                      onChanged: (val) => setState(() => _isDefault = val),
+                      onChanged: widget.vehicle?.isDefault == true ? null : (val) => setState(() => _isDefault = val),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTheme.spaceMd),
+              PremiumCard(
+                child: Row(
+                  children: [
+                    Icon(
+                      switch (widget.vehicle?.verificationStatus) {
+                        VehicleVerificationStatus.verified => LucideIcons.shieldCheck,
+                        VehicleVerificationStatus.rejected => LucideIcons.shieldAlert,
+                        _ => LucideIcons.shieldQuestion,
+                      },
+                      size: 18,
+                      color: switch (widget.vehicle?.verificationStatus) {
+                        VehicleVerificationStatus.verified => Colors.green,
+                        VehicleVerificationStatus.rejected => Colors.red,
+                        _ => Colors.orange,
+                      },
+                    ),
+                    const SizedBox(width: AppTheme.spaceSm),
+                    Expanded(
+                      child: Text(
+                        widget.vehicle == null
+                            ? 'New vehicles start as Pending Verification.'
+                            : (widget.vehicle!.verificationStatus).label,
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ),
                   ],
                 ),

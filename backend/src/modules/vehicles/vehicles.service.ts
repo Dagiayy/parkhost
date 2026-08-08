@@ -1,9 +1,9 @@
 import { Request } from 'express';
-import { Role } from '@prisma/client';
+import { Role, VehicleVerificationStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { AuditLogger } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { CreateVehicleInput, UpdateVehicleInput } from './vehicles.schemas';
+import { CreateVehicleInput, UpdateVehicleInput, UpdateVehicleVerificationInput } from './vehicles.schemas';
 
 type DriverActor = { id: string; role: Role };
 
@@ -42,6 +42,8 @@ export async function createVehicle(driver: DriverActor, data: CreateVehicleInpu
         driverId: driver.id,
         plateNumber: data.plateNumber,
         vehicleType: data.vehicleType,
+        model: data.model,
+        color: data.color,
         isDefault: makeDefault,
       },
     });
@@ -52,7 +54,13 @@ export async function createVehicle(driver: DriverActor, data: CreateVehicleInpu
     action: 'vehicle.create',
     entityType: 'Vehicle',
     entityId: vehicle.id,
-    afterState: { plateNumber: vehicle.plateNumber, vehicleType: vehicle.vehicleType, isDefault: vehicle.isDefault },
+    afterState: {
+      plateNumber: vehicle.plateNumber,
+      vehicleType: vehicle.vehicleType,
+      model: vehicle.model,
+      color: vehicle.color,
+      isDefault: vehicle.isDefault,
+    },
     req,
   });
 
@@ -78,6 +86,8 @@ export async function updateVehicle(driver: DriverActor, vehicleId: string, data
     data: {
       plateNumber: data.plateNumber,
       vehicleType: data.vehicleType,
+      model: data.model,
+      color: data.color,
     },
   });
 
@@ -86,8 +96,8 @@ export async function updateVehicle(driver: DriverActor, vehicleId: string, data
     action: 'vehicle.update',
     entityType: 'Vehicle',
     entityId: vehicleId,
-    beforeState: { plateNumber: before.plateNumber, vehicleType: before.vehicleType },
-    afterState: { plateNumber: updated.plateNumber, vehicleType: updated.vehicleType },
+    beforeState: { plateNumber: before.plateNumber, vehicleType: before.vehicleType, model: before.model, color: before.color },
+    afterState: { plateNumber: updated.plateNumber, vehicleType: updated.vehicleType, model: updated.model, color: updated.color },
     req,
   });
 
@@ -105,7 +115,25 @@ export async function deleteVehicle(driver: DriverActor, vehicleId: string, req:
     throw new AppError('This vehicle has booking history and cannot be deleted', 409);
   }
 
-  await prisma.vehicle.delete({ where: { id: vehicleId } });
+  let promotedId: string | null = null;
+  await prisma.$transaction(async (tx) => {
+    await tx.vehicle.delete({ where: { id: vehicleId } });
+
+    // Deleting the default vehicle must not leave the driver with none at all - the same
+    // "there should always be exactly one default once you own at least one vehicle"
+    // invariant createVehicle() establishes for the very first vehicle. Promote whichever
+    // remaining vehicle was added most recently.
+    if (before.isDefault) {
+      const replacement = await tx.vehicle.findFirst({
+        where: { driverId: driver.id },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (replacement) {
+        await tx.vehicle.update({ where: { id: replacement.id }, data: { isDefault: true } });
+        promotedId = replacement.id;
+      }
+    }
+  });
 
   await AuditLogger.record({
     actor: driver,
@@ -113,6 +141,7 @@ export async function deleteVehicle(driver: DriverActor, vehicleId: string, req:
     entityType: 'Vehicle',
     entityId: vehicleId,
     beforeState: { plateNumber: before.plateNumber, vehicleType: before.vehicleType, isDefault: before.isDefault },
+    afterState: promotedId ? { promotedDefaultVehicleId: promotedId } : undefined,
     req,
   });
 }
@@ -131,6 +160,50 @@ export async function setDefaultVehicle(driver: DriverActor, vehicleId: string, 
     entityType: 'Vehicle',
     entityId: vehicleId,
     afterState: { isDefault: true },
+    req,
+  });
+
+  return updated;
+}
+
+/**
+ * Admin/support view across every driver's vehicles - the counterpart to
+ * listDriverVehicles's self-service scoping. Role-gated only (vehicles.routes.ts), not
+ * permission-gated: none of the 8 Permission enum values (CLAUDE.md §5) map to "review
+ * a driver's vehicle", so this follows the same role-only precedent as the
+ * incidents/reviews moderation endpoints rather than inventing a 9th permission.
+ */
+export async function listVehiclesForAdmin(filter?: { verificationStatus?: VehicleVerificationStatus }) {
+  return prisma.vehicle.findMany({
+    where: filter?.verificationStatus ? { verificationStatus: filter.verificationStatus } : undefined,
+    include: { driver: { select: { id: true, name: true, phone: true, email: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function updateVehicleVerification(
+  vehicleId: string,
+  admin: { id: string; role: Role },
+  data: UpdateVehicleVerificationInput,
+  req: Request,
+) {
+  const before = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
+  if (!before) {
+    throw new AppError('Vehicle not found', 404);
+  }
+
+  const updated = await prisma.vehicle.update({
+    where: { id: vehicleId },
+    data: { verificationStatus: data.verificationStatus },
+  });
+
+  await AuditLogger.record({
+    actor: admin,
+    action: 'vehicle.verification_update',
+    entityType: 'Vehicle',
+    entityId: vehicleId,
+    beforeState: { verificationStatus: before.verificationStatus },
+    afterState: { verificationStatus: updated.verificationStatus },
     req,
   });
 
