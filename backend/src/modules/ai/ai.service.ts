@@ -76,7 +76,7 @@ export class AiService {
         const geminiRes = await this.callGeminiApi(cleanPrompt, role, apiKey);
         if (geminiRes) {
           // Enrich PARSED_SEARCH with real DB facilities
-          if (geminiRes.intent === 'PARSED_SEARCH' || role === 'driver') {
+          if (geminiRes.intent === 'PARSED_SEARCH') {
             const dbFacilities = await this.queryDatabaseFacilities(cleanPrompt, geminiRes.searchFilter);
             geminiRes.matchedFacilities = dbFacilities;
             if (dbFacilities.length > 0) {
@@ -100,6 +100,26 @@ export class AiService {
 
   private async processSemanticLocalPrompt(cleanPrompt: string, role: 'driver' | 'provider' | 'admin'): Promise<AiResponse> {
     const lower = cleanPrompt.toLowerCase();
+
+    // Provider Role / Financial Intent
+    if (role === 'provider') {
+      const report = this.generateManagerReportSemantic(cleanPrompt);
+      return {
+        intent: 'MANAGER_REPORT',
+        textResponse: `Here is your requested financial & performance report (${report.period}): Generated ${report.totalRevenue.toLocaleString()} ${report.currency} from ${report.totalBookings} bookings with an average occupancy of ${report.occupancyRate}%.`,
+        managerReport: report,
+      };
+    }
+
+    // Admin Role / Governance Intent
+    if (role === 'admin') {
+      const queryResult = this.generateAdminSqlQuerySemantic(cleanPrompt);
+      return {
+        intent: 'ADMIN_SQL',
+        textResponse: `Translated your request into SQL query: "${queryResult.explanation}".`,
+        adminSqlQuery: queryResult,
+      };
+    }
 
     // Driver / Parking Search -> Query Real Database
     if (role === 'driver' || this.detectSearchContext(lower)) {
@@ -125,26 +145,6 @@ export class AiService {
         intent: 'PARSED_BOOKING_TIME',
         textResponse: `I've configured your reservation schedule from ${schedule.arrivalFormatted} to ${schedule.departureFormatted}.`,
         bookingTime: schedule,
-      };
-    }
-
-    // Context & Intent 3: Manager Financial & Revenue Report
-    if (role === 'provider' || this.detectFinancialContext(lower)) {
-      const report = this.generateManagerReportSemantic(cleanPrompt);
-      return {
-        intent: 'MANAGER_REPORT',
-        textResponse: `Here is your requested financial & performance report (${report.period}): Generated ${report.totalRevenue.toLocaleString()} ${report.currency} from ${report.totalBookings} bookings with an average occupancy of ${report.occupancyRate}%.`,
-        managerReport: report,
-      };
-    }
-
-    // Context & Intent 4: Admin NL-to-SQL Governance Query
-    if (role === 'admin' || this.detectAdminQueryContext(lower)) {
-      const queryResult = this.generateAdminSqlQuerySemantic(cleanPrompt);
-      return {
-        intent: 'ADMIN_SQL',
-        textResponse: `Translated your request into SQL query: "${queryResult.explanation}".`,
-        adminSqlQuery: queryResult,
       };
     }
 
